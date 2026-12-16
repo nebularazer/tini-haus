@@ -307,33 +307,62 @@ export function world(
     }
   }
   origin();
-  if (walk || roof) box(W / 2, p.height + 1, H / 2, W + 35, 12, H + 35, white);
+
   if (roof) {
-    const a = -55,
-      b = W + 55,
-      c = -55,
-      d = H + 55,
-      y = p.height + 13;
-    const pts = [
-      [a, y, c],
-      [b, y, c],
-      [b, y, d],
-      [a, y, d],
-      [H / 2, y + 205, H / 2],
-      [W - H / 2, y + 205, H / 2],
-    ];
-    const g = new T.BufferGeometry();
-    g.setAttribute(
-      "position",
-      new T.Float32BufferAttribute(
-        [0, 4, 5, 0, 5, 1, 1, 5, 2, 2, 5, 4, 2, 4, 3, 3, 4, 0].flatMap(
-          (i) => pts[i],
-        ),
-        3,
-      ),
-    );
-    g.computeVertexNormals();
-    add(g, "#565956", 0, 0, 0);
+    // Equal pitches on all four sides. Dimensions are illustrative, in cm.
+    const overhang = 55;
+    const run = H / 2 + overhang;
+    const rise = 205;
+    const eave = p.height + 13;
+    const width = W + 2 * overhang;
+    const depth = H + 2 * overhang;
+    box(W / 2, p.height + 1, H / 2, width - 8, 8, depth - 8, white);
+    box(W / 2, eave - 4, H / 2, width, 4, depth, "#353c42");
+
+    // Form overlapping tile courses around the shrinking roof perimeter.
+    const corners = (t: number, lip: number) => {
+      const inset = run * t - overhang;
+      const y = eave + rise * t + lip;
+      return [
+        new T.Vector3(inset, y, inset),
+        new T.Vector3(W - inset, y, inset),
+        new T.Vector3(W - inset, y, H - inset),
+        new T.Vector3(inset, y, H - inset),
+      ];
+    };
+    const vertices: number[] = [];
+    function strip(lo: T.Vector3[], hi: T.Vector3[]) {
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        for (const pt of [lo[i], hi[i], lo[j], lo[j], hi[i], hi[j]])
+          vertices.push(pt.x, pt.y, pt.z);
+      }
+    }
+    const rows = 16;
+    for (let i = 0; i < rows; i++) {
+      const base = corners(i / rows, 0);
+      const edge = corners(i / rows, 2.5);
+      strip(base, edge);
+      strip(edge, corners((i + 1) / rows, 0));
+    }
+    const tiles = new T.BufferGeometry();
+    tiles.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+    tiles.computeVertexNormals();
+    add(tiles, "#484f56", 0, 0, 0);
+
+    const hips = corners(0, 2);
+    const ridge = corners(1, 2);
+    function cap(a: T.Vector3, b: T.Vector3) {
+      const axis = b.clone().sub(a);
+      const mid = a.clone().lerp(b, 0.5);
+      const tile = new T.CylinderGeometry(6, 6, axis.length, 10);
+      tile.applyQuaternion(new T.Quaternion().setFromUnitVectors(
+        new T.Vector3(0, 1, 0), axis.normalize(),
+      ));
+      add(tile, "#3b4249", mid.x, mid.y, mid.z);
+    }
+    hips.forEach((point, i) => cap(point, ridge[i]));
+    cap(ridge[0], ridge[1]);
   }
   if (site || walk) {
     const l = ((p.area ?? 800) * 100) / p.plot,

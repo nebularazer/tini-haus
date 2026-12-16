@@ -43,10 +43,11 @@ export default function Scene({
     keys = useRef(new Set<string>()),
     light = useRef<(p: Plan) => void>(() => {}),
     reset = useRef(() => {}),
-    jump = useRef((_: Room) => {});
+    jump = useRef((_?: Room) => {});
   const [site, S] = useState(false),
-    [roof, R] = useState(false),
+    [roofEnabled, R] = useState(false),
     [error, E] = useState(false);
+  const roof = walk || roofEnabled;
   useEffect(() => {
     const el = ref.current!;
     let renderer: T.WebGLRenderer;
@@ -59,7 +60,7 @@ export default function Scene({
       E(true);
       return;
     }
-    const scene = world(p, rs, walk, site, !walk && roof);
+    const scene = world(p, rs, walk, site, roof);
     const camera = new T.PerspectiveCamera(walk ? 73 : 39, 1, 2, 35000);
     renderer.setPixelRatio(Math.min(1.7, devicePixelRatio));
     renderer.shadowMap.enabled = true;
@@ -128,10 +129,13 @@ export default function Scene({
     reset.current = () => {
       if (orbit) {
         const d = Math.max(2100, 3040 / camera.aspect) * (site ? 2.2 : 1);
-        orbit.target.set(804, 70, 416);
+        orbit.target.set(804, roof ? 185 : 70, 416);
+        const direction = roof
+          ? new T.Vector3(-0.4, site ? 0.62 : 0.36, 0.85)
+          : new T.Vector3(-0.14, 0.86, 0.54);
         camera.position
           .copy(orbit.target)
-          .add(new T.Vector3(-0.14, 0.86, 0.54).normalize().multiplyScalar(d));
+          .add(direction.normalize().multiplyScalar(d * (roof && !site ? 1.16 : 1)));
         orbit.update();
       } else {
         camera.position.set(668, 160, 343);
@@ -142,9 +146,15 @@ export default function Scene({
     };
     reset.current();
     jump.current = (r) => {
-      camera.position.set(r.x, 160, r.y);
-      yaw = Math.atan2(r.x - 804, r.y - 416);
-      pitch = -0.18;
+      if (r) {
+        camera.position.set(r.x, 160, r.y);
+        yaw = Math.atan2(r.x - 804, r.y - 416);
+        pitch = -0.18;
+      } else {
+        camera.position.set(804, 160, 1360);
+        yaw = 0;
+        pitch = 0.07;
+      }
       render();
     };
     const ro = new ResizeObserver(resize);
@@ -276,11 +286,12 @@ export default function Scene({
                 <select
                   aria-label="Standort"
                   value=""
-                  onChange={(e) => jump.current(rs[+e.target.value])}
+                  onChange={(e) => jump.current(e.target.value === "outside" ? undefined : rs[+e.target.value])}
                 >
                   <option value="" disabled>
-                    Zum Raum …
+                    Standort …
                   </option>
+                  <option value="outside">Vor dem Haus</option>
                   {rs.map((r, j) => (
                     <option key={j} value={j}>
                       {r.name}
@@ -308,13 +319,18 @@ export default function Scene({
               <>
                 <button
                   className={site ? "active" : ""}
-                  onClick={() => S(!site)}
+                  aria-pressed={site}
+                  onClick={() => {
+                    S(!site);
+                    R(!site);
+                  }}
                 >
                   <Trees />
                   Grundstück
                 </button>
                 <button
                   className={roof ? "active" : ""}
+                  aria-pressed={roof}
                   onClick={() => R(!roof)}
                 >
                   <House />

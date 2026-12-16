@@ -44,7 +44,7 @@ export function Canvas({
     [b, B] = useState<Point>(),
     [snap, S] = useState(true),
     [layers, L] = useState(false),
-    [show, T] = useState([true, true, true]);
+    [show, setShow] = useState({ Maße: true, Raumnamen: true, Möbel: true });
   useEffect(() => {
     A(undefined);
     B(undefined);
@@ -156,7 +156,7 @@ export function Canvas({
     if (
       !s ||
       tool === "Hand" ||
-      (s.type === "rooms" && !(show[2] && dist(rs[s.i], start) < 60))
+      (s.type === "rooms" && !(show.Raumnamen && dist(rs[s.i], start) < 60))
     ) {
       const k = svg.current!.getScreenCTM()!.a;
       P({
@@ -283,9 +283,9 @@ export function Canvas({
               : rs
           }
           sel={sel}
-          dims={show[0]}
-          names={show[2]}
-          furn={show[1]}
+          dims={show.Maße}
+          names={show.Raumnamen}
+          furn={show.Möbel}
         />
         {line && a && b && (
           <g stroke={green}>
@@ -346,12 +346,12 @@ export function Canvas({
       </div>
       {layers && (
         <div className="layers float">
-          {["Maße", "Raumnamen", "Möbel"].map((s, i) => (
+          {(Object.keys(show) as (keyof typeof show)[]).map((s) => (
             <label key={s}>
               <input
                 type="checkbox"
-                checked={show[i]}
-                onChange={() => T(show.map((v, j) => (i === j ? !v : v)))}
+                checked={show[s]}
+                onChange={() => setShow((prev) => ({ ...prev, [s]: !prev[s] }))}
               />
               {s}
             </label>
