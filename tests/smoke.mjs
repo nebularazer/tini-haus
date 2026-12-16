@@ -123,6 +123,11 @@ try {
   await page.reload();
   await click("3D-Ansicht");
   await page.locator("canvas").waitFor();
+  const shadows = page.getByRole("button", { name: "Schatten", exact: true });
+  assert.equal(await shadows.getAttribute("aria-pressed"), "true");
+  await shadows.click();
+  assert.equal(await shadows.getAttribute("aria-pressed"), "false");
+  await shadows.click();
   for (const name of ["Türen", "Fenster öffnen"]) {
     const toggle = page.getByRole("button", { name, exact: true });
     await toggle.click();

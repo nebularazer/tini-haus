@@ -10,10 +10,12 @@ import {
   ArrowRight,
   House,
   DoorOpen,
+  Sun,
   PanelsTopLeft,
   Trees,
   Maximize,
 } from "lucide-react";
+import { contactShadows } from "./contactShadows";
 import { world } from "./world";
 import { along, angle, clamp, project, type Plan } from "./model";
 import { contains, type Room } from "./rooms";
@@ -45,11 +47,13 @@ export default function Scene({
   const ref = useRef<HTMLDivElement>(null),
     keys = useRef(new Set<string>()),
     light = useRef<(p: Plan) => void>(() => {}),
+    shadows = useRef((_: boolean) => {}),
     visibility = useRef((_: boolean, __: boolean) => {}),
     reset = useRef(() => {}),
     jump = useRef((_?: Room | "deck") => {});
   const [site, S] = useState(false),
     [roofEnabled, R] = useState(false),
+    [showShadows, setShowShadows] = useState(true),
     [showDoors, setShowDoors] = useState(false),
     [showWindows, setShowWindows] = useState(false),
     [error, E] = useState(false);
@@ -73,6 +77,7 @@ export default function Scene({
       doors.visible = doorVisible;
       openWindows.visible = windowOpen;
       closedWindows.visible = !windowOpen;
+      contact?.invalidate();
       renderer.shadowMap.needsUpdate = true;
       render();
     };
@@ -81,16 +86,21 @@ export default function Scene({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
+    const contact = contactShadows(renderer, scene, camera, walk);
     const canvas = renderer.domElement;
     el.append(canvas);
     canvas.style.touchAction = "none";
-    const sun = new T.DirectionalLight("#fff0d9", 2.2),
-      sky = new T.HemisphereLight("#fffdf4", "#dccab9", 2);
-    sun.target.position.set(804, 0, 416);
+    const sun = new T.DirectionalLight(),
+      sky = new T.HemisphereLight("#e4edff", "#e7d2b9");
+    sun.target.position.set(footprint.left + footprint.width / 2, 100,
+      footprint.top + footprint.height / 2);
     scene.add(sun, sky, sun.target);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const size = site ? 2200 : 1140;
+    const resolution = Math.min(2048, renderer.capabilities.maxTextureSize);
+    sun.shadow.mapSize.set(resolution, resolution);
+    const size = site ? 2700 : Math.max(1150,
+      Math.hypot(footprint.width / 2, footprint.height / 2, p.height + 130) + 100);
+    const shadowTexel = 2 * size / resolution;
     Object.assign(sun.shadow.camera, {
       left: -size,
       right: size,
@@ -99,9 +109,10 @@ export default function Scene({
       near: 1,
       far: 7600,
     });
-    sun.shadow.normalBias = 1.2;
-    sun.shadow.bias = -0.00015;
-    sun.shadow.radius = 3;
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = 0.65 * shadowTexel;
+    sun.shadow.bias = -0.000045;
+    sun.shadow.radius = site ? 1.35 : 1.85;
     const orbit = walk ? null : new OrbitControls(camera, canvas);
     let yaw = 0,
       pitch = 0,
@@ -109,6 +120,12 @@ export default function Scene({
     function render() {
       dirty = true;
     }
+    shadows.current = (enabled) => {
+      sun.castShadow = enabled;
+      renderer.shadowMap.needsUpdate = true;
+      render();
+    };
+    shadows.current(showShadows);
     visibility.current(showDoors, showWindows);
     if (orbit) {
       orbit.maxPolarAngle = Math.PI * 0.49;
@@ -124,8 +141,11 @@ export default function Scene({
         .set(-Math.sin(a) * k, Math.sin(altitude), Math.cos(a) * k)
         .multiplyScalar(3600)
         .add(sun.target.position);
-      sun.intensity = altitude > 0 ? 2.1 : 0;
-      sky.intensity = altitude > 0 ? (walk ? 2.45 : 1.75) : 0.78;
+      const daylight = T.MathUtils.smoothstep(altitude, -0.12, 0.4);
+      const direct = T.MathUtils.smoothstep(altitude, 0, 0.24);
+      sun.color.set("#ffb87a").lerp(new T.Color("#fff3de"), daylight);
+      sun.intensity = direct * (walk ? 3.25 : 2.75);
+      sky.intensity = T.MathUtils.lerp(0.55, walk ? 1.95 : 1.35, daylight);
       if (walk || site)
         scene.background = new T.Color(altitude > 0 ? "#c5deea" : "#303950");
       renderer.shadowMap.needsUpdate = true;
@@ -137,6 +157,7 @@ export default function Scene({
         h = el.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h);
+      contact?.resize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       render();
@@ -280,6 +301,7 @@ export default function Scene({
       }
       if (dirty) {
         renderer.render(scene, camera);
+        if (sun.castShadow) contact?.draw();
         dirty = false;
       }
       frame = requestAnimationFrame(tick);
@@ -300,6 +322,7 @@ export default function Scene({
           m.material.dispose();
         }
       });
+      contact?.dispose();
       sun.shadow.dispose();
       renderer.dispose();
       canvas.remove();
@@ -320,6 +343,7 @@ export default function Scene({
     rs,
   ]);
   useEffect(() => light.current(p), [p]);
+  useEffect(() => shadows.current(showShadows), [showShadows]);
   useEffect(() => visibility.current(showDoors, showWindows), [showDoors, showWindows]);
   return (
     <div className="scene" ref={ref}>
@@ -330,6 +354,8 @@ export default function Scene({
       ) : (
         <>
           <div className="openingTools float">
+            <button aria-pressed={showShadows} className={showShadows ? "active" : ""}
+              onClick={() => setShowShadows(!showShadows)}><Sun/>Schatten</button>
             <button aria-pressed={showDoors} className={showDoors ? "active" : ""}
               onClick={() => setShowDoors(!showDoors)}><DoorOpen/>Türen</button>
             <button aria-pressed={showWindows} className={showWindows ? "active" : ""}
