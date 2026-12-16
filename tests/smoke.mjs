@@ -178,6 +178,41 @@ try {
     (n) => JSON.parse(localStorage["tini-1"])[0].walls.length === n,
     base.walls.length + 1,
   );
+  const large = {
+    ...edited, name: "Groß & schön",
+    items: Array.from({ length: 500 }, (_, i) => ({
+      ...base.items[i % base.items.length],
+      x: 100 + (i * 197) % 1400, y: 80 + (i * 113) % 670, r: i % 360,
+    })),
+  };
+  for (const draft of [base, standard, large]) {
+    await page.evaluate(draft => {
+      localStorage["tini-1"] = JSON.stringify([draft]);
+      localStorage["tini-active"] = "0";
+    }, draft);
+    await page.reload();
+    await page.getByRole("button", { name: "Teilen", exact: true }).click();
+    const link = await page.getByLabel("Freigabelink").inputValue();
+    console.log("Share length", draft.name, link.length);
+    assert.ok(link.startsWith(url + "#plan=1."));
+    assert.ok(link.length < (draft === large ? 65536 : 2048));
+    const recipient = await page.context().newPage();
+    await recipient.goto(link);
+    await recipient.waitForFunction(() => !location.hash);
+    assert.equal(recipient.url(), url);
+    const { latitude, longitude, ...shared } = draft;
+    const copies = [draft, { ...shared, name: draft.name + " 2" }];
+    await recipient.waitForFunction(() => JSON.parse(localStorage["tini-1"]).length === 2);
+    assert.deepEqual(await plans(), copies);
+    await recipient.reload();
+    await recipient.locator(".project").waitFor();
+    assert.equal(await recipient.locator(".project").innerText(), copies[1].name);
+    await recipient.goto(link.slice(0, -6));
+    await recipient.getByText("Ungültiger oder unvollständiger Link.").waitFor();
+    assert.equal(recipient.url(), url);
+    assert.deepEqual(await plans(), copies);
+    await recipient.close();
+  }
   assert.deepEqual(errors, []);
   console.log("Production smoke checks passed");
 } finally {

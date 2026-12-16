@@ -648,3 +648,21 @@ input[type="checkbox"] {
 .field:has(select) {margin:10px 0}
 .field select {min-width:0; max-width:60%}
 .openingTools {position:absolute; left:18px; top:18px; padding:4px; gap:4px; border-radius:12px}
+.menu.share {
+  right: min(5vw, 72px);
+  width: min(340px, 90vw);
+  gap: 12px;
+  padding: 20px;
+}
+.menu.share strong { font-size: 17px; }
+.menu.share p { margin: 0; font-size: 14px; }
+.menu.share input { min-width: 0; width: 100%; }
+.menu.share button { justify-content: center; }
+.menu.share [role=status] { text-align: center; color: var(--green); }
+.menu.share [role=status]:empty { display: none; }
+@media (max-width: 1280px) {
+  .shareButton span { display: none; }
+}
+@media (min-width: 1051px) and (max-width: 1120px) {
+  .actions button { padding: 0 7px; }
+}

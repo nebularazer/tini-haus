@@ -1,8 +1,10 @@
+import { maxLength, readLink, shareLink } from "./share";
 import { deckFor, sides, span, type Deck } from "./deck";
 import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
   CloudCheck,
+  Share2,
   Undo2,
   Redo2,
   Download,
@@ -625,6 +627,46 @@ function Side({
     </aside>
   );
 }
+function ShareMenu({ p }: { p: Plan }) {
+  const [link, setLink] = useState("");
+  const [status, setStatus] = useState("");
+  const input = React.useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    let active = true;
+    shareLink(p).then(url => {
+      if (!active) return;
+      if (url.length > maxLength)
+        setStatus("Entwurf zu groß für einen Link. Bitte als Projekt exportieren.");
+      else setLink(url);
+    }).catch(() => {
+      if (active) setStatus("Link konnte nicht erstellt werden. Bitte als Projekt exportieren.");
+    });
+    return () => { active = false; };
+  }, [p]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setStatus("Link kopiert");
+    } catch {
+      input.current?.select();
+      setStatus("Bitte den markierten Link manuell kopieren.");
+    }
+  }
+  return (
+    <>
+      <strong>Entwurf teilen</strong>
+      <p>Wer den Link hat, erhält eine eigene Kopie des aktuellen Entwurfs ohne Standortkoordinaten.</p>
+      {link && <>
+        <input ref={input} aria-label="Freigabelink" readOnly value={link}
+          onClick={e => e.currentTarget.select()} />
+        <small>{link.length.toLocaleString("de-DE")} Zeichen{link.length > 8000 &&
+          " · Manche Apps kürzen lange Links. Bei Problemen das Projekt exportieren."}</small>
+        <button className="export" onClick={copy}><Copy />Link kopieren</button>
+      </>}
+      <span role="status">{status || (!link && "Link wird erstellt …")}</span>
+    </>
+  );
+}
 function App() {
   const [initial] = useState(read),
     [all, setAll] = useState(initial.plans),
@@ -704,8 +746,40 @@ function App() {
     F([]);
     M(0);
   }
+  const addShared = React.useEffectEvent((plan: Plan) => {
+    let name = plan.name;
+    for (let n = 2; all.some(v => v.name === name); n++) {
+      const suffix = " " + n;
+      name = plan.name.slice(0, 80 - suffix.length) + suffix;
+    }
+    switchTo(all.length, { ...plan, name });
+    N("Geteilter Entwurf als Kopie geöffnet.");
+  });
+  useEffect(() => {
+    let generation = 0;
+    async function importHash() {
+      const hash = location.hash;
+      const id = ++generation;
+      if (!hash.startsWith("#plan=")) return;
+      const plan = await readLink(hash).catch(() => null);
+      if (generation !== id || location.hash !== hash) return;
+      if (plan) addShared(plan);
+      else N("Ungültiger oder unvollständiger Link.");
+      window.history.replaceState(window.history.state, "", location.pathname + location.search);
+    }
+    window.addEventListener("hashchange", importHash);
+    void importHash();
+    return () => {
+      generation++;
+      window.removeEventListener("hashchange", importHash);
+    };
+  }, []);
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
+      if (menu === "share") {
+        if (e.key === "Escape") G("");
+        return;
+      }
       if (e.target instanceof HTMLInputElement) return;
       if (e.key === "Escape") {
         G("");
@@ -790,6 +864,9 @@ function App() {
             <Redo2 />
           </button>
           <i />
+          <button className="shareButton" title="Teilen" aria-label="Teilen" onClick={() => G("share")}>
+            <Share2 /><span>Teilen</span>
+          </button>
           <button className="export" onClick={() => G("export")}>
             <Download /> <span>Exportieren</span>
             <ChevronDown />
@@ -807,7 +884,7 @@ function App() {
         <>
           <div className="back" onClick={() => G("")} />
           <div className={"menu float " + menu}>
-            {menu === "projects" ? (
+            {menu === "share" ? <ShareMenu p={p} /> : menu === "projects" ? (
               <>
                 <input
                   aria-label="Entwurfsname"
@@ -888,7 +965,7 @@ function App() {
                 </button>
               </>
             )}
-            <label className="upload">
+            {menu !== "share" && <label className="upload">
               <FileUp />
               Projekt importieren
               <input
@@ -909,7 +986,7 @@ function App() {
                   G("");
                 }}
               />
-            </label>
+            </label>}
           </div>
         </>
       )}

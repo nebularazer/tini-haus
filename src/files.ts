@@ -72,7 +72,9 @@ const schema = z.object({
 });
 export async function parse(file: File) {
   if (file.size > 1000000) throw Error();
-  const { version, plan } = JSON.parse(await file.text());
+  return validate(JSON.parse(await file.text()));
+}
+export function validate({ version, plan }: { version: unknown; plan: unknown }) {
   const p = schema.parse(plan);
   if (
     version !== 1 ||
