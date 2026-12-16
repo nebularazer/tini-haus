@@ -14,22 +14,23 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
   const area = sources.reduce((sum, s) => sum + s.area, 0);
   const local = rooms.map((_, i) => sources.filter(s => s.room === i));
   const width = W / 8, height = H / 8;
-  const pixels = new Uint8Array(width * height).fill(255);
-  const map = new T.DataTexture(pixels, width, height, T.RedFormat);
+  const count = width * height;
+  const daylight = new Uint8Array(2 * width * height).fill(255);
+  const map = new T.DataTexture(daylight, width, height, T.RGFormat);
   map.minFilter = map.magFilter = T.LinearFilter;
   map.needsUpdate = true;
 
   // Extend the interior to the wall faces so the ceiling, walls and furniture
   // share a continuous field. The roof and exterior stay in outdoor light.
-  const cells = new Int16Array(pixels.length);
-  for (let i = 0; i < pixels.length; i++) {
+  const cells = new Int16Array(count);
+  for (let i = 0; i < count; i++) {
     const x = T.MathUtils.clamp((i % width) * 8 + 4, 33, W - 33);
     const y = T.MathUtils.clamp(Math.floor(i / width) * 8 + 4, 33, H - 33);
     cells[i] = rooms.findIndex(r => contains(r.poly, { x, y }));
   }
   // A second, room-masked field keeps the cost independent of the number of
   // fixtures while walking. Recompute it only after editing the lighting.
-  const glow = new Uint8Array(pixels.length);
+  const glow = new Uint8Array(count);
   const lampMap = new T.DataTexture(glow, width, height, T.RedFormat);
   lampMap.minFilter = lampMap.magFilter = T.LinearFilter;
   function lamps(points: Electrical[]) {
@@ -51,16 +52,18 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
     lampMap.needsUpdate = true;
   }
   lamps(p.electrical ?? []);
+  const quickEnabled = { value: false };
   scene.traverse(obj => {
     if (!(obj instanceof T.Mesh) || !(obj.material instanceof T.MeshStandardMaterial) ||
         obj.material.transparent) return;
     obj.material.onBeforeCompile = shader => {
+      shader.uniforms.quick = quickEnabled;
       shader.uniforms.roomLight = { value: map };
       shader.uniforms.lampLight = { value: lampMap };
       shader.vertexShader = "varying vec3 housePosition;\n" + shader.vertexShader.replace(
         "#include <project_vertex>", `#include <project_vertex>
         housePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
-      shader.fragmentShader = "varying vec3 housePosition; uniform sampler2D roomLight, lampLight;\n" +
+      shader.fragmentShader = "varying vec3 housePosition; uniform sampler2D roomLight, lampLight; uniform bool quick;\n" +
         shader.fragmentShader.replace("#include <opaque_fragment>", `
           vec2 floorUV = housePosition.xz / vec2(${W}.0, ${H}.0);
           vec2 margin = min(housePosition.xz, vec2(${W}.0, ${H}.0) - housePosition.xz);
@@ -71,6 +74,13 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
             float facing = margin.x < margin.y ? inwardView.x : inwardView.y;
             float depth = min(margin.x, margin.y);
             float interior = facing > 0.0 ? smoothstep(0.0, 3.0, depth) : smoothstep(18.0, 30.0, depth);
+            // Approximate sky fill from the room's windows, leaving the
+            // shadow-mapped solar beam and electric lights intact.
+            if (quick) {
+              float access = texture2D(roomLight, floorUV).g;
+              vec3 fill = mix(vec3(.33,.31,.29),vec3(1.45,1.49,1.58),access);
+              outgoingLight += reflectedLight.indirectDiffuse * (fill-1.) * interior;
+            }
             // Blinds dim incoming daylight, leaving light emitted by the fixture intact.
             float daylightFactor = mix(1.0, texture2D(roomLight, floorUV).r, interior);
             outgoingLight = mix(totalEmissiveRadiance, outgoingLight, daylightFactor);
@@ -83,6 +93,7 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
   });
 
   let previous = "";
+
   function update(openings: Plan["openings"]) {
     if (!area) return;
     const transmission = sources.map(s => {
@@ -94,7 +105,7 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
     previous = key;
     const house = sources.reduce((sum, s, j) => sum + s.area * transmission[j], 0) / area;
     const light = new Map(sources.map((s, j) => [s, transmission[j]]));
-    for (let i = 0; i < pixels.length; i++) {
+    for (let i = 0; i < count; i++) {
       const x = (i % width) * 8 + 4, y = Math.floor(i / width) * 8 + 4;
       let total = 0, passed = 0;
       for (const s of local[cells[i]] ?? []) {
@@ -103,9 +114,10 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
         passed += weight * light.get(s)!;
       }
       // A little spill from adjacent spaces avoids completely black interiors.
-      pixels[i] = Math.round(255 * (total ? 0.93 * passed / total + 0.07 * house : house));
+      daylight[2*i] = Math.round(255 * (total ? 0.93 * passed / total + 0.07 * house : house));
+      daylight[2*i+1] = Math.round(255 * (1 - Math.exp(-1.25 * total)));
     }
     map.needsUpdate = true;
   }
-  return { update, lamps, dispose() { map.dispose(); lampMap.dispose(); } };
+  return { update, lamps, quick(enabled: boolean) { quickEnabled.value = enabled; }, dispose() { map.dispose(); lampMap.dispose(); } };
 }

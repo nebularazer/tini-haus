@@ -52,6 +52,8 @@ export default function Scene({
   rs: Room[];
   walk: boolean;
 }) {
+  const quick = useRef((_: boolean) => {});
+  const [fast, setFast] = useState(false);
   const trace = useRef(() => {});
   const ref = useRef<HTMLDivElement>(null),
     keys = useRef(new Set<string>()),
@@ -101,6 +103,11 @@ export default function Scene({
     const move = devices3d(scene, p);
     move(p);
     const daylightField = daylightMap(p, rs, scene);
+    quick.current = enabled => {
+      daylightField.quick(enabled && walk);
+      render();
+    };
+    daylightField.quick(fast && walk);
     let currentOpenings = p.openings;
     visibility.current = (doorVisible, windowOpen, openings) => {
       currentOpenings = openings;
@@ -417,6 +424,8 @@ export default function Scene({
               onClick={() => setShowDoors(!showDoors)}><DoorOpen/>Türen</button>
             <button aria-pressed={showWindows} className={showWindows ? "active" : ""}
               onClick={() => setShowWindows(!showWindows)}><PanelsTopLeft/>Fenster öffnen</button>
+            {walk && <button aria-pressed={fast} className={fast ? "active" : ""}
+              onClick={() => { quick.current(!fast); setFast(!fast); }}>Schnelllicht</button>}
             {walk && <button onClick={() => trace.current()}>Lichtstudie</button>}
             <AllBlinds p={p} save={save}/>
             {lamps.length > 0 && <button className={lit ? "active" : ""} aria-pressed={lit}

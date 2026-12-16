@@ -13,12 +13,20 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
   panel.querySelector("button")!.onclick = () => panel.close();
   panel.showModal();
   const status = panel.querySelector("output")!;
-  const renderer = new T.WebGLRenderer({ preserveDrawingBuffer: true });
+  let renderer: T.WebGLRenderer;
+  try {
+    renderer = new T.WebGLRenderer();
+  } catch {
+    status.value = "WebGL 2 nicht verfügbar. Bitte Schnelllicht verwenden.";
+    panel.onclose = () => panel.remove();
+    return;
+  }
   const canvas = renderer.domElement;
   panel.append(canvas);
-  const width = Math.min(960, Math.round(960 * view.aspect)), height = Math.round(width / view.aspect);
+  const limit = matchMedia("(pointer: coarse)").matches ? 640 : 960;
+  const width = Math.min(limit, Math.round(limit * view.aspect)), height = Math.round(width / view.aspect);
   renderer.setSize(width, height, false);
-  if (!renderer.extensions.has("EXT_color_buffer_float")) {
+  if (!renderer.extensions.has("EXT_color_buffer_float") && !renderer.extensions.has("EXT_color_buffer_half_float")) {
     status.value = "Dieses Gerät unterstützt die Lichtstudie nicht.";
     panel.onclose = () => { renderer.dispose(); panel.remove(); };
     return;
@@ -54,10 +62,14 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
   colors.updateFrom(geometry.getAttribute("albedo") as T.BufferAttribute);
   const vertexShader = "void main(){ gl_Position = vec4(position.xy,0.,1.); }";
   const size = new T.Vector2(width, height);
-  const buffers = [0,1].map(() => new T.WebGLRenderTarget(width, height, {
+  const targets = (count: number) => [0,1].map(() => new T.WebGLRenderTarget(width, height, {
+    count,
     type: T.HalfFloatType, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter,
   }));
+  // Keep the solar beam, diffuse irradiance and surface colour separate.
+  const buffers = targets(3), filtered = targets(1);
   const uniforms = {
+    directPrev: { value: buffers[0].textures[1] }, paintPrev: { value: buffers[0].textures[2] },
     tree: { value: bvh }, colors: { value: colors }, wood: { value: floor },
     rayMatrix: { value: view.matrixWorld.clone().multiply(view.projectionMatrixInverse) },
     eye: { value: view.position.clone() }, size: { value: size },
@@ -66,7 +78,11 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
     sky: { value: T.MathUtils.smoothstep(sun.position.y - sun.target.position.y, -450, 1400) },
     previous: { value: buffers[0].texture }, sampleNo: { value: 0 },
   };
-  const path = new T.ShaderMaterial({ vertexShader, uniforms, fragmentShader: `
+  const path = new T.ShaderMaterial({ vertexShader, uniforms, glslVersion: T.GLSL3, fragmentShader: `
+    layout(location=0) out vec4 indirect;
+    layout(location=1) out vec4 beam;
+    layout(location=2) out vec4 surface;
+    uniform sampler2D directPrev, paintPrev;
     precision highp usampler2D;
     ${shaderStructs}
     ${shaderIntersectFunction}
@@ -95,44 +111,81 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
       vec3 pos = eye, dir = normalize(farPt.xyz/farPt.w-eye);
       vec3 rgb = vec3(0.), weight = vec3(1.);
       uvec4 ids; vec3 normal, bary; float side, dist;
-      float guide = -1.;
+      float guide = -2., depth = 0., outside = 1.;
+      vec3 albedo = vec3(1.), direct = vec3(0.);
       // Cosine-weighted diffuse paths. The solar disk gets a separate
       // visibility ray at each hit so the narrow beam converges quickly.
       for(int bounce=0; bounce<5; ++bounce) {
         if (!bvhIntersectFirstHit(tree, pos, dir, ids, normal, bary, side, dist)) {
-          rgb += weight * sky * mix(vec3(1.25,1.42,1.6),vec3(.45,.72,1.12),max(0.,dir.y));
+          vec3 daylight = mix(vec3(1.05,1.24,1.55),vec3(.4,.68,1.12),max(0.,dir.y));
+          if (bounce == 0) direct = sky * vec3(1.7,3.2,5.1);
+          else rgb += weight * sky * daylight;
           break;
         }
         pos += dir*dist + normal*.025;
         vec4 paint = texelFetch1D(colors, ids.x);
-        weight *= paint.a > .5 ? textureLod(wood,vec2(pos.x,-pos.z)/288.,1.).rgb : paint.rgb;
-        if (bounce == 0) guide = dot(normal,vec3(.21,.57,.83)) + 2. * dot(weight,vec3(.3,.55,.15));
+        vec3 tint = paint.a > .5 ? textureLod(wood,vec2(pos.x,-pos.z)/288.,1.).rgb : paint.rgb;
+        if (bounce == 0) {
+          albedo = tint;
+          guide = dot(normal,vec3(.21,.57,.83));
+          depth = dist;
+          outside = float(pos.x < 0. || pos.z < 0. || pos.x > 1608. || pos.z > 832.);
+        } else weight *= tint;
         vec3 light = normalize(toSun + sphere()*.00465);
         float cosine = dot(normal,light);
         vec3 scatter = normalize(normal + sphere());
         if (cosine > 0. && !bvhIntersectFirstHit(tree,pos,light,ids,normal,bary,side,dist))
-          rgb += weight*power*cosine;
+        {
+          if (bounce == 0) direct = albedo*power*cosine;
+          else rgb += weight*power*cosine;
+        }
         dir = scatter;
       }
-      vec3 old = texelFetch(previous,ivec2(gl_FragCoord.xy),0).rgb;
-      gl_FragColor = vec4(mix(old,rgb,1./float(sampleNo+1)),guide);
+      ivec2 p = ivec2(gl_FragCoord.xy);
+      float a = 1./float(sampleNo+1);
+      indirect = vec4(mix(texelFetch(previous,p,0).rgb,rgb,a),guide);
+      beam = vec4(mix(texelFetch(directPrev,p,0).rgb,direct,a),depth);
+      surface = mix(texelFetch(paintPrev,p,0),vec4(albedo,outside),a);
     }` });
-  const display = new T.ShaderMaterial({ vertexShader, uniforms: { image: { value: buffers[0].texture } },
+  const image = { value: buffers[0].texture };
+  const beam = { value: buffers[0].textures[1] };
+  const surface = { value: buffers[0].textures[2] };
+  const stride = { value: 1 };
+  // À trous wavelet filter. Reject samples across depth and normal edges.
+  const denoise = new T.ShaderMaterial({ vertexShader, uniforms: { image, beam, stride },
     fragmentShader: `
-      uniform sampler2D image;
+      uniform sampler2D image, beam;
+      uniform int stride;
       void main(){
         ivec2 p = ivec2(gl_FragCoord.xy);
-        // Filter within surfaces, preserving material edges and sun patches.
         vec4 center = texelFetch(image,p,0);
+        float depth = texelFetch(beam,p,0).a;
         vec3 sum = vec3(0.); float total = 0.;
-        for(int i=-3; i<=3; i++) for(int j=-3; j<=3; j++) {
-          vec4 q = texelFetch(image,clamp(p+ivec2(i,j),ivec2(0),textureSize(image,0)-1),0);
+        for(int i=-2; i<=2; i++) for(int j=-2; j<=2; j++) {
+          ivec2 u = clamp(p+stride*ivec2(i,j),ivec2(0),textureSize(image,0)-1);
+          vec4 q = texelFetch(image,u,0);
           vec4 delta = q-center;
-          float w = exp(-float(i*i+j*j)*.105-80.*delta.a*delta.a-dot(delta.rgb,delta.rgb)/(.09+.45*dot(center.rgb,center.rgb)));
+          float dz = (texelFetch(beam,u,0).a-depth)/(1.+depth*.009*float(stride));
+          float edge = dot(delta.rgb,delta.rgb)/(.02+.14*dot(center.rgb,center.rgb));
+          float w = exp(-float(i*i+j*j)*.45-180.*delta.a*delta.a-.35*dz*dz-edge*float(stride)*.3);
           sum += w*q.rgb; total += w;
         }
-        vec3 c = pow(sum/total * vec3(1.,.98,1.08),vec3(1.13));
-        gl_FragColor = vec4(c/(c+.45),1.);
+        gl_FragColor = vec4(sum/total,center.a);
+      }` });
+  const display = new T.ShaderMaterial({ vertexShader, uniforms: { image, beam, surface },
+    fragmentShader: `
+      uniform sampler2D image, beam, surface;
+      void main(){
+        ivec2 p = ivec2(gl_FragCoord.xy);
+        vec4 paint = texelFetch(surface,p,0);
+        vec3 ambient = texelFetch(image,p,0).rgb;
+        vec3 direct = texelFetch(beam,p,0).rgb;
+        // Adapt the bright exterior separately without flattening sun patches.
+        vec3 balanced = ambient * mix(vec3(.95,.97,1.30),vec3(1.),paint.a);
+        balanced = mix(balanced,vec3(dot(balanced,vec3(.25,.55,.2))),.56);
+        vec3 c = (balanced*paint.rgb + direct) * mix(2.7,.76,paint.a);
+        c = pow(max(c,vec3(0.)),vec3(1.09));
+        gl_FragColor = vec4(c/(c+1.),1.);
         #include <colorspace_fragment>
       }` });
   const quad = new FullScreenQuad(path);
@@ -142,7 +195,7 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
   let frame = 0;
   panel.onclose = () => {
     cancelAnimationFrame(frame);
-    for (const item of [bvh, colors, geometry, ...buffers, path, display, quad, renderer]) item.dispose();
+    for (const item of [bvh, colors, geometry, ...buffers, ...filtered, path, denoise, display, quad, renderer]) item.dispose();
     panel.remove();
   };
   function step() {
@@ -152,10 +205,21 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
     quad.material = path;
     quad.render(renderer);
     uniforms.previous.value = out.texture;
+    uniforms.directPrev.value = out.textures[1];
+    uniforms.paintPrev.value = out.textures[2];
     uniforms.sampleNo.value = n;
     if (n === 1 || n % 4 === 0) {
+      image.value = out.texture;
+      beam.value = out.textures[1];
+      surface.value = out.textures[2];
+      quad.material = denoise;
+      for (let i = 0; i < 4; i++) {
+        stride.value = 1 << i;
+        renderer.setRenderTarget(filtered[i%2]);
+        quad.render(renderer);
+        image.value = filtered[i%2].texture;
+      }
       renderer.setRenderTarget(null);
-      display.uniforms.image.value = out.texture;
       quad.material = display;
       quad.render(renderer);
       gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
@@ -166,5 +230,9 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
     }
     if (n < 128) frame = requestAnimationFrame(step);
   }
+  canvas.addEventListener("webglcontextlost", () => {
+    cancelAnimationFrame(frame);
+    status.value = "Grafikspeicher nicht verfügbar. Bitte Schnelllicht verwenden.";
+  });
   step();
 }
