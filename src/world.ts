@@ -355,7 +355,7 @@ export function world(
     function cap(a: T.Vector3, b: T.Vector3) {
       const axis = b.clone().sub(a);
       const mid = a.clone().lerp(b, 0.5);
-      const tile = new T.CylinderGeometry(6, 6, axis.length, 10);
+      const tile = new T.CylinderGeometry(6, 6, axis.length(), 10);
       tile.applyQuaternion(new T.Quaternion().setFromUnitVectors(
         new T.Vector3(0, 1, 0), axis.normalize(),
       ));
