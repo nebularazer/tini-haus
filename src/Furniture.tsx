@@ -160,6 +160,8 @@ export function Furniture({ f }: { f: Item }) {
         return (
           <>
             {box(3, 3, w - 6, d - 6, "#535756")}
+            {f.hood !== false && <rect data-hood="" x="1" y="1" width={w-2} height={d * .8}
+              stroke="#586b76" strokeWidth="2" fill="none" strokeDasharray="5 3"/>}
             {[0.32, 0.68].map((x) => (
               <g key={x} stroke="#dad8ce">
                 {circle(x * w, d * 0.32, 9, "none")}

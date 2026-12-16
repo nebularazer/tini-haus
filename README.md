@@ -75,3 +75,10 @@ Für weichere Übergänge in Ecken und unter Möbeln ergänzt der Planer die Son
 Die [ScanHaus-Baubeschreibung](https://www.scanhaus.de/energie-ausstattung/bauleistungsbeschreibung) verweist für Anzahl und Abmessungen von Fenstern auf die technischen Zeichnungen. [Individuelle Änderungen](https://www.scanhaus.de/ihre-vorteile/individuelles-fertighaus-bauen) einschließlich Kosten direkt mit ScanHaus abgleichen.
 
 Die Szene zeigt ein fiktives Beispielgrundstück. Fläche, Breite, Ausrichtung und Sonnenstand lassen sich lokal einstellen. Die Uhrzeit gilt für Mitteleuropa. Eigene Koordinaten und Grundstücksmaße werden mit der JSON-Projektdatei exportiert. Diese Datei nur mit vertrauten Personen teilen.
+
+### Licht und Haustechnik
+
+- Unter **Deckenlicht** lassen sich Leuchten frei oder in der Raummitte platzieren. Die Position bezieht sich auf die linke obere Hausecke. „Auto“ folgt der Raumhöhe. Bei niedrigerer Montage zeigt die 3D-Ansicht eine Pendelleuchte.
+- **Licht** schaltet in 3D und im Rundgang alle Deckenleuchten. Einzelne Leuchten lassen sich direkt auswählen und schalten. Die warme Beleuchtung ist eine vereinfachte Vorschau je Raum ohne Luxberechnung. Bei aktivierten Schatten blockiert auch das ausgeblendete Dach die direkte Sonne.
+- Die **Dunstabzugshaube** ist am Herd befestigt und lässt sich dort ausblenden.
+- **Wärmepumpe außen** zeigt ein verschiebbares Außengerät. Hausseite, Position, Wandabstand und Maße sind einstellbar. Die Vorgaben sind Beispielwerte.

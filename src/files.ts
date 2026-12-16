@@ -13,10 +13,14 @@ const schema = z.object({
   name,
   clearance: number(20, 200).optional(),
   electrical: z.array(z.object({
-    ...point, kind: z.enum(electricalKinds), note: z.string().max(48),
+    ...point, on: z.boolean().optional(), kind: z.enum(electricalKinds), note: z.string().max(48),
     height: number(0, 500).optional(),
     frame: z.object({ modules: z.array(z.enum(moduleKinds)).min(1).max(12), vertical: z.boolean() }).optional(),
   }).refine(pt => (pt.kind === "Kombirahmen") === !!pt.frame)).max(500).optional(),
+  outdoor: z.object({
+    side: z.int().min(0).max(3), offset: number(0, 1608), gap: number(0, 500),
+    width: number(60, 200), depth: number(30, 100), height: number(60, 200),
+  }).refine(u => u.offset + u.width <= span(u.side) + 1e-6).optional(),
   deck: z.object({
     enabled: z.boolean(),
     side: z.int().min(0).max(3),
@@ -49,6 +53,7 @@ const schema = z.object({
     .array(
       z.object({
         ...point,
+        hood: z.boolean().optional(),
         kind: z.string().refine((k) => Object.hasOwn(catalog, k)),
         w: number(1, 1000),
         d: number(1, 1000),
@@ -112,7 +117,7 @@ export async function pdf(p: Plan, rs: Room[]) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF("l", "mm", "a3");
   const deck = deckFor(p);
-  const frame = bounds(deck);
+  const frame = bounds(deck, p.outdoor);
   const ratio = frame.width + 208 <= 2016 && frame.height + 220 <= 1158 ? 50 :
     frame.width + 208 <= 3024 && frame.height + 220 <= 1737 ? 75 : 100;
   const w = 2016 * ratio / 50, hgt = 1158 * ratio / 50;
@@ -191,6 +196,10 @@ export async function pdf(p: Plan, rs: Room[]) {
       19,
       37,
     );
+  if (p.outdoor) {
+    const u = p.outdoor;
+    doc.text(`Wärmepumpe außen an W${u.side + 1}   /   B × T × H: ${u.width} × ${u.depth} × ${u.height} cm   /   Abstand zur Wand ${u.gap} cm   /   Ab ${u.side % 2 ? "oben" : "links"} ${u.offset} cm`, 19, 246);
+  }
   if (deck.enabled)
     doc.text(`Holzterrasse an W${deck.side + 1}   /   Breite ${fmt(deck.width / 100)} m   /   Tiefe ${fmt(deck.depth / 100)} m   /   Abstand ab Wandanfang ${fmt(deck.offset / 100)} m`, 19, 255);
   const scale = 0.2,

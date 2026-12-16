@@ -11,6 +11,7 @@ import {
   ArrowRight,
   House,
   DoorOpen,
+  Lightbulb,
   Sun,
   PanelsTopLeft,
   Trees,
@@ -73,6 +74,8 @@ export default function Scene({
   // Blind adjustments update the existing scene without resetting the camera.
   const geometryKey = JSON.stringify(p.openings, (key, value) =>
     key === "blind" || key === "blindClosed" ? undefined : value);
+  const lamps = p.electrical?.filter(pt => pt.kind === "Deckenleuchte") ?? [];
+  const lit = lamps.some(pt => pt.on !== false);
   const roof = walk || roofEnabled;
   useEffect(() => {
     const el = ref.current!;
@@ -88,7 +91,7 @@ export default function Scene({
     }
     const { scene, doors, setWindows } = world(p, rs, walk, site, roof);
     const deck = deckFor(p);
-    const footprint = bounds(deck);
+    const footprint = bounds(deck, p.outdoor);
     const move = devices3d(scene, p);
     move(p);
     const daylightField = daylightMap(p, rs, scene);
@@ -143,6 +146,7 @@ export default function Scene({
     }
     moveDevices.current = plan => {
       move(plan);
+      daylightField.lamps(plan.electrical ?? []);
       contact?.invalidate();
       render();
     };
@@ -382,6 +386,7 @@ export default function Scene({
     p.height,
     p.plot,
     p.deck,
+    p.outdoor,
     p.area,
     p.offset,
     p.side,
@@ -407,11 +412,19 @@ export default function Scene({
             <button aria-pressed={showWindows} className={showWindows ? "active" : ""}
               onClick={() => setShowWindows(!showWindows)}><PanelsTopLeft/>Fenster öffnen</button>
             <AllBlinds p={p} save={save}/>
+            {lamps.length > 0 && <button className={lit ? "active" : ""} aria-pressed={lit}
+              onClick={() => save({ ...p, electrical: p.electrical?.map(pt =>
+                pt.kind === "Deckenleuchte" ? { ...pt, on: !lit } : pt) })}><Lightbulb/>Licht</button>}
           </div>
           {device && <div className="windowPanel float">
             <div className="row"><strong>{device.kind}</strong>
               <button title="Schließen" onClick={() => pickDevice(undefined)}><X/></button>
             </div>
+            {device.kind === "Deckenleuchte" && <button className="list" onClick={() =>
+              save({ ...p, electrical: p.electrical?.map((pt, i) => i === deviceIndex ?
+                { ...pt, on: pt.on === false } : pt) })}>
+              <Lightbulb/>{device.on === false ? "Einschalten" : "Ausschalten"}
+            </button>}
             <MountHeight point={device} ceiling={p.height} set={height =>
               save({ ...p, electrical: p.electrical?.map((pt, i) => i === deviceIndex ? { ...pt, height } : pt) })}/>
           </div>}

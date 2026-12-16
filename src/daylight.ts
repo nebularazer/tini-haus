@@ -1,5 +1,5 @@
 import * as T from "three";
-import { along, hasBlind, W, H, type Plan } from "./model";
+import { along, hasBlind, W, H, type Electrical, type Plan } from "./model";
 import { contains, type Room } from "./rooms";
 
 // Relative daylight, not lux. Bake the room and aperture positions once per
@@ -27,15 +27,40 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
     const y = T.MathUtils.clamp(Math.floor(i / width) * 8 + 4, 33, H - 33);
     cells[i] = rooms.findIndex(r => contains(r.poly, { x, y }));
   }
+  // A second, room-masked field keeps the cost independent of the number of
+  // fixtures while walking. Recompute it only after editing the lighting.
+  const glow = new Uint8Array(pixels.length);
+  const lampMap = new T.DataTexture(glow, width, height, T.RedFormat);
+  lampMap.minFilter = lampMap.magFilter = T.LinearFilter;
+  function lamps(points: Electrical[]) {
+    glow.fill(0);
+    for (const pt of points) {
+      if (pt.kind !== "Deckenleuchte" || pt.on === false) continue;
+      const room = rooms.findIndex(r => contains(r.poly, pt));
+      if (room < 0) continue;
+      const reach = Math.max(100, pt.height ?? p.height);
+      const radius = reach * 1.65;
+      for (let j = Math.max(0, Math.floor((pt.y-radius)/8)); j < Math.min(height, (pt.y+radius)/8); j++)
+        for (let i = Math.max(0, Math.floor((pt.x-radius)/8)); i < Math.min(width, (pt.x+radius)/8); i++) {
+          const k = j * width + i;
+          if (cells[k] !== room) continue;
+          const d2 = ((i*8+4-pt.x)**2 + (j*8+4-pt.y)**2) / (radius*radius);
+          glow[k] = Math.min(255, glow[k] + 175 * Math.max(0, 1-d2)**3);
+        }
+    }
+    lampMap.needsUpdate = true;
+  }
+  lamps(p.electrical ?? []);
   scene.traverse(obj => {
     if (!(obj instanceof T.Mesh) || !(obj.material instanceof T.MeshStandardMaterial) ||
         obj.material.transparent) return;
     obj.material.onBeforeCompile = shader => {
       shader.uniforms.roomLight = { value: map };
+      shader.uniforms.lampLight = { value: lampMap };
       shader.vertexShader = "varying vec3 housePosition;\n" + shader.vertexShader.replace(
         "#include <project_vertex>", `#include <project_vertex>
         housePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
-      shader.fragmentShader = "varying vec3 housePosition; uniform sampler2D roomLight;\n" +
+      shader.fragmentShader = "varying vec3 housePosition; uniform sampler2D roomLight, lampLight;\n" +
         shader.fragmentShader.replace("#include <opaque_fragment>", `
           vec2 floorUV = housePosition.xz / vec2(${W}.0, ${H}.0);
           vec2 margin = min(housePosition.xz, vec2(${W}.0, ${H}.0) - housePosition.xz);
@@ -47,6 +72,9 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
             float depth = min(margin.x, margin.y);
             float interior = facing > 0.0 ? smoothstep(0.0, 3.0, depth) : smoothstep(18.0, 30.0, depth);
             outgoingLight *= mix(1.0, texture2D(roomLight, floorUV).r, interior);
+            vec3 localNormal = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+            float bounce = 0.55 + 0.45 * localNormal.y;
+            outgoingLight += diffuseColor.rgb * vec3(1.0, 0.79, 0.55) * bounce * interior * texture2D(lampLight, floorUV).r;
           }
           #include <opaque_fragment>`);
     };
@@ -77,5 +105,5 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
     }
     map.needsUpdate = true;
   }
-  return { update, dispose: () => map.dispose() };
+  return { update, lamps, dispose() { map.dispose(); lampMap.dispose(); } };
 }

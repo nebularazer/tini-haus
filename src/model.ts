@@ -15,6 +15,7 @@ export type Opening = {
   sash?: "Fest" | "Einflügelig" | "Zweiflügelig";
 };
 export type Item = Point & {
+  hood?: boolean;
   kind: string;
   w: number;
   d: number;
@@ -35,8 +36,9 @@ export const electricalKinds = [
   "Kombirahmen", ...moduleKinds, "Deckenleuchte", "Wandleuchte", "Starkstrom", "WLAN-Access-Point",
 ] as const;
 export type ElectricalKind = typeof electricalKinds[number];
-export type Electrical = Point & { kind: ElectricalKind; note: string; height?: number; frame?: Frame };
+export type Electrical = Point & { kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
 export type Plan = {
+  outdoor?: import("./deck").OutdoorUnit;
   electrical?: Electrical[];
   clearance?: number;
   deck?: import("./deck").Deck;

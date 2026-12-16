@@ -162,12 +162,24 @@ try {
   await page.getByLabel("Modul 3", { exact: true }).selectOption("Lichtschalter");
   await click("Horizontal");
   await page.getByTitle("Rückgängig").click();
+  assert.ok(await page.locator(".plan [data-hood]").count() > 0);
+  await click("Auswahl");
+  await click("Wärmepumpe außen");
+  await page.getByLabel("Außengerät anzeigen").check();
+  await page.getByLabel("Hausseite").selectOption("0");
+  assert.equal(await page.locator(".plan [data-outdoor]").count(), 1);
+  await click("Elektro");
+  await click("Deckenlicht");
+  await page.locator(".addLamp").first().click();
+  await page.getByLabel("Licht eingeschaltet").uncheck();
   const [edited] = await plans();
+  assert.equal(edited.outdoor.side, 0);
+  assert.equal(edited.electrical[3].on, false);
   assert.deepEqual(edited.electrical[2].frame, {
     vertical: true, modules: ["Steckdose", "TV-Dose", "Lichtschalter", "Jalousieschalter", "Netzwerkdose"],
   });
   assert.equal(edited.clearance, 90);
-  assert.deepEqual(edited.electrical.map(pt => pt.kind), ["Steckdose", "Netzwerkdose", "Kombirahmen"]);
+  assert.deepEqual(edited.electrical.map(pt => pt.kind), ["Steckdose", "Netzwerkdose", "Kombirahmen", "Deckenleuchte"]);
   assert.equal(edited.electrical[1].note, "Büro");
   assert.equal(edited.electrical[0].height, 115);
   assert.equal(edited.electrical[0].y, 32);
@@ -193,6 +205,11 @@ try {
   await page.reload();
   await click("3D-Ansicht");
   await page.locator("canvas").waitFor();
+  const lighting = page.getByRole("button", { name: "Licht", exact: true });
+  await lighting.click();
+  assert.equal(await lighting.getAttribute("aria-pressed"), "true");
+  await lighting.click();
+  assert.equal(await lighting.getAttribute("aria-pressed"), "false");
   const shadows = page.getByRole("button", { name: "Schatten", exact: true });
   assert.equal(await shadows.getAttribute("aria-pressed"), "true");
   await shadows.click();

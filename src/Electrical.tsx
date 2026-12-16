@@ -74,7 +74,7 @@ export function MountHeight({ point, ceiling, set }: {
         }}/>
     </label>
     <small>Mitte ab Fußboden{point.height == null ? " · Vorschauwert" : ""}</small>
-    <div>{[30, 75, 105, 120].filter(h => h >= min && h <= max).map(h =>
+    <div>{(point.kind === "Deckenleuchte" ? [ceiling-60, ceiling-30, ceiling] : [30, 75, 105, 120]).filter(h => h >= min && h <= max).map(h =>
       <button key={h} className={h === center ? "tint" : ""} onClick={() => set(h)}>{h}</button>)}
       <button title="Vorschauwert verwenden" onClick={() => set(undefined)}>Auto</button>
     </div>

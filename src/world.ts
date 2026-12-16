@@ -1,5 +1,5 @@
 import { blindMesh } from "./blindMesh";
-import { deckFor, deckRect } from "./deck";
+import { deckFor, deckRect, unitPosition } from "./deck";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -363,6 +363,18 @@ export function world(
         box(0, h + 14, -d * 0.32, 4, 3, d * 0.2, "#929994");
         break;
       case "Herd":
+        if (f.hood !== false && h + 18 < p.height) {
+          const base = Math.min(p.height - 14, h + 72);
+          const depth = d * .8, back = -d/2;
+          box(0, base + 6, back + depth*.25, w*.5, p.height-base-6, depth*.5, "#a9afaf", 1);
+          box(0, base, back + depth/2, w, 7, depth, "#bfc5c4", 1);
+          box(0, base + 1, back + depth, w-1, 4, .6, "#343b3c");
+          for (let j = 0; j < 4; j++) box(w*.32 + j*2, base+2, back+depth+.4, 1, 1, .2, white);
+          box(0, base-.3, back + depth*.46, w*.84, .5, depth*.65, "#555d60");
+          for (let j = -5; j <= 5; j++)
+            box(j*w*.07, base-.6, back+depth*.46, 1.5, .4, depth*.62, "#909999");
+          box(0, base-.5, back + depth*.9, w*.76, 1, 2, "#fff5d5");
+        }
         box(0, h - 1, 0, w, 3, d, "#313633");
         for (const x of [-1, 1])
           for (const y of [-1, 1])
@@ -407,6 +419,36 @@ export function world(
   }
   origin();
 
+  if (p.outdoor) {
+    const u = p.outdoor, pos = unitPosition(u);
+    origin(pos.x, pos.y, pos.rotation * Math.PI / 180);
+    const w = u.width, h = u.height, d = u.depth;
+    const steel = "#c8cfcd", charcoal = "#394248", base = -12;
+    for (const sign of [-1, 1]) box(sign*w*.36, -22, 0, 9, 10, d, charcoal, 1);
+    box(0, base, 0, w, h, d, steel, 2);
+    box(0, base+h-3, 0, w+1, 3, d+1, "#e4e6e1", 1);
+    box(w*.22, base+2, d/2, .8, h-6, 1, "#788380");
+    box(w*.36, base+h*.77, d/2, w*.16, 5, 1, charcoal);
+    const radius = Math.min(h*.41, w*.31), cx = -w*.14, cy = base+h*.49;
+    add(new T.CylinderGeometry(radius, radius, 2, 40).rotateX(Math.PI/2), charcoal, cx, cy, d/2);
+    for (let j = 1; j <= 7; j++)
+      add(new T.TorusGeometry(radius*j/7, .43, 4, 36), "#7b8586", cx, cy, d/2+1.3);
+    for (let j = 0; j < 4; j++) add(new T.BoxGeometry(radius*2, .85, .7).rotateZ(j*Math.PI/4),
+      "#7b8586", cx, cy, d/2+1.7);
+    add(new T.CylinderGeometry(radius*.2, radius*.2, 3, 20).rotateX(Math.PI/2), "#646e70", cx, cy, d/2+1);
+    for (let j = 0; j < 10; j++) box(0, base+6+j*(h-12)/10, -d/2, w-8, 2, .8, charcoal);
+    origin();
+  }
+
+  if (!roof) {
+    // The cutaway hides the roof from the viewer, but the eaves still block sun.
+    const cover = new T.Mesh(new T.BoxGeometry(W+110, 8, H+110),
+      new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, side: T.DoubleSide }));
+    cover.position.set(W/2, p.height + 5, H/2);
+    cover.castShadow = true;
+    cover.raycast = () => {};
+    scene.add(cover);
+  }
   if (roof) {
     // Equal pitches on all four sides. Dimensions are illustrative, in cm.
     const overhang = 55;

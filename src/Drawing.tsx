@@ -1,4 +1,4 @@
-import { deckFor, deckRect, bounds } from "./deck";
+import { deckFor, deckRect, bounds, unitPosition } from "./deck";
 import { hasBlind, flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
 import { Marker } from "./Electrical";
 import { roomSize, type Room } from "./rooms";
@@ -62,6 +62,7 @@ export function Drawing({
   names = true,
   print = false,
   deckSelected = false,
+  unitSelected = false,
 }: {
   p: Plan;
   rs: Room[];
@@ -74,9 +75,11 @@ export function Drawing({
   names?: boolean;
   print?: boolean;
   deckSelected?: boolean;
+  unitSelected?: boolean;
 }) {
   const active = (type: string, i: number) => sel?.type === type && sel.i === i;
-  const deck = deckFor(p), rect = deckRect(deck), frame = bounds(deck);
+  const deck = deckFor(p), rect = deckRect(deck), frame = bounds(deck, p.outdoor);
+  const unit = p.outdoor, pos = unit && unitPosition(unit);
   const stack = p.items.map((f, i) => ({ f, i })).sort((a, b) => a.f.h - b.f.h);
   const selected = sel?.type === "walls" ? p.walls[sel.i] : null;
   return (
@@ -149,6 +152,15 @@ export function Drawing({
           )}
         </g>
       )}
+      {unit && pos && <g data-outdoor="true" transform={`translate(${pos.x} ${pos.y})`}>
+        <g transform={`rotate(${pos.rotation}) translate(${-unit.width/2} ${-unit.depth/2})`}>
+          <rect rx="4" width={unit.width} height={unit.depth} fill="#e1e6e5"
+            stroke={unitSelected ? green : "#52615e"} strokeWidth={unitSelected ? 5 : 2}/>
+          <rect x={5} y={unit.depth-7} width={unit.width-10} height="5" rx="2" fill="#43504e"/>
+          <path d={`M${unit.width*.72} 1v${unit.depth-8}`} stroke="#a1adac" strokeWidth="2"/>
+        </g>
+        <text transform={`rotate(${unit.side % 2 ? -90 : 0})`} y="6" textAnchor="middle" fill="#253b36" fontSize="18" fontWeight="bold">WP</text>
+      </g>}
       <rect
         width={W}
         height={H}

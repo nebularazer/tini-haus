@@ -1,8 +1,9 @@
 import { maxLength, readLink, shareLink } from "./share";
-import { deckFor, sides, span, type Deck } from "./deck";
+import { defaultUnit, type OutdoorUnit, deckFor, sides, span, type Deck } from "./deck";
 import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Fan, Lightbulb,
   CloudCheck,
   Share2,
   Undo2,
@@ -66,7 +67,7 @@ import { BlindSettings, BlindControls } from "./Blinds";
 import { inspectPlan } from "./checks";
 import { mounting, mountSize } from "./mounting";
 import { FrameEditor, MountHeight, ink, symbols } from "./Electrical";
-import { rooms, contains, roomSize } from "./rooms";
+import { rooms, contains, roomSize, roomCenter } from "./rooms";
 import { Canvas, type Props } from "./Canvas";
 import type { Sel } from "./Drawing";
 const Scene = lazy(() => import("./Scene"));
@@ -224,6 +225,35 @@ function OpeningControls({ o, wall, change }: {
   </>;
 }
 
+function UnitControls({ p, save }: Pick<Props, "p" | "save">) {
+  const u = p.outdoor, d = deckFor(p);
+  function edit(fields: Partial<OutdoorUnit>) {
+    const next = { ...defaultUnit, ...u, ...fields };
+    next.offset = Math.min(next.offset, span(next.side) - next.width);
+    save({ ...p, outdoor: next });
+  }
+  return <div className="deckControls">
+    <label className="deckCheck"><input type="checkbox" checked={!!u}
+      onChange={e => save({ ...p, outdoor: e.target.checked ? defaultUnit : undefined })}/>Außengerät anzeigen</label>
+    {u && <>
+      <label className="field">Hausseite
+        <select value={u.side} onChange={e => edit({ side: +e.target.value })}>
+          {sides.map((side, i) => <option key={side} value={i}>{side}</option>)}
+        </select>
+      </label>
+      <Num name={u.side % 2 ? "Von oben (cm)" : "Von links (cm)"} v={u.offset}
+        max={span(u.side) - u.width} set={offset => edit({ offset })}/>
+      <Num name="Wandabstand (cm)" v={u.gap} max={500} set={gap => edit({ gap })}/>
+      <Num name="Breite (cm)" v={u.width} min={60} max={200} set={width => edit({ width })}/>
+      <Num name="Tiefe (cm)" v={u.depth} min={30} max={100} set={depth => edit({ depth })}/>
+      <Num name="Höhe (cm)" v={u.height} min={60} max={200} set={height => edit({ height })}/>
+      {d.enabled && d.side === u.side && u.gap < d.depth && u.offset < d.offset+d.width &&
+        d.offset < u.offset+u.width && <strong>Überschneidung mit der Terrasse</strong>}
+      <p>Ziehe das Gerät im Grundriss an eine Außenwand. Maße und Abstände sind Beispielwerte.</p>
+    </>}
+  </div>;
+}
+
 function DeckControls({ p, save }: Pick<Props, "p" | "save">) {
   const d = deckFor(p);
   function edit(fields: Partial<Deck>) {
@@ -282,6 +312,9 @@ function Side({
     o = p.openings[i],
     f = p.items[i],
     v = p.walls[i];
+  const points = p.electrical ?? [];
+  const lightRoom = t === "electrical" && point?.kind === "Deckenleuchte" ?
+    rs.find(room => contains(room.poly, point)) : undefined;
   const face = t === "electrical" && point ? mounting(p, point) : undefined;
   const change = (fields: object) => {
     const n = structuredClone(p);
@@ -326,7 +359,30 @@ function Side({
       <button className="hideSide" onClick={close}>
         <X />
       </button>
-      {tool === "Terrasse" && !mode ? (
+      {tool === "Außengerät" && !mode ? (
+        <section>
+          {heading("Wärmepumpe außen")}
+          <UnitControls p={p} save={save}/>
+        </section>
+      ) : tool === "Deckenlicht" && !mode ? (
+        <section>
+          {heading("Deckenlicht")}
+          <button className="list" onClick={() => setTool("@Deckenleuchte")}><Plus/>Frei platzieren</button>
+          <p>Leuchten im Plan verschieben oder ihre Position in Zentimetern eingeben.</p>
+          {points.some(pt => pt.kind === "Deckenleuchte") && <h3>Geplante Leuchten</h3>}
+          {points.map((pt, j) => pt.kind === "Deckenleuchte" &&
+            <button key={j} className="list" onClick={() => select({ type: "electrical", i: j })}>
+              <Lightbulb/>{rs.find(room => contains(room.poly, pt))?.name ?? "Leuchte"}
+              <small>{Math.round(pt.x)} / {Math.round(pt.y)} cm</small>
+            </button>)}
+          <h3>In Raummitte hinzufügen</h3>
+          {rs.map((room, j) => <button className="list addLamp" key={j} disabled={points.length >= 500}
+            onClick={() => {
+              save({ ...p, electrical: [...points, { kind: "Deckenleuchte", ...roomCenter(room), note: "", on: true }] });
+              select({ type: "electrical", i: points.length });
+            }}><Plus/>{room.name}<small>{fmt(room.area)} m²</small></button>)}
+        </section>
+      ) : tool === "Terrasse" && !mode ? (
         <section>
           {heading("Terrasse")}
           <DeckControls p={p} save={save}/>
@@ -341,6 +397,10 @@ function Side({
             min={200}
             max={500}
           />
+          <details className="deckDetails">
+            <summary>Wärmepumpe außen</summary>
+            <UnitControls p={p} save={save}/>
+          </details>
           <BlindSettings p={p} save={save}/>
           <details className="deckDetails">
             <summary>Holzterrasse</summary>
@@ -458,6 +518,7 @@ function Side({
       ) : tool === "Elektro" || tool.startsWith("@") ? (
         <section>
           {heading("Elektroplan")}
+          <button className="list" onClick={() => setTool("Deckenlicht")}><Lightbulb/>Deckenlicht</button>
           <p>Nahe der gewünschten Wandseite platzieren. Die Zahl am Kombirahmen zeigt die Anzahl der Einsätze.</p>
           {electricalKinds.map(kind => {
             const Icon = symbols[kind];
@@ -487,6 +548,13 @@ function Side({
               {electricalKinds.map(k => <option key={k}>{k}</option>)}
             </select>
           </label>
+          {point.kind === "Deckenleuchte" && <>
+            <label className="deckCheck"><input type="checkbox" checked={point.on !== false}
+              onChange={e => change({ on: e.target.checked })}/>Licht eingeschaltet</label>
+            {lightRoom && <button className="list" onClick={() => change(roomCenter(lightRoom))}>
+              <Lightbulb/>In Raummitte setzen</button>}
+            <button className="list" onClick={() => setTool("Deckenlicht")}><Plus/>Deckenlicht planen</button>
+          </>}
           <MountHeight point={point} ceiling={p.height} set={height => change({ height })}/>
           {face ? <div className="mountInfo">
             <small>3D · Wand {face.wall + 1}{face.distance > 0.5 ? " · " + Math.round(face.distance) + " cm vom Symbol" : ""}</small>
@@ -585,6 +653,8 @@ function Side({
               <p>Alle Maße in Zentimetern</p>
               {t === "items" ? (
                 <>
+                  {f.kind === "Herd" && <label className="deckCheck"><input type="checkbox"
+                    checked={f.hood !== false} onChange={e => change({ hood: e.target.checked })}/>Dunstabzugshaube</label>}
                   {(["w", "d", "h", "x", "y", "r"] as const).map((k, j) => (
                     <Num
                       key={k}
@@ -721,6 +791,12 @@ function Side({
           <button className="deckLink" onClick={() => setTool("Terrasse")}>
             <PanelsTopLeft />Terrasse<ChevronRight />
           </button>
+          <button className="deckLink" onClick={() => setTool("Außengerät")}>
+            <Fan/>Wärmepumpe außen<ChevronRight/>
+          </button>
+          <button className="deckLink" onClick={() => setTool("Deckenlicht")}>
+            <Lightbulb/>Deckenlicht<ChevronRight/>
+          </button>
           <section className="roomlist">
             <div className="row">
               <h3>Räume</h3>
@@ -841,7 +917,7 @@ function App() {
     setPlacementHeight(height);
     Q(undefined);
     T(t);
-    if (t.startsWith("Prüfen") || ["Möbel", "Haus", "Terrasse", "Elektro", "Rahmen"].includes(t)) D(true);
+    if (t.startsWith("Prüfen") || ["Möbel", "Haus", "Terrasse", "Außengerät", "Deckenlicht", "Elektro", "Rahmen"].includes(t)) D(true);
     else if (innerWidth <= 1050) D(false);
   }
   function update(n: Plan) {
@@ -1137,7 +1213,7 @@ function App() {
                   <button
                     title={t === "Zone" ? "Raumgrenze ohne Wand" : t}
                     key={t}
-                    className={tool === t || (t === "Elektro" && (tool.startsWith("@") || tool === "Rahmen")) || (t === "Prüfen" && checking) ? "active" : ""}
+                    className={tool === t || (t === "Elektro" && (tool.startsWith("@") || tool === "Rahmen" || tool === "Deckenlicht")) || (t === "Prüfen" && checking) ? "active" : ""}
                     onClick={() => setTool(t)}
                   >
                     <Icon />

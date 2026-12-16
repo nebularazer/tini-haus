@@ -44,7 +44,10 @@ function deviceGeometry(pt: Electrical, ceiling: number) {
     parts.push(g);
   }
 
-  if (overhead || pt.kind === "Wandleuchte") {
+  if (pt.kind === "Deckenleuchte") {
+    add(circle(10), 0, 2, metal, .2, 24);
+    add(circle(9.6), 2, 4, white, .4, 24);
+  } else if (overhead || pt.kind === "Wandleuchte") {
     add(rounded(width, height, 1), 0, 0.6, white, 0.1);
     add(circle(5), 0.6, 1.4, white, 0.2, 20);
   } else {
@@ -120,16 +123,26 @@ export function devices3d(scene: T.Scene, plan: Plan) {
   const surfaces = (plan.electrical ?? []).map((pt, index) => {
     const key = JSON.stringify([pt.kind, pt.frame]);
     if (!layouts.has(key)) layouts.set(key, deviceGeometry(pt, plan.height));
-    const plate = new T.Mesh(layouts.get(key)!, finish);
+    const plate = new T.Mesh(layouts.get(key)!, pt.kind === "Deckenleuchte" ? finish.clone() : finish);
     plate.userData.deviceIndex = index;
     plate.receiveShadow = true;
     scene.add(plate);
-    return plate;
+    const cord = pt.kind === "Deckenleuchte" ? new T.Mesh(
+      new T.CylinderGeometry(.25, .25, 1, 6), new T.MeshStandardMaterial({ color: "#565650" })) : undefined;
+    if (cord) scene.add(cord);
+    return { plate, cord };
   });
   return (p: Plan) => {
-    surfaces.forEach((plate, i) => {
+    surfaces.forEach(({ plate, cord }, i) => {
       const pt = p.electrical![i];
       const { overhead, center } = mountSize(pt, p.height);
+      if (pt.kind === "Deckenleuchte")
+        plate.material.emissive.setHex(pt.on === false ? 0 : 0xffe6bd);
+      if (cord) {
+        cord.visible = center < p.height;
+        cord.scale.y = p.height - center;
+        cord.position.set(pt.x, (center + p.height) / 2, pt.y);
+      }
       const face = mounting(p, pt);
       plate.visible = overhead || !!face;
       if (face) {

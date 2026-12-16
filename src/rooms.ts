@@ -74,3 +74,12 @@ export function roomSize(r: Room) {
   }).filter(edge => edge.length >= 1);
   return { width: Math.max(...xs) - Math.min(...xs), depth: Math.max(...ys) - Math.min(...ys), edges };
 }
+
+export function roomCenter({ poly }: Room) {
+  const mid = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+  const center = { x: mid(poly[0].map(q => q[0])), y: mid(poly[0].map(q => q[1])) };
+  if (contains(poly, center)) return center;
+  // A concave room's bounding-box centre can be in a different room.
+  const [x, y] = polylabel(poly, 0.5);
+  return { x, y };
+}

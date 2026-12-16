@@ -1,6 +1,6 @@
 import { snapDevice } from "./mounting";
 import type { Warning } from "./checks";
-import { bounds, deckFor, span } from "./deck";
+import { bounds, deckFor, span, unitAt, unitPosition } from "./deck";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Drawing, Dim, green, type Sel } from "./Drawing";
 import {
@@ -32,7 +32,7 @@ export type Props = {
   setTool: (s: string, placementHeight?: number) => void;
   notify: (s: string) => void;
 };
-type Drag = { deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
+type Drag = { outdoor?: boolean; deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
 export function Canvas({
   frameConfig,
   placementHeight,
@@ -61,13 +61,13 @@ export function Canvas({
   const checking = tool.startsWith("Prüfen");
   const focus = Number(tool.split(":")[1]);
   useEffect(() => {
-    if (placing || tool === "Elektro" || sel?.type === "electrical") setShow(prev => ({ ...prev, Elektroplan: true }));
+    if (placing || tool === "Deckenlicht" || tool === "Elektro" || sel?.type === "electrical") setShow(prev => ({ ...prev, Elektroplan: true }));
   }, [tool, sel?.type]);
   useEffect(() => {
     A(undefined);
     B(undefined);
   }, [tool]);
-  const deck = deckFor(p), frame = bounds(deck);
+  const deck = deckFor(p), frame = bounds(deck, p.outdoor);
   const vw = (frame.width + 276) / zoom, vh = (frame.height + 326) / zoom;
   const line = ["Wand", "Messen", "Zone"].includes(tool);
   const round = (n: number) => Math.round(n / (snap ? 5 : 1)) * (snap ? 5 : 1);
@@ -122,6 +122,10 @@ export function Canvas({
       if (snap) snapDevice(p, point);
       save({ ...p, electrical: [...points, point] });
       select({ type: "electrical", i: points.length });
+      return;
+    }
+    if (el.closest("[data-outdoor]") && !line && tool !== "Hand") {
+      drag.current = { start: q, screen: screen(e), outdoor: true, pan };
       return;
     }
     if (el.closest("[data-deck]") && (tool === "Auswahl" || tool === "Terrasse")) {
@@ -188,6 +192,11 @@ export function Canvas({
       return;
     }
     const { s, start, end } = d;
+    if (d.outdoor && p.outdoor) {
+      const center = unitPosition(p.outdoor);
+      V({ ...p, outdoor: unitAt(p.outdoor, round(center.x + q.x - start.x), round(center.y + q.y - start.y)) });
+      return;
+    }
     if (d.deck) {
       const delta = deck.side % 2 ? q.y - start.y : q.x - start.x;
       const offset = clamp(round(deck.offset + delta), 0, span(deck.side) - deck.width);
@@ -272,9 +281,9 @@ export function Canvas({
   function up(e: PointerEvent) {
     touch.current.delete(e.pointerId);
     if (!drag.current) return;
-    if (drag.current.deck) {
+    if (drag.current.deck || drag.current.outdoor) {
       if (preview && dist(drag.current.screen, screen(e)) >= 4) save(preview);
-      else setTool("Terrasse");
+      else setTool(drag.current.outdoor ? "Außengerät" : "Terrasse");
       V(undefined);
       drag.current = null;
       return;
@@ -330,6 +339,7 @@ export function Canvas({
         <Drawing
           p={preview ?? p}
           deckSelected={tool === "Terrasse"}
+          unitSelected={tool === "Außengerät"}
           rs={
             preview
               ? rs.map((r) =>
@@ -428,7 +438,7 @@ export function Canvas({
       {tool !== "Auswahl" &&
         tool !== "Hand" &&
         tool !== "Haus" &&
-        tool !== "Terrasse" &&
+        tool !== "Terrasse" && tool !== "Außengerät" && tool !== "Deckenlicht" &&
         tool !== "Möbel" && tool !== "Elektro" && tool !== "Rahmen" && !checking && (
           <button
             className="hint"

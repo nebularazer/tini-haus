@@ -30,8 +30,35 @@ export function deckRect(d: Deck) {
     h: side % 2 ? width : depth,
   };
 }
-export function bounds(d: Deck) {
-  const extra = (side: number) => d.enabled && d.side === side ? d.depth : 0;
+export function bounds(d: Deck, unit?: OutdoorUnit) {
+  const extra = (side: number) => Math.max(d.enabled && d.side === side ? d.depth : 0,
+    unit?.side === side ? unit.depth + unit.gap : 0);
   const left = -extra(3), top = -extra(0), right = W + extra(1), bottom = H + extra(2);
   return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
+export type OutdoorUnit = {
+  side: number; offset: number; gap: number; width: number; depth: number; height: number;
+};
+
+export const defaultUnit: OutdoorUnit = {
+  side: 1, offset: 525, gap: 45, width: 110, depth: 45, height: 95,
+};
+
+export function unitPosition(u: OutdoorUnit) {
+  const offset = u.offset + u.width / 2, out = u.gap + u.depth / 2;
+  return {
+    x: u.side === 1 ? W + out : u.side === 3 ? -out : offset,
+    y: u.side === 0 ? -out : u.side === 2 ? H + out : offset,
+    rotation: [180, -90, 0, 90][u.side],
+  };
+}
+
+export function unitAt(u: OutdoorUnit, x: number, y: number) {
+  const gaps = [-y, x - W, y - H, -x];
+  const side = gaps.indexOf(Math.max(...gaps));
+  return { ...u, side,
+    offset: clamp((side % 2 ? y : x) - u.width / 2, 0, span(side) - u.width),
+    gap: clamp(gaps[side] - u.depth / 2, 0, 500),
+  };
 }
