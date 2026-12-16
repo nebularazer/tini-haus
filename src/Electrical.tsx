@@ -45,7 +45,7 @@ export function FrameEditor({ frame, update }: { frame: Frame; update: (next: Fr
       <b>{i + 1}</b>
       <select aria-label={"Modul " + (i + 1)} value={kind}
         onChange={e => update({ ...frame, modules: modules.map((m, j) => i === j ? e.target.value as ModuleKind : m) })}>
-        {moduleKinds.map(m => <option key={m} value={m}>{m}{["Jalousieschalter", "Markisenschalter"].includes(m) ? " ↑↓" : ""}</option>)}
+        {moduleKinds.map(m => <option key={m} value={m}>{m === "Jalousieschalter" ? "Jalousie ↑↓" : m === "Markisenschalter" ? "Markise ↑↓" : m}</option>)}
       </select>
       <button title={"Modul " + (i + 1) + " vorziehen"} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp/></button>
       <button title={"Modul " + (i + 1) + " nach hinten"} disabled={i === modules.length - 1} onClick={() => move(i, 1)}><ArrowDown/></button>

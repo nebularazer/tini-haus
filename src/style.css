@@ -678,8 +678,8 @@ input[type="checkbox"] {
   .checkPanel { width: min(268px, 42vw); }
   .checkPanel section { padding: 14px; }
   .checkPanel h2 { font-size: 19px; }
-  aside:has(.device) .hideSide, .checkPanel .hideSide { display: none; }
-  aside:has(.device), .checkPanel { padding-top: 0; }
+  aside:has(.device, .frameEditor) .hideSide, .checkPanel .hideSide { display: none; }
+  aside:has(.device, .frameEditor), .checkPanel { padding-top: 0; }
 }
 @media (min-width: 760px) and (max-width: 1050px) {
   .checkPanel { position: static; }
@@ -704,7 +704,8 @@ input[type="checkbox"] {
   width: 38px; height: 38px; background: #fafbfc; border-radius: 5px;
 }
 .moduleRow { gap: 2px; margin-top: 6px; }
-.moduleRow select { min-width: 0; flex: 1; padding: 6px 2px; font-size: 13px; }
+.moduleRow select { min-width: 0; flex: 1; padding: 8px 3px; font-size: 13px; border: 1px solid #dfe4db; border-radius: 7px; color: inherit; background: white; }
+aside:has(.frameEditor) section { padding-inline: 14px; }
 .moduleRow b { font-size: 12px; color: #647069; width: 16px; }
 .moduleRow button { min-width: 27px; padding: 0; min-height: 36px; }
 .moduleRow svg { width: 16px; }
