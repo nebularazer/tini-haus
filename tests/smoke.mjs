@@ -15,9 +15,10 @@ const browser = await chromium.launch({
   args: ["--enable-unsafe-swiftshader"],
 });
 try {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1440, height: 910 },
   });
+  const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(7500);
@@ -196,7 +197,7 @@ try {
     console.log("Share length", draft.name, link.length);
     assert.ok(link.startsWith(url + "#plan=1."));
     assert.ok(link.length < (draft === large ? 65536 : 2048));
-    const recipient = await page.context().newPage();
+    const recipient = await context.newPage();
     await recipient.goto(link);
     await recipient.waitForFunction(() => !location.hash);
     assert.equal(recipient.url(), url);
