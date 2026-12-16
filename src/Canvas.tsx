@@ -54,8 +54,8 @@ export function Canvas({
   const checking = tool.startsWith("Prüfen");
   const focus = Number(tool.split(":")[1]);
   useEffect(() => {
-    if (placing || tool === "Elektro") setShow(prev => ({ ...prev, Elektroplan: true }));
-  }, [tool]);
+    if (placing || tool === "Elektro" || sel?.type === "electrical") setShow(prev => ({ ...prev, Elektroplan: true }));
+  }, [tool, sel?.type]);
   useEffect(() => {
     A(undefined);
     B(undefined);
@@ -334,7 +334,7 @@ export function Canvas({
           names={show.Raumnamen}
           furn={show.Möbel}
         />
-        {checking && warnings.map((warning, i) => {
+        {checking && warnings.slice(0, 100).map((warning, i) => {
           if (Number.isFinite(focus) && focus !== i) return null;
           const color = warning.gap ? "#b35b09" : "#b1352b";
           return <g key={i} pointerEvents="none" data-warning={i}>

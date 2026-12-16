@@ -23,6 +23,7 @@ export function Dim({ a, b, text }: { a: Point; b: Point; text?: string }) {
         fontWeight="500"
         fontSize="22"
         textAnchor="middle"
+        stroke="#fff" strokeWidth="5" paintOrder="stroke"
         fill="#404941"
       >
         {text ?? fmt(l / 100) + " m"}
@@ -30,6 +31,25 @@ export function Dim({ a, b, text }: { a: Point; b: Point; text?: string }) {
     </g>
   );
 }
+function EdgeLengths({ room, names }: { room: Room; names: boolean }) {
+  const size = roomSize(room);
+  return size.edges.map(({ x, y, rotation, length }, j) => {
+    if (length < 84) return null;
+    const a = rotation * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    // Slide along the edge to leave the room label unobstructed.
+    const max = length / 2 - 42;
+    const offset = [0, -max, max].find(d => !names ||
+      Math.abs(x + c * d - s * 19 - room.x) > Math.max(95, room.name.length * 7 + 10) + 40 * Math.abs(c) + 15 * Math.abs(s) ||
+      Math.abs(y + s * d + c * 19 - room.y - 13) > 47 + 40 * Math.abs(s) + 15 * Math.abs(c));
+    if (offset == null) return null;
+    return <g key={j} pointerEvents="none"
+      transform={`translate(${x} ${y}) rotate(${rotation}) translate(${offset} 19) rotate(${Math.abs(rotation) > 90 ? 180 : 0})`}>
+      <rect x="-39" y="-14" width="78" height="28" rx="6" fill={green}/>
+      <text textAnchor="middle" fill="white" y="7" fontSize="20">{fmt(length / 100)}</text>
+    </g>;
+  });
+}
+
 export function Drawing({
   p,
   rs,
@@ -238,9 +258,15 @@ export function Drawing({
           </g>
         );
       })}
-      {names &&
+      {(names || inside) &&
         rs.map((r, i) => {
           const size = inside || (dims && active("rooms", i)) ? roomSize(r) : null;
+          if (!names && size) return <g key={i} pointerEvents="none" transform={`translate(${r.x} ${r.y})`}>
+            <rect x="-95" y="-19" width="190" height="38" rx="8" fill="#fffcf5"/>
+            <text textAnchor="middle" y="7" fontSize="21" fill={green}>
+              {fmt(size.width / 100)} × {fmt(size.depth / 100)} m
+            </text>
+          </g>;
           const s = r.name === "Garderobe" ? 0.57 : r.area < 3 ? 0.84 : 1;
           return (
             <g
@@ -318,12 +344,7 @@ export function Drawing({
         </>
       )}
       {dims && sel?.type === "rooms" && rs[sel.i] &&
-        roomSize(rs[sel.i]).edges.map(({ x, y, rotation, length }, j) =>
-          length >= 84 && <g key={j} pointerEvents="none"
-            transform={`translate(${x} ${y}) rotate(${rotation}) translate(0 19) rotate(${Math.abs(rotation) > 90 ? 180 : 0})`}>
-            <rect x="-39" y="-14" width="78" height="28" rx="6" fill={green}/>
-            <text textAnchor="middle" fill="white" y="7" fontSize="20">{fmt(length / 100)}</text>
-          </g>)}
+        <EdgeLengths room={rs[sel.i]} names={names}/>}
       {dims && selected && <Dim a={selected} b={selected.end}/>}
       {electric && p.electrical?.map((point, i) =>
         <Marker key={i} point={point} i={i} print={print} active={active("electrical", i)} />)}

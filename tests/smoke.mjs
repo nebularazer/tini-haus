@@ -191,6 +191,24 @@ try {
   assert.deepEqual([blank.items, blank.openings, blank.labels], [[], [], []]);
   assert.equal(blank.deck.enabled, false);
   assert.equal(await page.locator(".roomlist button").count(), 1);
+  const cabinet = { kind: "Schrank", x: 500, y: 380, r: 90, w: 100, d: 60, h: 210 };
+  const collisionPlan = { ...blank,
+    items: [cabinet, { ...cabinet, x: 612 }, { ...cabinet, x: 190, y: 85, w: 40, d: 40 },
+      { ...cabinet, x: 900 }, { ...cabinet, x: 925, r: 45 }],
+    openings: [{ wall: 0, at: 210, door: true, w: 100, h: 210, s: 0 }],
+  };
+  await page.evaluate(plan => {
+    localStorage["tini-1"] = JSON.stringify([plan]);
+    localStorage["tini-active"] = "0";
+  }, collisionPlan);
+  await page.reload();
+  await click("Prüfen");
+  const notices = await page.locator(".finding").allInnerTexts();
+  for (const kind of ["Tür blockiert", "52 cm Abstand", "Überschneidung"])
+    assert.ok(notices.some(text => text.includes(kind)), kind);
+  await limit.fill("50");
+  await limit.press("Enter");
+  assert.equal(await page.locator(".finding").filter({ hasText: "52 cm Abstand" }).count(), 0);
   await page.evaluate((draft) => {
     localStorage.removeItem("tini-garden-v3");
     localStorage.setItem("tini-1", JSON.stringify([draft]));
@@ -215,6 +233,12 @@ try {
     (n) => JSON.parse(localStorage["tini-1"])[0].walls.length === n,
     base.walls.length + 1,
   );
+  await tablet.getByTitle("Elektro", { exact: true }).tap();
+  await tablet.locator(".device").filter({ hasText: "Netzwerkdose" }).tap();
+  await tablet.touchscreen.tap(x, y);
+  await tablet.locator('[data-hit="electrical 0"]').waitFor();
+  await tablet.getByText("Löschen", { exact: true }).tap();
+  assert.equal(await tablet.locator('[data-hit="electrical 0"]').count(), 0);
   const large = {
     ...edited, name: "Groß & schön",
     items: Array.from({ length: 500 }, (_, i) => ({

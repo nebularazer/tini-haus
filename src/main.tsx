@@ -316,7 +316,7 @@ function Side({
   const settings = tool === "Haus" || mode !== 0;
   const furniture = tool === "Möbel" || tool.startsWith("+");
   return (
-    <aside key={checking ? "checks" : t ?? tool}>
+    <aside className={checking ? "checkPanel" : undefined} key={checking ? "checks" : t ?? tool}>
       <button className="hideSide" onClick={close}>
         <X />
       </button>
@@ -450,6 +450,14 @@ function Side({
               <small>{p.electrical?.filter(pt => pt.kind === kind).length || "–"}</small>
             </button>;
           })}
+          {!!p.electrical?.length && <details className="deckDetails">
+            <summary>Anschlussliste ({p.electrical.length})</summary>
+            {p.electrical.map((pt, j) => <button className="list finding" key={j}
+              onClick={() => select({ type: "electrical", i: j })}>
+              <b style={{color: ink(pt.kind)}}>{j + 1}</b>
+              <span>{pt.kind}<small>{pt.note || pt.x + " / " + pt.y + " cm"}</small></span>
+            </button>)}
+          </details>}
           <p>Positionen als Entwurf für die Elektrofachplanung. Die Symbole bleiben beim Verschieben einer Wand an ihrer Position.</p>
         </section>
       ) : t === "electrical" && point ? (

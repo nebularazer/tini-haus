@@ -675,5 +675,12 @@ input[type="checkbox"] {
 .edge { padding: 5px 0; font-variant-numeric: tabular-nums; }
 .plan [data-hit^="electrical"] { cursor: move; }
 @media (max-width: 1050px) {
-  aside:has(.finding) { width: min(250px, 42vw); }
+  .checkPanel { width: min(268px, 42vw); }
+  .checkPanel section { padding: 14px; }
+  .checkPanel h2 { font-size: 19px; }
+  aside:has(.device) .hideSide, .checkPanel .hideSide { display: none; }
+  aside:has(.device), .checkPanel { padding-top: 0; }
+}
+@media (min-width: 760px) and (max-width: 1050px) {
+  .checkPanel { position: static; }
 }
