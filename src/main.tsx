@@ -101,7 +101,16 @@ const roomIcons: Record<string, typeof Sofa> = {
   Flur: MoveRight,
 };
 const key = "tini-1";
-const templates = [garden, original];
+const blank: Plan = {
+  ...original,
+  name: "Leerer Grundriss",
+  walls: original.walls.slice(0, 4),
+  openings: [],
+  items: [],
+  labels: [],
+  deck: { ...deckFor({ ...original, openings: [] }), enabled: false },
+};
+const templates = [garden, original, blank];
 const templateVersion = "tini-garden-v3";
 function read() {
   try {

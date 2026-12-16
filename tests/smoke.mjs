@@ -155,6 +155,15 @@ try {
   await page.reload();
   await page.locator(".project").waitFor();
   assert.equal(await page.locator(".project").innerText(), "Standard");
+  const previous = await plans();
+  await page.locator(".project").click();
+  await click("Leerer Grundriss");
+  const blank = (await plans()).at(-1);
+  assert.deepEqual((await plans()).slice(0, -1), previous);
+  assert.deepEqual(blank.walls, base.walls.slice(0, 4));
+  assert.deepEqual([blank.items, blank.openings, blank.labels], [[], [], []]);
+  assert.equal(blank.deck.enabled, false);
+  assert.equal(await page.locator(".roomlist button").count(), 1);
   await page.evaluate((draft) => {
     localStorage.removeItem("tini-garden-v3");
     localStorage.setItem("tini-1", JSON.stringify([draft]));
@@ -186,7 +195,7 @@ try {
       x: 100 + (i * 197) % 1400, y: 80 + (i * 113) % 670, r: i % 360,
     })),
   };
-  for (const draft of [base, standard, large]) {
+  for (const draft of [base, standard, blank, large]) {
     await page.evaluate(draft => {
       localStorage["tini-1"] = JSON.stringify([draft]);
       localStorage["tini-active"] = "0";

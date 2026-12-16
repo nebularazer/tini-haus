@@ -26,7 +26,11 @@ Der Workflow veröffentlicht nur den Inhalt von `dist`. Relative URLs unterstüt
 
 **Garten V3** startet mit einem offenen Wohnbereich, separater Speisekammer und gegenüberliegenden Türen zu Schlafzimmer und Bad. Der Garten liegt im Querformat links. Der Entwurf wurde von 16,02 × 8,20 m auf die feste Bodenplatte von 16,08 × 8,32 m übertragen. Möbel, Fenster und Sanitärobjekte sind Näherungen.
 
-**Standard** enthält den ursprünglichen Grundriss. Im Menü unter dem Entwurfsnamen legt **Neu aus Vorlage** für beide Varianten eine eigene bearbeitbare Kopie an. Nach dem ersten Start öffnet der Planer den zuletzt gewählten Entwurf.
+**Standard** enthält den ursprünglichen Grundriss.
+
+**Leerer Grundriss** enthält nur die Bodenplatte mit den vier Außenwänden.
+
+Im Menü unter dem Entwurfsnamen legt **Neu aus Vorlage** für jede Variante eine eigene bearbeitbare Kopie an. Nach dem ersten Start öffnet der Planer den zuletzt gewählten Entwurf.
 
 ## Terrasse und Öffnungen
 
@@ -50,7 +54,7 @@ Für weichere Übergänge in Ecken und unter Möbeln ergänzt der Planer die Son
 - Einen Raum antippen, um den Namen und den Boden zu ändern. Raumgrenzen folgen den Wänden. Namen und Beläge sind an die Position der Beschriftung gebunden. Nach größeren Umbauten die Zuordnung prüfen.
 - In der Hausübersicht öffnet das Reglersymbol die Einstellungen. In **3D-Ansicht** mit Maus oder Finger drehen und zoomen. **Grundstück** zeigt das Haus mit Walmdach. **Dach** schaltet die Dachansicht um. Dachneigung und Überstand sind geschätzt. Im Rundgang führt **Standort → Vor dem Haus** direkt nach draußen. In **Rundgang** zum Umsehen ziehen und mit WASD, Pfeiltasten oder Bildschirmtasten gehen. Türen stehen offen. Möbel sind durchquerbar.
 - **Teilen → Link kopieren** speichert eine Momentaufnahme im Link. Wer ihn öffnet, erhält eine eigene lokale Kopie. Nach dem Einlesen entfernt die App die Plandaten aus der Adresszeile. Die Koordinaten bleiben privat. Namen, Maße und übrige Einstellungen sind im Link lesbar. Für andere Geräte den Link auf der veröffentlichten Seite erstellen.
-- Beide Vorlagen passen in 2.048 Zeichen. Ab 8.001 Zeichen warnt die App vor möglicher Kürzung durch andere Programme. Über 65.536 Zeichen bitte eine Projektdatei nutzen. Diese enthält auch die Standortkoordinaten.
+- Alle drei Vorlagen passen in 2.048 Zeichen. Ab 8.001 Zeichen warnt die App vor möglicher Kürzung durch andere Programme. Über 65.536 Zeichen bitte eine Projektdatei nutzen. Diese enthält auch die Standortkoordinaten.
 - **Exportieren → Projekt exportieren** speichert den aktuellen Entwurf als JSON. **Projekt importieren** fügt eine Kopie hinzu. Änderungen werden nicht zwischen Geräten synchronisiert.
 - **Grundriss als PDF** erzeugt einen möblierten Grundriss, einen Wandplan und Maßtabellen. Auf A3 quer mit 100 % ohne Seitenanpassung drucken. Der Maßstab der ersten Seite hängt von der Terrassengröße ab. Den aufgedruckten Maßstab prüfen. Bei 1:50 muss der Kontrollbalken für 1 m genau 20 mm messen.
 
