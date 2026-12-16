@@ -4,6 +4,7 @@ import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import SunCalc from "suncalc";
 import {
+  X,
   ArrowUp,
   ArrowDown,
   ArrowLeft,
@@ -16,6 +17,7 @@ import {
   Maximize,
 } from "lucide-react";
 import { contactShadows } from "./contactShadows";
+import { AllBlinds, BlindControls } from "./Blinds";
 import { world } from "./world";
 import { along, angle, clamp, project, type Plan } from "./model";
 import { contains, type Room } from "./rooms";
@@ -39,7 +41,9 @@ export default function Scene({
   p,
   rs,
   walk,
+  save,
 }: {
+  save: (p: Plan) => void;
   p: Plan;
   rs: Room[];
   walk: boolean;
@@ -48,7 +52,7 @@ export default function Scene({
     keys = useRef(new Set<string>()),
     light = useRef<(p: Plan) => void>(() => {}),
     shadows = useRef((_: boolean) => {}),
-    visibility = useRef((_: boolean, __: boolean) => {}),
+    visibility = useRef((_: boolean, __: boolean, ___: Plan["openings"]) => {}),
     reset = useRef(() => {}),
     jump = useRef((_?: Room | "deck") => {});
   const [site, S] = useState(false),
@@ -57,6 +61,11 @@ export default function Scene({
     [showDoors, setShowDoors] = useState(false),
     [showWindows, setShowWindows] = useState(false),
     [error, E] = useState(false);
+  const [picked, pick] = useState<number>();
+  const selected = picked == null ? undefined : p.openings[picked];
+  // Blind adjustments update the existing scene without resetting the camera.
+  const geometryKey = JSON.stringify(p.openings, (key, value) =>
+    key === "blind" || key === "blindClosed" ? undefined : value);
   const roof = walk || roofEnabled;
   useEffect(() => {
     const el = ref.current!;
@@ -70,13 +79,12 @@ export default function Scene({
       E(true);
       return;
     }
-    const { scene, doors, openWindows, closedWindows } = world(p, rs, walk, site, roof);
+    const { scene, doors, setWindows } = world(p, rs, walk, site, roof);
     const deck = deckFor(p);
     const footprint = bounds(deck);
-    visibility.current = (doorVisible, windowOpen) => {
+    visibility.current = (doorVisible, windowOpen, openings) => {
       doors.visible = doorVisible;
-      openWindows.visible = windowOpen;
-      closedWindows.visible = !windowOpen;
+      setWindows(openings, windowOpen);
       contact?.invalidate();
       renderer.shadowMap.needsUpdate = true;
       render();
@@ -126,7 +134,7 @@ export default function Scene({
       render();
     };
     shadows.current(showShadows);
-    visibility.current(showDoors, showWindows);
+    visibility.current(showDoors, showWindows, p.openings);
     if (orbit) {
       orbit.maxPolarAngle = Math.PI * 0.49;
       orbit.minDistance = 120;
@@ -228,13 +236,16 @@ export default function Scene({
     const ro = new ResizeObserver(resize);
     ro.observe(el);
     let pointer: PointerEvent | undefined;
+    let tap: PointerEvent | undefined;
     canvas.onpointerdown = (e) => {
+      tap = e.isPrimary ? e : undefined;
       if (walk) {
         pointer = e;
         canvas.setPointerCapture(e.pointerId);
       }
     };
     canvas.onpointermove = (e) => {
+      if (tap && Math.hypot(e.clientX - tap.clientX, e.clientY - tap.clientY) > 5) tap = undefined;
       if (pointer && pointer.pointerId === e.pointerId) {
         yaw -= (e.clientX - pointer.clientX) * 0.005;
         pitch = clamp(
@@ -246,8 +257,20 @@ export default function Scene({
         render();
       }
     };
-    canvas.onpointerup = canvas.onpointercancel = () => {
+    canvas.onpointerup = canvas.onpointercancel = (e) => {
       pointer = undefined;
+      if (e.type === "pointerup" && tap && e.pointerId === tap.pointerId) {
+        const bounds = canvas.getBoundingClientRect();
+        const ray = new T.Raycaster();
+        ray.setFromCamera(new T.Vector2(
+          2 * (e.clientX - bounds.left) / bounds.width - 1,
+          1 - 2 * (e.clientY - bounds.top) / bounds.height,
+        ), camera);
+        const targets: T.Mesh[] = [];
+        scene.traverseVisible(obj => { if (obj instanceof T.Mesh) targets.push(obj); });
+        pick(ray.intersectObjects(targets, false)[0]?.object.userData.windowIndex);
+      }
+      tap = undefined;
     };
     const press = (e: KeyboardEvent) => {
       if (walk && !(e.target instanceof HTMLInputElement))
@@ -333,7 +356,7 @@ export default function Scene({
     roof,
     p.walls,
     p.items,
-    p.openings,
+    geometryKey,
     p.height,
     p.plot,
     p.deck,
@@ -344,7 +367,7 @@ export default function Scene({
   ]);
   useEffect(() => light.current(p), [p]);
   useEffect(() => shadows.current(showShadows), [showShadows]);
-  useEffect(() => visibility.current(showDoors, showWindows), [showDoors, showWindows]);
+  useEffect(() => visibility.current(showDoors, showWindows, p.openings), [showDoors, showWindows, p.openings]);
   return (
     <div className="scene" ref={ref}>
       {error ? (
@@ -360,7 +383,16 @@ export default function Scene({
               onClick={() => setShowDoors(!showDoors)}><DoorOpen/>Türen</button>
             <button aria-pressed={showWindows} className={showWindows ? "active" : ""}
               onClick={() => setShowWindows(!showWindows)}><PanelsTopLeft/>Fenster öffnen</button>
+            <AllBlinds p={p} save={save}/>
           </div>
+          {selected && !selected.door && <div className="windowPanel float">
+            <div className="row"><strong>Fenster · {selected.w} × {selected.h} cm</strong>
+              <button title="Schließen" onClick={() => pick(undefined)}><X/></button>
+            </div>
+            <BlindControls opening={selected} change={fields => save({ ...p,
+              openings: p.openings.map((o, i) => i === picked ? { ...o, ...fields } : o),
+            })}/>
+          </div>}
           <div className="walktools float">
             {walk ? (
               <>

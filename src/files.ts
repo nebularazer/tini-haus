@@ -67,6 +67,8 @@ const schema = z.object({
         door: z.boolean(),
         flip: z.boolean().optional(),
         hingeRight: z.boolean().optional(),
+        blind: z.enum(["Rollladen", "ZIP-Screen"]).optional(),
+        blindClosed: z.boolean().optional(),
         sash: z.enum(["Fest", "Einflügelig", "Zweiflügelig"]).optional(),
       style: z.enum(["Doppeltür", "Schiebetür", "Durchgang"]).optional(),
       }),
@@ -257,7 +259,7 @@ export async function pdf(p: Plan, rs: Room[]) {
       .forEach((o) =>
         rows.push([
           "W" + (i + 1),
-          o.style ?? (o.door ? "Tür" : "Fenster"),
+          o.style ?? (o.door ? "Tür" : "Fenster / " + (o.blind === "ZIP-Screen" ? "ZIP" : "Rollladen")),
           "–",
           "–",
           String(o.w),

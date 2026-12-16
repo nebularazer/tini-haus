@@ -62,6 +62,7 @@ import {
   fits,
   type Plan,
 } from "./model";
+import { AllBlinds, BlindControls } from "./Blinds";
 import { inspectPlan } from "./checks";
 import { FrameEditor, ink, symbols } from "./Electrical";
 import { rooms, contains, roomSize } from "./rooms";
@@ -197,6 +198,7 @@ function OpeningControls({ o, wall, change }: {
       </label>
     ) : (
       <>
+        <BlindControls opening={o} change={change}/>
         <Num name="Brüstung" v={o.s} set={s => change({ s })} />
         <label className="field">Fensterart
           <select value={sashType(o)} onChange={e => change({ sash: e.target.value as Opening["sash"] })}>
@@ -337,6 +339,19 @@ function Side({
             min={200}
             max={500}
           />
+          <details className="deckDetails">
+            <summary>Sonnenschutz</summary>
+            <p>Alle Fenster gemeinsam steuern oder ein Fenster im Plan oder in 3D auswählen.</p>
+            <AllBlinds p={p} save={save}/>
+            <label className="field">Alle Fenster
+              <select aria-label="Sonnenschutz für alle Fenster" value="" disabled={!p.openings.some(o => !o.door)}
+                onChange={e => save({ ...p, openings: p.openings.map(o => o.door ? o :
+                  { ...o, blind: e.target.value as Opening["blind"] }) })}>
+                <option disabled value="">Typ ändern …</option>
+                <option>Rollladen</option><option>ZIP-Screen</option>
+              </select>
+            </label>
+          </details>
           <details className="deckDetails">
             <summary>Holzterrasse</summary>
             <DeckControls p={p} save={save}/>
@@ -1146,7 +1161,7 @@ function App() {
           </>
         ) : (
           <Suspense fallback={<p>3D wird geladen …</p>}>
-            <Scene p={p} rs={rs} walk={mode === 2} />
+            <Scene p={p} rs={rs} save={save} walk={mode === 2} />
           </Suspense>
         )}
         {side && <Side {...props} mode={mode} close={() => D(false)} />}

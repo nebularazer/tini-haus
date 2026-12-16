@@ -1,3 +1,4 @@
+import { blindMesh } from "./blindMesh";
 import { deckFor, deckRect } from "./deck";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -15,11 +16,15 @@ export function world(
   scene.background = new T.Color(walk || site ? "#c5deea" : "#e9ede6");
   scene.fog = new T.FogExp2(scene.background, walk ? 0.0002 : 0.000032);
   const parts: T.BufferGeometry[] = [];
-  const doors = new T.Group(), openWindows = new T.Group(), closedWindows = new T.Group();
-  scene.add(doors, openWindows, closedWindows);
+  const doors = new T.Group();
+  scene.add(doors);
+  const windows: Array<{
+    index: number; open: T.Group; shut: T.Group; outward: boolean;
+    blind: ReturnType<typeof blindMesh>;
+  }> = [];
   let batch = parts;
   const doorParts: T.BufferGeometry[] = [];
-  const windowParts: T.BufferGeometry[] = [];
+
   let transform = new T.Matrix4();
   function origin(x = 0, z = 0, a = 0) {
     transform.makeRotationY(-a).setPosition(x, 0, z);
@@ -105,6 +110,7 @@ export function world(
     glass.position.set(x, y, 0).applyMatrix4(transform);
     glass.quaternion.setFromRotationMatrix(transform);
     parent.add(glass);
+    return glass;
   }
   const textures = new Map<number, T.CanvasTexture>();
   for (const r of rooms) {
@@ -183,10 +189,21 @@ export function world(
       for (const x of [l + 2, u - 2]) box(x, o.s, 0, 4, o.h, d, "#eee8db");
       box(o.at, o.s + o.h - 4, 0, o.w, 4, d, "#eee8db");
       const fixed = !o.door && sashType(o) === "Fest";
+      const index = p.openings.indexOf(o);
+      const open = new T.Group(), shut = new T.Group();
+      const windowParts: T.BufferGeometry[] = [];
       if (!o.door) {
+        const exterior = i === 2 || i === 3 ? 1 : -1;
+        const z = exterior * Math.max(8, v.t / 2 - 2);
+        const blind = blindMesh(o, index, z, transform);
+        const outward = (flipped(o) ? -1 : 1) === exterior;
+        windows.push({ index, open, shut, outward, blind });
+        scene.add(open, shut, blind.group);
+        for (const x of [l + 1.6, u - 1.6]) box(x, o.s, z, 3.2, o.h, 3, "#545d60");
+        box(o.at, o.s + o.h - 4, z, o.w, 4, 3.2, "#545d60");
         box(o.at, o.s, 0, o.w, 5, v.t + 5, white);
         if (doubleLeaf(o)) box(o.at, o.s, 0, 4, o.h, 8, white);
-        pane(fixed ? scene : closedWindows, o.at, o.s + o.h / 2, o.w, o.h);
+        pane(shut, o.at, o.s + o.h / 2, o.w, o.h).userData.windowIndex = index;
       } else {
         box(o.at, 0, 0, o.w, 1, v.t, wood);
       }
@@ -219,7 +236,8 @@ export function world(
               box(k * (width - rim) / 2, base, 0, rim, height, 5, white);
               box(0, base + (k === 1 ? height - rim : 0), 0, width, rim, 5, white);
             }
-            pane(o.door ? doors : openWindows, 0, base + height / 2, width, height);
+            const glass = pane(o.door ? doors : open, 0, base + height / 2, width, height);
+            if (!o.door) glass.userData.windowIndex = index;
           } else {
             box(0, base, 0, width, height, 4, "#d0aa7e");
             for (const k of [-1, 1])
@@ -227,6 +245,7 @@ export function world(
           }
         }
         transform = wallFrame;
+        if (windowParts.length) addLeaves(open, windowParts);
         batch = parts;
       }
       start = u;
@@ -483,12 +502,23 @@ export function world(
   );
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
-  for (const [group, geometries] of [[doors, doorParts], [openWindows, windowParts]] as const) {
-    if (!geometries.length) continue;
+  function addLeaves(group: T.Group, geometries: T.BufferGeometry[]) {
     const leaves = new T.Mesh(mergeGeometries(geometries),
       new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide }));
     leaves.castShadow = leaves.receiveShadow = true;
     group.add(leaves);
   }
-  return { scene, doors, openWindows, closedWindows };
+  if (doorParts.length) addLeaves(doors, doorParts);
+  function setWindows(openings: Plan["openings"], opened: boolean) {
+    for (const { index, open, shut, outward, blind } of windows) {
+      const o = openings[index];
+      const lowered = !!o.blindClosed;
+      blind.group.visible = lowered;
+      blind.solid.visible = o.blind !== "ZIP-Screen";
+      blind.screen.visible = !blind.solid.visible;
+      open.visible = opened && sashType(o) !== "Fest" && !(outward && lowered);
+      shut.visible = !open.visible;
+    }
+  }
+  return { scene, doors, setWindows };
 }

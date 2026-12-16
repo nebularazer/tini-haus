@@ -10,6 +10,8 @@ export type Opening = {
   flip?: boolean;
   style?: "Doppeltür" | "Schiebetür" | "Durchgang";
   hingeRight?: boolean;
+  blind?: "Rollladen" | "ZIP-Screen";
+  blindClosed?: boolean;
   sash?: "Fest" | "Einflügelig" | "Zweiflügelig";
 };
 export type Item = Point & {

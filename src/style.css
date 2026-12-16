@@ -711,3 +711,13 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .moduleRow svg { width: 16px; }
 .placeFrame { width: 100%; margin: 8px 0; }
 .device:first-of-type { background: #edf4ef; margin-bottom: 5px; padding-inline: 8px; }
+.blindControls { margin-block: 10px; padding-block: 5px; border-block: 1px solid var(--line); }
+.blindControls .field { flex-wrap: wrap; }
+.blindControls select { flex: 1 0 100%; max-width: 100%; width: 100%; }
+.windowPanel.float { position: absolute; top: 78px; left: 18px; width: min(282px, 94%); display: block; padding: 8px 18px; }
+.windowPanel .blindControls { margin: 0; border-bottom: none; }
+.openingTools { max-width: calc(100% - 36px); overflow-x: auto; }
+.openingTools button { white-space: nowrap; }
+@media (max-width: 900px) {
+  .openingTools button { font-size: 12px; padding: 0 6px; gap: 5px; }
+}

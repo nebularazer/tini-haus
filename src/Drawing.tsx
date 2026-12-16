@@ -241,6 +241,8 @@ export function Drawing({
               ))
             ) : (
               <>
+                {o.blindClosed && <path d={`M0 ${(wall === 2 || wall === 3 ? 1 : -1) * (flip ? -1 : 1) * (t/2+2)}H${w}`} strokeWidth="7" stroke="#394a55"
+                  strokeDasharray={o.blind === "ZIP-Screen" ? "8 4" : undefined}/>}
                 <rect y="-6" width={w} height="12" fill="#dfefef" />
                 <path
                   d={"M0 0H" + w + (doubleLeaf(o) ? " M" + w / 2 + " -7v14" : "")}
