@@ -64,7 +64,8 @@ import {
 } from "./model";
 import { BlindSettings, BlindControls } from "./Blinds";
 import { inspectPlan } from "./checks";
-import { FrameEditor, ink, symbols } from "./Electrical";
+import { mounting, mountSize } from "./mounting";
+import { FrameEditor, MountHeight, ink, symbols } from "./Electrical";
 import { rooms, contains, roomSize } from "./rooms";
 import { Canvas, type Props } from "./Canvas";
 import type { Sel } from "./Drawing";
@@ -281,6 +282,7 @@ function Side({
     o = p.openings[i],
     f = p.items[i],
     v = p.walls[i];
+  const face = t === "electrical" && point ? mounting(p, point) : undefined;
   const change = (fields: object) => {
     const n = structuredClone(p);
     if (t === "rooms") {
@@ -456,7 +458,7 @@ function Side({
       ) : tool === "Elektro" || tool.startsWith("@") ? (
         <section>
           {heading("Elektroplan")}
-          <p>Für mehrere Steckdosen und Schalter einen Kombirahmen erstellen. Einzelne Symbole direkt im Plan platzieren.</p>
+          <p>Nahe der gewünschten Wandseite platzieren. Die Zahl am Kombirahmen zeigt die Anzahl der Einsätze.</p>
           {electricalKinds.map(kind => {
             const Icon = symbols[kind];
             return <button key={kind} className={"list device " + (tool === "@" + kind ? "tint" : "")}
@@ -485,6 +487,14 @@ function Side({
               {electricalKinds.map(k => <option key={k}>{k}</option>)}
             </select>
           </label>
+          <MountHeight point={point} ceiling={p.height} set={height => change({ height })}/>
+          {face ? <div className="mountInfo">
+            <small>3D · Wand {face.wall + 1}{face.distance > 0.5 ? " · " + Math.round(face.distance) + " cm vom Symbol" : ""}</small>
+            {face.distance > 0.5 && <button className="list" onClick={() =>
+              change({ x: Math.round(face.x * 10) / 10, y: Math.round(face.y * 10) / 10 })}>
+              <BrickWall/>An Wand setzen
+            </button>}
+          </div> : !mountSize(point, p.height).overhead && <p>Keine passende Wandfläche für die 3D-Vorschau.</p>}
           {point.frame && <FrameEditor frame={point.frame} update={frame => change({ frame })}/>}
           <label>Notiz
             <input maxLength={48} key={i + point.note} defaultValue={point.note} placeholder="z. B. Schreibtisch"
@@ -493,17 +503,6 @@ function Side({
           </label>
           <Num name="X ab links (cm)" v={point.x} max={1608} set={x => change({ x })}/>
           <Num name="Y ab oben (cm)" v={point.y} max={832} set={y => change({ y })}/>
-          <label className="field">Höhe (cm)
-            <input type="number" key={i + ":" + point.height} min={0} max={p.height}
-              placeholder="offen" defaultValue={point.height}
-              onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
-              onBlur={e => {
-                const h = e.target.valueAsNumber;
-                if (!e.target.value) change({ height: undefined });
-                else if (h >= 0 && h <= p.height) change({ height: h });
-                else e.target.value = String(point.height ?? "");
-              }} />
-          </label>
           <button className="list" onClick={() => {
             if (point.frame) configure(point.frame);
             setTool("@" + point.kind);

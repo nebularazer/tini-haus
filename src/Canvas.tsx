@@ -1,3 +1,4 @@
+import { snapDevice } from "./mounting";
 import type { Warning } from "./checks";
 import { bounds, deckFor, span } from "./deck";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
@@ -116,6 +117,7 @@ export function Canvas({
       if (points.length >= 500) return notify("Maximale Anzahl erreicht.");
       const point = { kind: tool.slice(1) as ElectricalKind,
         frame: tool === "@Kombirahmen" ? frameConfig : undefined, x: clamp(round(q.x), 0, W), y: clamp(round(q.y), 0, H), note: "" };
+      if (snap) snapDevice(p, point);
       save({ ...p, electrical: [...points, point] });
       select({ type: "electrical", i: points.length });
       return;
@@ -213,6 +215,7 @@ export function Canvas({
       const pt = n.electrical![i];
       pt.x = clamp(round(pt.x + q.x - start.x), 0, W);
       pt.y = clamp(round(pt.y + q.y - start.y), 0, H);
+      if (snap) snapDevice(p, pt);
     }
     if (s.type === "items") Object.assign(n.items[i], shift(p.items[i]));
     if (s.type === "rooms") {
@@ -336,6 +339,7 @@ export function Canvas({
           dims={show.Maße}
           inside={show.Innenmaße}
           electric={show.Elektroplan}
+          zoom={zoom}
           names={show.Raumnamen}
           furn={show.Möbel}
         />

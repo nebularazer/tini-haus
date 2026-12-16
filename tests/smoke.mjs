@@ -126,6 +126,11 @@ try {
     await click("Elektro");
     await page.locator(".device").filter({ hasText: new RegExp("^" + kind) }).first().click();
     await page.mouse.click(...(await pt(x, 100)));
+    const center = page.getByLabel("Höhe (cm)", { exact: true });
+    assert.equal(await center.inputValue(), "30");
+    await center.fill("115");
+    await center.press("Enter");
+    await page.getByText("An Wand setzen", { exact: true }).click();
     await page.getByLabel("Notiz").fill("Büro");
     await page.getByLabel("Notiz").press("Enter");
   }
@@ -144,6 +149,9 @@ try {
   await page.getByTitle("Modul 5 vorziehen").click();
   await click("Im Plan platzieren");
   await page.mouse.click(...(await pt(410, 200)));
+  const marker = page.locator('[data-hit="electrical 2"]');
+  assert.equal(await marker.locator("text").textContent(), "5");
+  assert.ok(await marker.locator("text").evaluate(el => el.parentNode.getBBox().width <= 27));
   await page.getByLabel("Modul 2", { exact: true }).selectOption("TV-Dose");
   await page.getByLabel("Modul 3", { exact: true }).selectOption("Lichtschalter");
   await click("Horizontal");
@@ -155,6 +163,8 @@ try {
   assert.equal(edited.clearance, 90);
   assert.deepEqual(edited.electrical.map(pt => pt.kind), ["Steckdose", "Netzwerkdose", "Kombirahmen"]);
   assert.equal(edited.electrical[1].note, "Büro");
+  assert.equal(edited.electrical[0].height, 115);
+  assert.equal(edited.electrical[0].y, 32);
   for (const [button, file] of [
     ["Grundriss als PDF · A3", "plan.pdf"],
     ["Projekt exportieren", "tini.json"],

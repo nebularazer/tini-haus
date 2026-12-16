@@ -3,6 +3,7 @@ import {
   ToggleLeft, ArrowUpDown, ChevronsUpDown, Sun, CircleDot, Plus, X, ArrowUp, ArrowDown,
   MoveHorizontal, MoveVertical,
 } from "lucide-react";
+import { mountSize } from "./mounting";
 import { moduleKinds, type Electrical, type ElectricalKind, type Frame, type ModuleKind } from "./model";
 
 export const symbols: Record<ElectricalKind, typeof Plug> = {
@@ -57,31 +58,57 @@ export function FrameEditor({ frame, update }: { frame: Frame; update: (next: Fr
   </div>;
 }
 
-export function Marker({ point, i, active, print }: {
-  point: Electrical; i: number; active: boolean; print: boolean;
+export function MountHeight({ point, ceiling, set }: {
+  point: Electrical; ceiling: number; set: (height?: number) => void;
+}) {
+  const { center, min, max } = mountSize(point, ceiling);
+  return <div className="mountHeight">
+    <label className="field">Höhe (cm)
+      <input type="number" key={point.height + "/" + center} min={min} max={max} step="any"
+        defaultValue={center} onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
+        onBlur={e => {
+          const value = e.currentTarget.valueAsNumber;
+          e.currentTarget.value = String(center);
+          if (!Number.isFinite(value)) set(undefined);
+          else if (value !== center) set(Math.min(max, Math.max(min, value)));
+        }}/>
+    </label>
+    <small>Mitte ab Fußboden{point.height == null ? " · Vorschauwert" : ""}</small>
+    <div>{[30, 75, 105, 120].filter(h => h >= min && h <= max).map(h =>
+      <button key={h} className={h === center ? "tint" : ""} onClick={() => set(h)}>{h}</button>)}
+      <button title="Vorschauwert verwenden" onClick={() => set(undefined)}>Auto</button>
+    </div>
+  </div>;
+}
+
+export function Marker({ point, i, active, print, zoom }: {
+  point: Electrical; i: number; active: boolean; print: boolean; zoom: number;
 }) {
   const Icon = symbols[point.kind], color = ink(point.kind);
   const frame = point.frame;
-  const step = frame ? Math.min(37, 240 / frame.modules.length) : 0;
-  const span = frame ? step * frame.modules.length : 0;
+  const expanded = !print && zoom >= 2.2 && frame;
+  const count = frame?.modules.length ?? 1;
+  const step = Math.max(9, 15 / Math.max(1, zoom / 2.2));
+  const span = expanded ? step * count : 0;
   const width = frame?.vertical ? step : span, height = frame?.vertical ? span : step;
+  const radius = print ? 13 : Math.max(6, Math.min(12, 21 / zoom));
   return <g transform={`translate(${point.x} ${point.y})`} data-hit={"electrical " + i}>
     <title>{frame ? frame.modules.join(" · ") : point.kind} {point.note}</title>
-    {frame && <>
-      <rect x={-width/2-4} y={-height/2-4} width={width+8} height={height+8}
-        fill={active ? "#e1f1fc" : "#fff"} stroke={color} strokeWidth={active ? 6 : 3} rx="9"/>
-      {!print && frame.modules.map((kind, j) => {
-        const Symbol = symbols[kind], d = step * (j - (frame.modules.length - 1) / 2);
-        return <g key={j} transform={`translate(${frame.vertical ? 0 : d} ${frame.vertical ? d : 0}) scale(${step / 37})`}>
-          <rect x="-17" y="-17" width="34" height="34" rx="5" fill="#f3f6f9" stroke="#cfdae2"/>
+    {!print && <circle r={Math.max(radius, 21 / zoom)} fill="transparent"/>}
+    {expanded ? <>
+      <rect x={-width/2-1} y={-height/2-1} width={width+2} height={height+2}
+        fill={active ? "#e1f1fc" : "#fff"} stroke={color} strokeWidth={active ? 2 : 1} rx="2"/>
+      {frame.modules.map((kind, j) => {
+        const Symbol = symbols[kind], d = step * (j - (count - 1) / 2);
+        return <g key={j} transform={`translate(${frame.vertical ? 0 : d} ${frame.vertical ? d : 0}) scale(${step / 32})`}>
           <Symbol x="-13" y="-13" size={26} color={ink(kind)}/>
         </g>;
       })}
-    </>}
-    {(!frame || print) && <>
-      <circle r="23" fill={active ? color : "white"} stroke={color} strokeWidth={active ? 6 : 3}/>
-      {print ? <text textAnchor="middle" y="7" fontSize="21" fontWeight="bold" fill={color}>{i + 1}</text>
-        : <Icon x="-15" y="-15" size={30} color={active ? "white" : color} />}
-    </>}
+    </> : <g transform={`scale(${radius / 12})`}>
+      <circle r="12" fill={active ? color : "white"} stroke={color} strokeWidth={active ? 2.5 : 1.8}/>
+      {print || frame ? <text textAnchor="middle" y="5" fontSize={print && i >= 99 ? 10 : 14}
+        fontWeight="bold" fill={active ? "white" : color}>{print ? i + 1 : count}</text>
+        : <Icon x="-9" y="-9" size={18} color={active ? "white" : color} />}
+    </g>}
   </g>;
 }

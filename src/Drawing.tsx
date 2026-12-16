@@ -57,6 +57,7 @@ export function Drawing({
   dims = true,
   inside = false,
   electric = false,
+  zoom = 1,
   furn = true,
   names = true,
   print = false,
@@ -68,6 +69,7 @@ export function Drawing({
   dims?: boolean;
   inside?: boolean;
   electric?: boolean;
+  zoom?: number;
   furn?: boolean;
   names?: boolean;
   print?: boolean;
@@ -349,7 +351,7 @@ export function Drawing({
         <EdgeLengths room={rs[sel.i]} names={names}/>}
       {dims && selected && <Dim a={selected} b={selected.end}/>}
       {electric && p.electrical?.map((point, i) =>
-        <Marker key={i} point={point} i={i} print={print} active={active("electrical", i)} />)}
+        <Marker zoom={zoom} key={i} point={point} i={i} print={print} active={active("electrical", i)} />)}
       {selected && sel!.i >= 4 && (
         <g>
           {[selected, selected.end].map((q, i) => (

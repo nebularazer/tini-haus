@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { contactShadows } from "./contactShadows";
 import { AllBlinds, BlindControls } from "./Blinds";
+import { devices3d } from "./devices3d";
+import { MountHeight } from "./Electrical";
 import { daylightMap } from "./daylight";
 import { world } from "./world";
 import { hasBlind, along, angle, clamp, project, type Plan } from "./model";
@@ -51,6 +53,7 @@ export default function Scene({
 }) {
   const ref = useRef<HTMLDivElement>(null),
     keys = useRef(new Set<string>()),
+    moveDevices = useRef<(p: Plan) => void>(() => {}),
     light = useRef<(p: Plan) => void>(() => {}),
     shadows = useRef((_: boolean) => {}),
     visibility = useRef((_: boolean, __: boolean, ___: Plan["openings"]) => {}),
@@ -62,6 +65,9 @@ export default function Scene({
     [showDoors, setShowDoors] = useState(false),
     [showWindows, setShowWindows] = useState(false),
     [error, E] = useState(false);
+  const [deviceIndex, pickDevice] = useState<number>();
+  const device = deviceIndex == null ? undefined : p.electrical?.[deviceIndex];
+  const deviceKey = JSON.stringify(p.electrical?.map(pt => [pt.kind, pt.frame]));
   const [picked, pick] = useState<number>();
   const selected = picked == null ? undefined : p.openings[picked];
   // Blind adjustments update the existing scene without resetting the camera.
@@ -83,6 +89,8 @@ export default function Scene({
     const { scene, doors, setWindows } = world(p, rs, walk, site, roof);
     const deck = deckFor(p);
     const footprint = bounds(deck);
+    const move = devices3d(scene, p);
+    move(p);
     const daylightField = daylightMap(p, rs, scene);
     let currentOpenings = p.openings;
     visibility.current = (doorVisible, windowOpen, openings) => {
@@ -133,6 +141,11 @@ export default function Scene({
     function render() {
       dirty = true;
     }
+    moveDevices.current = plan => {
+      move(plan);
+      contact?.invalidate();
+      render();
+    };
     shadows.current = (enabled) => {
       sun.castShadow = enabled;
       renderer.shadowMap.needsUpdate = true;
@@ -273,7 +286,9 @@ export default function Scene({
         ), camera);
         const targets: T.Mesh[] = [];
         scene.traverseVisible(obj => { if (obj instanceof T.Mesh) targets.push(obj); });
-        pick(ray.intersectObjects(targets, false)[0]?.object.userData.windowIndex);
+        const hit = ray.intersectObjects(targets, false)[0]?.object.userData;
+        pick(hit?.windowIndex);
+        pickDevice(hit?.deviceIndex);
       }
       tap = undefined;
     };
@@ -363,6 +378,7 @@ export default function Scene({
     p.walls,
     p.items,
     geometryKey,
+    deviceKey,
     p.height,
     p.plot,
     p.deck,
@@ -371,6 +387,7 @@ export default function Scene({
     p.side,
     rs,
   ]);
+  useEffect(() => moveDevices.current(p), [p.electrical]);
   useEffect(() => light.current(p), [p]);
   useEffect(() => shadows.current(showShadows), [showShadows]);
   useEffect(() => visibility.current(showDoors, showWindows, p.openings), [showDoors, showWindows, p.openings]);
@@ -391,6 +408,13 @@ export default function Scene({
               onClick={() => setShowWindows(!showWindows)}><PanelsTopLeft/>Fenster öffnen</button>
             <AllBlinds p={p} save={save}/>
           </div>
+          {device && <div className="windowPanel float">
+            <div className="row"><strong>{device.kind}</strong>
+              <button title="Schließen" onClick={() => pickDevice(undefined)}><X/></button>
+            </div>
+            <MountHeight point={device} ceiling={p.height} set={height =>
+              save({ ...p, electrical: p.electrical?.map((pt, i) => i === deviceIndex ? { ...pt, height } : pt) })}/>
+          </div>}
           {selected && hasBlind(selected) && <div className="windowPanel float">
             <div className="row"><strong>{selected.door ? "Terrassentür" : "Fenster"} · {selected.w} × {selected.h} cm</strong>
               <button title="Schließen" onClick={() => pick(undefined)}><X/></button>

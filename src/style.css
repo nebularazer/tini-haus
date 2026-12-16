@@ -721,3 +721,8 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 @media (max-width: 900px) {
   .openingTools button { font-size: 12px; padding: 0 6px; gap: 5px; }
 }
+.mountHeight { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.mountHeight > div { display: flex; margin-top: 8px; gap: 2px; }
+.mountHeight button { padding: 0 4px; flex: 1; min-height: 36px; font-size: 13px; background: #f3f5f2; }
+.mountHeight button.tint { color: white; background: var(--green); }
+.mountInfo { margin-block: 12px; }
