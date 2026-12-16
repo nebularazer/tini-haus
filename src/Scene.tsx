@@ -110,8 +110,8 @@ export default function Scene({
       far: 7600,
     });
     sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.normalBias = 0.65 * shadowTexel;
-    sun.shadow.bias = -0.000045;
+    sun.shadow.normalBias = 0.95 * shadowTexel;
+    sun.shadow.bias = -0.00010;
     sun.shadow.radius = site ? 1.35 : 1.85;
     const orbit = walk ? null : new OrbitControls(camera, canvas);
     let yaw = 0,

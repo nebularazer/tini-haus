@@ -26,7 +26,7 @@ export function contactShadows(
     samples: 12,
     screenSpaceRadius: false,
   });
-  pass.updatePdMaterial({ radius: 5, samples: 9, depthPhi: 12 });
+  pass.updatePdMaterial({ radius: 4, samples: 16, depthPhi: 12 });
   const blend = new FullScreenQuad(pass.blendMaterial);
   pass.blendMaterial.uniforms.tDiffuse.value = pass.gtaoMap;
   pass.blendMaterial.uniforms.intensity.value = 0.55;

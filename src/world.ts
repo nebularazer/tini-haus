@@ -236,10 +236,10 @@ export function world(
   for (const f of p.items) {
     const { kind: k, w, d, h } = f;
     origin(f.x, f.y, (f.r * Math.PI) / 180);
-    const legs = (top: number) => {
+    const legs = (top: number, inset = 0.41) => {
       for (const x of [-1, 1])
         for (const z of [-1, 1])
-          box(x * w * 0.41, 1, z * d * 0.4, 5, top, 5, dark);
+          box(x * w * inset, 0.6, z * d * inset, 5, top, 5, dark);
     };
     switch (k) {
       case "Teppich":
@@ -292,7 +292,7 @@ export function world(
         box(0, h - 4, 0, w, 5, d, wood, 2);
         break;
       case "Couchtisch":
-        legs(h - 4);
+        legs(h - 2, 0.27);
         add(
           new T.CylinderGeometry(w / 2, w / 2, 5, 32).scale(1, 1, d / w),
           wood,

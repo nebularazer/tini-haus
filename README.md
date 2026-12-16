@@ -34,6 +34,12 @@ Der Workflow veröffentlicht nur den Inhalt von `dist`. Relative URLs unterstüt
 - Türen und Fenster im Grundriss auswählen. **Öffnungsrichtung** und **Anschlag** beziehen sich auf die Planansicht. Bei Schiebetüren sind Laufseite und Schieberichtung einstellbar. Fenster können fest, ein- oder zweiflügelig sein.
 - In beiden 3D-Ansichten zeigt **Türen** die geöffneten Türblätter. **Fenster öffnen** zeigt bewegliche Flügel mit 30° Öffnungswinkel. Im Rundgang führt **Standort → Terrasse** auf das Holzdeck.
 
+## Schatten
+
+In der 3D-Ansicht und im Rundgang sind **Schatten** standardmäßig aktiv. Datum, Uhrzeit und Nordrichtung bestimmen das direkte Sonnenlicht. Ohne Dach fällt Licht auch von oben in die Räume. Den tatsächlichen Lichteinfall durch die Öffnungen am besten im Rundgang beurteilen.
+
+Für weichere Übergänge in Ecken und unter Möbeln ergänzt der Planer die Sonnenschatten auf unterstützten Geräten durch Umgebungsverdeckung (GTAO). Diese Schattierung berücksichtigt die aktuell sichtbaren Oberflächen. Auf langsameren Geräten lässt sich die Darstellung über **Schatten** vereinfachen.
+
 ## Entwerfen und teilen
 
 - Über den Entwurfsnamen umbenennen, kopieren oder mit einer frischen Vorlage beginnen. Änderungen werden im Browser auf diesem Gerät gespeichert. Vor dem Löschen von Browserdaten eine Projektdatei sichern.
