@@ -104,7 +104,8 @@ i {
   color: #60846b;
 }
 .project {
-  max-width: 155px;
+  max-width: 172px;
+  justify-content: flex-start;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -485,7 +486,8 @@ input[type="checkbox"] {
     display: none;
   }
   .project {
-    max-width: 108px;
+    max-width: 150px;
+    padding: 0 5px;
   }
 }
 @media (max-width: 1050px) {
