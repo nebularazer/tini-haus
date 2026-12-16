@@ -40,6 +40,8 @@ import {
   MoveRight,
   Settings2,
   SquareDashed,
+  Plug,
+  ClipboardCheck,
   Check,
   Sun,
   TriangleAlert,
@@ -48,6 +50,7 @@ import "@fontsource-variable/dm-sans";
 import "./style.css";
 import {
   original,
+  electricalKinds,
   garden,
   flipped, doubleLeaf, sashType, angle, type Opening, type Wall,
   colors,
@@ -58,7 +61,9 @@ import {
   fits,
   type Plan,
 } from "./model";
-import { rooms, contains } from "./rooms";
+import { inspectPlan } from "./checks";
+import { ink, symbols } from "./Electrical";
+import { rooms, contains, roomSize } from "./rooms";
 import { Canvas, type Props } from "./Canvas";
 import type { Sel } from "./Drawing";
 const Scene = lazy(() => import("./Scene"));
@@ -72,6 +77,8 @@ const tools = [
   "Möbel",
   "Messen",
   "Zone",
+  "Elektro",
+  "Prüfen",
 ];
 const icons = [
   MousePointer2,
@@ -82,6 +89,8 @@ const icons = [
   Sofa,
   Ruler,
   SquareDashed,
+  Plug,
+  ClipboardCheck,
 ];
 const roomIcons: Record<string, typeof Sofa> = {
   Wohnen: Sofa,
@@ -238,7 +247,19 @@ function DeckControls({ p, save }: Pick<Props, "p" | "save">) {
   </div>;
 }
 
+function RoomDimensions({ room }: { room: Props["rs"][number] }) {
+  const size = roomSize(room);
+  return <details className="deckDetails">
+    <summary>Innenmaß {fmt(size.width / 100)} × {fmt(size.depth / 100)} m</summary>
+    <p>Maximale Breite und Tiefe. Kanten der äußeren Raumkontur im Uhrzeigersinn, inklusive Raumgrenzen.</p>
+    {size.edges.map((edge, i) => <div className="row edge" key={i}>
+      <span>Kante {i + 1}</span><b>{fmt(edge.length / 100)} m</b>
+    </div>)}
+  </details>;
+}
+
 function Side({
+  warnings,
   p,
   rs,
   sel,
@@ -251,6 +272,7 @@ function Side({
 }: { mode: number; close: () => void } & Props) {
   const i = sel?.i ?? 0,
     t = sel?.type,
+    point = p.electrical?.[i],
     r = rs[i],
     o = p.openings[i],
     f = p.items[i],
@@ -261,13 +283,13 @@ function Side({
       const l = { name: r.name, x: r.x, y: r.y, floor: r.floor, ...fields };
       if (r.id < 0) n.labels.push(l);
       else n.labels[r.id] = l;
-    } else if (t) Object.assign(n[t][i], fields);
+    } else if (t) Object.assign(n[t]![i], fields);
     save(n);
   };
   const remove = () => {
     if (!t || t === "rooms") return;
     const n = structuredClone(p);
-    n[t].splice(i, 1);
+    n[t]!.splice(i, 1);
     if (t === "walls")
       n.openings = n.openings
         .filter((o) => o.wall !== i)
@@ -289,10 +311,12 @@ function Side({
       </button>
     </div>
   );
+  const checking = tool.startsWith("Prüfen");
+  const focus = Number(tool.split(":")[1]);
   const settings = tool === "Haus" || mode !== 0;
   const furniture = tool === "Möbel" || tool.startsWith("+");
   return (
-    <aside key={t ?? tool}>
+    <aside key={checking ? "checks" : t ?? tool}>
       <button className="hideSide" onClick={close}>
         <X />
       </button>
@@ -396,6 +420,68 @@ function Side({
           </p>
           <p>Raumhöhe, Wandstärken und Öffnungen mit ScanHaus abstimmen.</p>
         </section>
+      ) : checking ? (
+        <section>
+          {heading("Abstände prüfen")}
+          <Num name="Zielabstand (cm)" min={20} max={200} v={p.clearance ?? 80}
+            set={clearance => { save({ ...p, clearance }); setTool("Prüfen"); }} />
+          <p>Rot zeigt Kollisionen, Orange schmale Zwischenräume ab 20 cm zwischen parallelen Kanten. Nicht jede Lücke ist ein Laufweg.</p>
+          <div className="row"><strong>{warnings.length} Hinweise</strong>
+            {Number.isFinite(focus) && <button onClick={() => setTool("Prüfen")}>Alle zeigen</button>}
+          </div>
+          {warnings.slice(0, 100).map((w, j) =>
+            <button key={j} className={"list finding " + (j === focus ? "tint" : "")}
+              aria-pressed={j === focus} onClick={() => setTool(j === focus ? "Prüfen" : "Prüfen:" + j)}>
+              <TriangleAlert style={{ color: w.gap ? "#b35b09" : "#b1352b" }} />
+              <span>{w.title}<small>{w.detail}</small></span>
+            </button>)}
+          {warnings.length > 100 && <p>Die ersten 100 Hinweise sind aufgelistet.</p>}
+          <p>Geometrische Näherung für die Planung. Türschwenkbereiche, Möbel und Wände vor Ort prüfen.</p>
+        </section>
+      ) : tool === "Elektro" || tool.startsWith("@") ? (
+        <section>
+          {heading("Elektroplan")}
+          <p>Symbol auswählen und im Grundriss platzieren. Die Zahlen zeigen die Anzahl je Typ.</p>
+          {electricalKinds.map(kind => {
+            const Icon = symbols[kind];
+            return <button key={kind} className={"list device " + (tool === "@" + kind ? "tint" : "")}
+              onClick={() => setTool("@" + kind)}>
+              <Icon style={{ color: ink(kind) }}/>{kind}
+              <small>{p.electrical?.filter(pt => pt.kind === kind).length || "–"}</small>
+            </button>;
+          })}
+          <p>Positionen als Entwurf für die Elektrofachplanung. Die Symbole bleiben beim Verschieben einer Wand an ihrer Position.</p>
+        </section>
+      ) : t === "electrical" && point ? (
+        <section>
+          {heading("Elektropunkt " + (i + 1))}
+          <label className="field">Typ
+            <select value={point.kind} onChange={e => change({ kind: e.target.value })}>
+              {electricalKinds.map(k => <option key={k}>{k}</option>)}
+            </select>
+          </label>
+          <label>Notiz
+            <input maxLength={48} key={i + point.note} defaultValue={point.note} placeholder="z. B. Schreibtisch"
+              onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
+              onBlur={e => e.target.value !== point.note && change({ note: e.target.value })}/>
+          </label>
+          <Num name="X ab links (cm)" v={point.x} max={1608} set={x => change({ x })}/>
+          <Num name="Y ab oben (cm)" v={point.y} max={832} set={y => change({ y })}/>
+          <label className="field">Höhe (cm)
+            <input type="number" key={i + ":" + point.height} min={0} max={p.height}
+              placeholder="offen" defaultValue={point.height}
+              onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
+              onBlur={e => {
+                const h = e.target.valueAsNumber;
+                if (!e.target.value) change({ height: undefined });
+                else if (h >= 0 && h <= p.height) change({ height: h });
+                else e.target.value = String(point.height ?? "");
+              }} />
+          </label>
+          <button className="list" onClick={() => setTool("@" + point.kind)}><Plus/>Weitere platzieren</button>
+          <button className="list" onClick={() => setTool("Elektro")}><Plug/>Alle Typen</button>
+          <button className="list danger" onClick={remove}><Trash2/>Löschen</button>
+        </section>
       ) : furniture ? (
         <section>
           {heading("Möbel")}
@@ -445,6 +531,7 @@ function Side({
                 onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               />
               <h3>{fmt(r.area)} m²</h3>
+              <RoomDimensions room={r}/>
               <h3>Bodenbelag</h3>
               {floors.map((name, j) => (
                 <button
@@ -464,6 +551,9 @@ function Side({
             </>
           ) : (
             <>
+              {warnings.length > 0 && <button className="list danger" onClick={() => setTool("Prüfen")}>
+                <TriangleAlert />{warnings[0].title} · Prüfen
+              </button>}
               <p>Alle Maße in Zentimetern</p>
               {t === "items" ? (
                 <>
@@ -691,6 +781,13 @@ function App() {
     [side, D] = useState(innerWidth > 1050),
     [ok, O] = useState(true);
   const rs = useMemo(() => rooms(p), [p.walls, p.labels]);
+  const checking = tool.startsWith("Prüfen");
+  const warnings = useMemo(() => {
+    if (checking) return inspectPlan(p);
+    if (sel?.type === "items" || sel?.type === "openings")
+      return inspectPlan(p).filter(w => sel.type === "items" ? w.item === sel.i || w.other === sel.i : w.opening === sel.i);
+    return [];
+  }, [p, checking, sel]);
   useEffect(() => {
     try {
       localStorage.setItem(key, JSON.stringify(all));
@@ -713,7 +810,7 @@ function App() {
   function setTool(t: string) {
     Q(undefined);
     T(t);
-    if (["Möbel", "Haus", "Terrasse"].includes(t)) D(true);
+    if (t.startsWith("Prüfen") || ["Möbel", "Haus", "Terrasse", "Elektro"].includes(t)) D(true);
     else if (innerWidth <= 1050) D(false);
   }
   function update(n: Plan) {
@@ -811,7 +908,7 @@ function App() {
     q.addEventListener("change", resize);
     return () => q.removeEventListener("change", resize);
   }, []);
-  const props = { p, rs, sel, select, save, tool, setTool, notify: N };
+  const props = { p, rs, warnings, sel, select, save, tool, setTool, notify: N };
   return (
     <>
       <header>
@@ -1009,7 +1106,7 @@ function App() {
                   <button
                     title={t === "Zone" ? "Raumgrenze ohne Wand" : t}
                     key={t}
-                    className={tool === t ? "active" : ""}
+                    className={tool === t || (t === "Elektro" && tool.startsWith("@")) || (t === "Prüfen" && checking) ? "active" : ""}
                     onClick={() => setTool(t)}
                   >
                     <Icon />

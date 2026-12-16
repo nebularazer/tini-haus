@@ -101,7 +101,34 @@ try {
   await page.locator(".roomlist button").first().click();
   await click("Nussbaum");
   assert.equal((await plans())[0].labels[0].floor, 2);
+  await page.getByTitle("Darstellung").click();
+  await page.getByLabel("Innenmaße").check();
+  assert.ok(await page.locator(".plan text").filter({ hasText: "×" }).count() >= 10);
+  await page.getByTitle("Darstellung").click();
+  await click("Prüfen");
+  const limit = page.getByLabel("Zielabstand (cm)");
+  await limit.fill("90");
+  await limit.press("Enter");
+  await page.locator(".finding").first().click();
+  assert.equal(await page.locator("[data-warning]").count(), 1);
+  for (const [kind, x] of [["Steckdose", 210], ["Netzwerkdose", 310]]) {
+    await click("Elektro");
+    await page.locator(".device").filter({ hasText: new RegExp("^" + kind) }).first().click();
+    await page.mouse.click(...(await pt(x, 100)));
+    await page.getByLabel("Notiz").fill("Büro");
+    await page.getByLabel("Notiz").press("Enter");
+  }
+  const points = page.locator('[data-hit^="electrical "]');
+  assert.equal(await points.count(), 2);
+  await page.getByTitle("Darstellung").click();
+  await page.getByLabel("Elektroplan", { exact: true }).uncheck();
+  assert.equal(await points.count(), 0);
+  await page.getByLabel("Elektroplan", { exact: true }).check();
+  await page.getByTitle("Darstellung").click();
   const [edited] = await plans();
+  assert.equal(edited.clearance, 90);
+  assert.deepEqual(edited.electrical.map(pt => pt.kind), ["Steckdose", "Netzwerkdose"]);
+  assert.equal(edited.electrical[1].note, "Büro");
   for (const [button, file] of [
     ["Grundriss als PDF · A3", "plan.pdf"],
     ["Projekt exportieren", "tini.json"],

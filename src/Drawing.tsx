@@ -1,8 +1,9 @@
 import { deckFor, deckRect, bounds } from "./deck";
 import { flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
-import type { Room } from "./rooms";
+import { Marker } from "./Electrical";
+import { roomSize, type Room } from "./rooms";
 import { Furniture } from "./Furniture";
-export type Sel = { type: "items" | "openings" | "walls" | "rooms"; i: number };
+export type Sel = { type: "items" | "openings" | "walls" | "rooms" | "electrical"; i: number };
 export const green = "#28674f";
 export function Dim({ a, b, text }: { a: Point; b: Point; text?: string }) {
   const l = Math.hypot(a.x - b.x, a.y - b.y);
@@ -34,6 +35,8 @@ export function Drawing({
   rs,
   sel,
   dims = true,
+  inside = false,
+  electric = false,
   furn = true,
   names = true,
   print = false,
@@ -43,6 +46,8 @@ export function Drawing({
   rs: Room[];
   sel?: Sel;
   dims?: boolean;
+  inside?: boolean;
+  electric?: boolean;
   furn?: boolean;
   names?: boolean;
   print?: boolean;
@@ -235,6 +240,7 @@ export function Drawing({
       })}
       {names &&
         rs.map((r, i) => {
+          const size = inside || (dims && active("rooms", i)) ? roomSize(r) : null;
           const s = r.name === "Garderobe" ? 0.57 : r.area < 3 ? 0.84 : 1;
           return (
             <g
@@ -244,10 +250,10 @@ export function Drawing({
               data-hit={"rooms " + i}
             >
               <rect
-                x={-Math.max(66, r.name.length * 7 + 10)}
+                x={-Math.max(size ? 95 : 66, r.name.length * 7 + 10)}
                 y="-34"
-                width={Math.max(132, r.name.length * 14 + 20)}
-                height="68"
+                width={Math.max(size ? 190 : 132, r.name.length * 14 + 20)}
+                height={size ? 94 : 68}
                 rx="9"
                 fill={active("rooms", i) ? green : "#fffcf5"}
                 fillOpacity={active("rooms", i) ? 1 : 0.88}
@@ -267,6 +273,9 @@ export function Drawing({
               >
                 {fmt(r.area)} m²
               </text>
+              {size && <text fontSize="19" y="47" fill={active("rooms", i) ? "white" : green}>
+                {fmt(size.width / 100)} × {fmt(size.depth / 100)} m
+              </text>}
             </g>
           );
         })}
@@ -308,6 +317,16 @@ export function Drawing({
           })}
         </>
       )}
+      {dims && sel?.type === "rooms" && rs[sel.i] &&
+        roomSize(rs[sel.i]).edges.map(({ x, y, rotation, length }, j) =>
+          length >= 84 && <g key={j} pointerEvents="none"
+            transform={`translate(${x} ${y}) rotate(${rotation}) translate(0 19) rotate(${Math.abs(rotation) > 90 ? 180 : 0})`}>
+            <rect x="-39" y="-14" width="78" height="28" rx="6" fill={green}/>
+            <text textAnchor="middle" fill="white" y="7" fontSize="20">{fmt(length / 100)}</text>
+          </g>)}
+      {dims && selected && <Dim a={selected} b={selected.end}/>}
+      {electric && p.electrical?.map((point, i) =>
+        <Marker key={i} point={point} i={i} print={print} active={active("electrical", i)} />)}
       {selected && sel!.i >= 4 && (
         <g>
           {[selected, selected.end].map((q, i) => (

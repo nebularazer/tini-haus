@@ -1,7 +1,7 @@
 import { bounds, deckFor, span } from "./deck";
 import { z } from "zod";
-import { catalog, original, fits, fmt, len, along, type Plan } from "./model";
-import { rooms, type Room } from "./rooms";
+import { electricalKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
+import { rooms, roomSize, type Room } from "./rooms";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Drawing } from "./Drawing";
@@ -10,6 +10,11 @@ const point = { x: number(0, 1608), y: number(0, 832) };
 const name = z.string().min(1).max(80);
 const schema = z.object({
   name,
+  clearance: number(20, 200).optional(),
+  electrical: z.array(z.object({
+    ...point, kind: z.enum(electricalKinds), note: z.string().max(48),
+    height: number(0, 500).optional(),
+  })).max(500).optional(),
   deck: z.object({
     enabled: z.boolean(),
     side: z.int().min(0).max(3),
@@ -107,28 +112,31 @@ export async function pdf(p: Plan, rs: Room[]) {
   const ratio = frame.width + 208 <= 2016 && frame.height + 220 <= 1158 ? 50 :
     frame.width + 208 <= 3024 && frame.height + 220 <= 1737 ? 75 : 100;
   const w = 2016 * ratio / 50, hgt = 1158 * ratio / 50;
-  const svg = renderToStaticMarkup(
-    h(
-      "svg",
-      {
-        xmlns: "http://www.w3.org/2000/svg",
-        width: 4032,
-        height: 2316,
-        viewBox: `${frame.left + (frame.width - w) / 2} ${frame.top + (frame.height - hgt) / 2} ${w} ${hgt}`,
-      },
-      h(Drawing, { p, rs, print: true }),
-    ),
-  );
-  const img = new Image();
-  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-  await img.decode();
-  const c = document.createElement("canvas");
-  c.width = 4032;
-  c.height = 2316;
-  const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(img, 0, 0);
+  async function renderPlan(electric: boolean) {
+    const svg = renderToStaticMarkup(
+      h(
+        "svg",
+        {
+          xmlns: "http://www.w3.org/2000/svg",
+          width: 4032,
+          height: 2316,
+          viewBox: `${frame.left + (frame.width - w) / 2} ${frame.top + (frame.height - hgt) / 2} ${w} ${hgt}`,
+        },
+        h(Drawing, { p, rs, print: true, electric, furn: !electric, names: !electric }),
+      ),
+    );
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = 4032;
+    c.height = 2316;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0);
+    doc.addImage(c.toDataURL("image/jpeg", 0.97), "JPEG", 8.4, 28, 403.2, 231.6);
+  }
   const title = (s: string) => {
     doc
       .setTextColor("#244a35")
@@ -156,7 +164,7 @@ export async function pdf(p: Plan, rs: Room[]) {
     });
   };
   title("Grundriss");
-  doc.addImage(c.toDataURL("image/jpeg", 0.97), "JPEG", 8.4, 28, 403.2, 231.6);
+  await renderPlan(false);
   doc.text(
     "A3 quer    /    1:" + ratio + " bei 100 % Druckgröße    /    Maßketten in m bis Wandachse bzw. Außenkante    /    Raumhöhe " +
       fmt(p.height / 100) +
@@ -286,6 +294,48 @@ export async function pdf(p: Plan, rs: Room[]) {
         doc.text(s, 22 + [0, 30, 87, 140, 196, 250, 310, 350][k], y),
       );
     });
+  }
+  function schedule(heading: string, description: string, positions: number[], data: string[][]) {
+    for (let i = 1; i < data.length; i += 29) {
+      doc.addPage();
+      title(heading);
+      doc.setFontSize(11).text(description, 19, 35);
+      [data[0], ...data.slice(i, i + 29)].forEach((row, j) => {
+        const y = 46 + j * 7.3;
+        if (!(j % 2)) doc.setFillColor("#edf2ed").rect(19, y - 5, 382, 7.3, "F");
+        row.forEach((value, k) => {
+          const width = (positions[k + 1] ?? 401) - positions[k] - 4;
+          doc.setFontSize(10);
+          const size = doc.getTextWidth(value);
+          if (size > width) doc.setFontSize(10 * width / size);
+          doc.text(value, positions[k], y);
+        });
+      });
+    }
+  }
+  schedule("Raummaße", "Breite und Tiefe sind maximale Innenmaße. Die Kanten folgen der äußeren Raumkontur einschließlich Raumgrenzen.",
+    [22, 94, 127, 159, 189], [
+      ["Raum", "Fläche", "Breite", "Tiefe", "Kanten in m"],
+      ...rs.flatMap(r => {
+        const { width, depth, edges } = roomSize(r);
+        const lines: string[][] = [];
+        for (let j = 0; j < edges.length; j += 12)
+          lines.push([r.name, fmt(r.area) + " m²", fmt(width / 100) + " m", fmt(depth / 100) + " m",
+            edges.slice(j, j + 12).map(e => fmt(e.length / 100)).join(" / ")]);
+        return lines;
+      }),
+    ]);
+  if (p.electrical?.length) {
+    doc.addPage();
+    title("Elektroplan");
+    await renderPlan(true);
+    doc.text("1:" + ratio + " auf A3. Nummern siehe Anschlussliste. Positionen und Höhen mit der Elektrofachplanung abstimmen.", 19, 264);
+    schedule("Anschlussliste", "Positionen in cm ab der oberen linken Plattenecke. X nach rechts, Y nach unten. Höhen ab Fertigfußboden.",
+      [22, 43, 107, 141, 174, 215], [
+        ["Nr.", "Typ", "X", "Y", "Höhe", "Notiz"],
+        ...p.electrical.map((pt, i) => [String(i + 1), pt.kind, fmt(pt.x), fmt(pt.y),
+          pt.height == null ? "offen" : fmt(pt.height), pt.note]),
+      ]);
   }
   doc.save(p.name + ".pdf");
 }

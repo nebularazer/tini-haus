@@ -20,7 +20,15 @@ export type Item = Point & {
   r: number;
 };
 export type Label = Point & { name: string; floor: number };
+export const electricalKinds = [
+  "Steckdose", "Doppelsteckdose", "Netzwerkdose", "Lichtschalter",
+  "Deckenleuchte", "Wandleuchte", "TV-Dose", "USB-Steckdose", "Starkstrom", "WLAN-Access-Point",
+] as const;
+export type ElectricalKind = typeof electricalKinds[number];
+export type Electrical = Point & { kind: ElectricalKind; note: string; height?: number };
 export type Plan = {
+  electrical?: Electrical[];
+  clearance?: number;
   deck?: import("./deck").Deck;
   name: string;
   walls: Wall[];

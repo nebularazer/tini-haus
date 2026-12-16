@@ -668,3 +668,12 @@ input[type="checkbox"] {
 @media (min-width: 1051px) and (max-width: 1120px) {
   .actions button { padding: 0 7px; }
 }
+.rail button { min-height: clamp(44px, calc(9.25dvh - 13px), 61px); gap: 3px; }
+.finding { padding-block: 10px; border-bottom: 1px solid var(--line); border-radius: 0; }
+.finding small { display: block; margin-top: 3px; white-space: normal; }
+.finding svg, .device svg { flex: none; }
+.edge { padding: 5px 0; font-variant-numeric: tabular-nums; }
+.plan [data-hit^="electrical"] { cursor: move; }
+@media (max-width: 1050px) {
+  aside:has(.finding) { width: min(250px, 42vw); }
+}

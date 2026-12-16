@@ -1,3 +1,4 @@
+import type { Warning } from "./checks";
 import { bounds, deckFor, span } from "./deck";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Drawing, Dim, green, type Sel } from "./Drawing";
@@ -9,12 +10,14 @@ import {
   item,
   len,
   project,
+  type ElectricalKind,
   type Plan,
   type Point,
 } from "./model";
 import { contains, type Room } from "./rooms";
 import { Minus, Plus, Maximize, Layers, Magnet } from "lucide-react";
 export type Props = {
+  warnings: Warning[];
   p: Plan;
   rs: Room[];
   sel?: Sel;
@@ -26,6 +29,7 @@ export type Props = {
 };
 type Drag = { deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
 export function Canvas({
+  warnings,
   p,
   rs,
   sel,
@@ -45,7 +49,13 @@ export function Canvas({
     [b, B] = useState<Point>(),
     [snap, S] = useState(true),
     [layers, L] = useState(false),
-    [show, setShow] = useState({ Maße: true, Raumnamen: true, Möbel: true });
+    [show, setShow] = useState({ Maße: true, Raumnamen: true, Möbel: true, Innenmaße: false, Elektroplan: true });
+  const placing = tool.startsWith("@");
+  const checking = tool.startsWith("Prüfen");
+  const focus = Number(tool.split(":")[1]);
+  useEffect(() => {
+    if (placing || tool === "Elektro") setShow(prev => ({ ...prev, Elektroplan: true }));
+  }, [tool]);
   useEffect(() => {
     A(undefined);
     B(undefined);
@@ -96,6 +106,15 @@ export function Canvas({
       : hit
         ? { type: hit[0] as Sel["type"], i: +hit[1] }
         : undefined;
+    if (placing) {
+      if (q.x < 0 || q.x > W || q.y < 0 || q.y > H) return notify("Bitte innerhalb des Hauses platzieren.");
+      const points = p.electrical ?? [];
+      if (points.length >= 500) return notify("Maximale Anzahl erreicht.");
+      const point = { kind: tool.slice(1) as ElectricalKind, x: clamp(round(q.x), 0, W), y: clamp(round(q.y), 0, H), note: "" };
+      save({ ...p, electrical: [...points, point] });
+      select({ type: "electrical", i: points.length });
+      return;
+    }
     if (el.closest("[data-deck]") && (tool === "Auswahl" || tool === "Terrasse")) {
       drag.current = { start: q, screen: screen(e), deck: true, pan };
       return;
@@ -185,6 +204,11 @@ export function Canvas({
       x: clamp(round(v.x + q.x - start.x), 16, W - 16),
       y: clamp(round(v.y + q.y - start.y), 16, H - 16),
     });
+    if (s.type === "electrical") {
+      const pt = n.electrical![i];
+      pt.x = clamp(round(pt.x + q.x - start.x), 0, W);
+      pt.y = clamp(round(pt.y + q.y - start.y), 0, H);
+    }
     if (s.type === "items") Object.assign(n.items[i], shift(p.items[i]));
     if (s.type === "rooms") {
       const r = rs[i];
@@ -282,7 +306,7 @@ export function Canvas({
     >
       <svg
         ref={svg}
-        className={"plan " + (line ? "cross" : "")}
+        className={"plan " + (line || placing ? "cross" : "")}
         viewBox={`${frame.left + (frame.width - vw) / 2 - pan.x} ${frame.top + (frame.height - vh) / 2 - pan.y} ${vw} ${vh}`}
         onPointerDown={down}
         onPointerMove={move}
@@ -305,9 +329,20 @@ export function Canvas({
           }
           sel={sel}
           dims={show.Maße}
+          inside={show.Innenmaße}
+          electric={show.Elektroplan}
           names={show.Raumnamen}
           furn={show.Möbel}
         />
+        {checking && warnings.map((warning, i) => {
+          if (Number.isFinite(focus) && focus !== i) return null;
+          const color = warning.gap ? "#b35b09" : "#b1352b";
+          return <g key={i} pointerEvents="none" data-warning={i}>
+            {warning.shapes.map((shape, j) => <polygon key={j}
+              points={shape.map(pt => pt.x + "," + pt.y).join(" ")}
+              stroke={color} strokeWidth="4" fill={color} fillOpacity=".21"/>)}
+          </g>;
+        })}
         {line && a && b && (
           <g stroke={green}>
             <circle cx={a.x} cy={a.y} r="9" fill={green} />
@@ -383,7 +418,7 @@ export function Canvas({
         tool !== "Hand" &&
         tool !== "Haus" &&
         tool !== "Terrasse" &&
-        tool !== "Möbel" && (
+        tool !== "Möbel" && tool !== "Elektro" && !checking && (
           <button
             className="hint"
             onClick={() => {
@@ -395,7 +430,7 @@ export function Canvas({
               ? tool === "Zone"
                 ? "Raumgrenze ohne Wand zeichnen"
                 : "Start- und Endpunkt setzen"
-              : tool.startsWith("+")
+              : placing || tool.startsWith("+")
                 ? tool.slice(1) + " platzieren"
                 : "Wand auswählen"}
             　×

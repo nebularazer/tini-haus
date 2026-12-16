@@ -63,3 +63,14 @@ export function rooms(p: Plan) {
     .sort((a, b) => (a.area > b.area ? -1 : 1));
 }
 export type Room = ReturnType<typeof rooms>[number];
+
+export function roomSize(r: Room) {
+  const ring = r.poly[0];
+  const xs = ring.map(q => q[0]), ys = ring.map(q => q[1]);
+  const edges = ring.slice(1).map(([x, y], i) => {
+    const [a, b] = ring[i];
+    return { x: (x + a) / 2, y: (y + b) / 2, length: Math.hypot(x - a, y - b),
+      rotation: Math.atan2(y - b, x - a) * 180 / Math.PI };
+  }).filter(edge => edge.length >= 1);
+  return { width: Math.max(...xs) - Math.min(...xs), depth: Math.max(...ys) - Math.min(...ys), edges };
+}
