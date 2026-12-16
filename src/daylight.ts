@@ -29,7 +29,7 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
   }
   scene.traverse(obj => {
     if (!(obj instanceof T.Mesh) || !(obj.material instanceof T.MeshStandardMaterial) ||
-        obj.material.transparent || obj.userData.windowIndex != null) return;
+        obj.material.transparent) return;
     obj.material.onBeforeCompile = shader => {
       shader.uniforms.roomLight = { value: map };
       shader.vertexShader = "varying vec3 housePosition;\n" + shader.vertexShader.replace(
@@ -39,8 +39,13 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
         shader.fragmentShader.replace("#include <opaque_fragment>", `
           vec2 floorUV = housePosition.xz / vec2(${W}.0, ${H}.0);
           vec2 margin = min(housePosition.xz, vec2(${W}.0, ${H}.0) - housePosition.xz);
-          if (housePosition.y >= 0.0 && housePosition.y < ${p.height + 2.0} && min(margin.x, margin.y) > 0.0) {
-            float interior = smoothstep(5.0, 29.0, min(margin.x, margin.y));
+          if (housePosition.y >= 0.0 && housePosition.y < float(${p.height + 2.0}) && min(margin.x, margin.y) > 0.0) {
+            // The recess and inside face of a shutter receive room light.
+            // From the street its outside face remains exposed to the sky.
+            vec2 inwardView = (cameraPosition.xz - housePosition.xz) * sign(vec2(0.5) - floorUV);
+            float facing = margin.x < margin.y ? inwardView.x : inwardView.y;
+            float depth = min(margin.x, margin.y);
+            float interior = facing > 0.0 ? smoothstep(0.0, 3.0, depth) : smoothstep(18.0, 30.0, depth);
             outgoingLight *= mix(1.0, texture2D(roomLight, floorUV).r, interior);
           }
           #include <opaque_fragment>`);

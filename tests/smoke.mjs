@@ -21,6 +21,9 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", msg => {
+    if (msg.text().includes("THREE.WebGLProgram: Shader Error")) errors.push(msg.text());
+  });
   page.setDefaultTimeout(7500);
   await page.goto(url);
   const click = (label) =>
