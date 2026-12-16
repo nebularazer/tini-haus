@@ -78,6 +78,8 @@ Die Szene zeigt ein fiktives Beispielgrundstück. Fläche, Breite, Ausrichtung u
 
 ### Licht und Haustechnik
 
+- Im **Rundgang** ist **Schnelllicht** standardmäßig aktiv. Es schätzt den Lichteinfall anhand der Fensterflächen, Abstände und Räume. Ein Klick schaltet es aus oder wieder ein.
+- **Lichtstudie** berechnet auf unterstützten Geräten ein Standbild mit direktem und reflektiertem Tageslicht. Die Vorschau verfeinert sich bis zu 128 Durchgängen. „Schließen“ beendet die Berechnung. Die Studie vereinfacht Glas und Materialien und berücksichtigt keine künstliche Beleuchtung.
 - Unter **Deckenlicht** lassen sich Leuchten frei oder in der Raummitte platzieren. Die Position bezieht sich auf die linke obere Hausecke. „Auto“ folgt der Raumhöhe. Bei niedrigerer Montage zeigt die 3D-Ansicht eine Pendelleuchte.
 - **Licht** schaltet in 3D und im Rundgang alle Deckenleuchten. Einzelne Leuchten lassen sich direkt auswählen und schalten. Die warme Beleuchtung ist eine vereinfachte Vorschau je Raum ohne Luxberechnung. Bei aktivierten Schatten blockiert auch das ausgeblendete Dach die direkte Sonne.
 - Die **Dunstabzugshaube** ist am Herd befestigt und lässt sich dort ausblenden.

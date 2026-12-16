@@ -246,6 +246,13 @@ try {
   await click("Dach");
   assert.equal(await roof.getAttribute("aria-pressed"), "false");
   await click("Rundgang");
+  const quickLight = page.getByRole("button", { name: "Schnelllicht", exact: true });
+  assert.equal(await quickLight.getAttribute("aria-pressed"), "true");
+  await quickLight.click();
+  assert.equal(await quickLight.getAttribute("aria-pressed"), "false");
+  await quickLight.click();
+  assert.ok(await page.getByRole("button", { name: "Lichtstudie", exact: true }).isVisible());
+  assert.equal(await page.locator(".lightStudy").count(), 0);
   await click("Alle öffnen");
   assert.ok((await plans())[1].openings.every(o => !o.blindClosed));
   await page.getByLabel("Standort", { exact: true }).selectOption("deck");

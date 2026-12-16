@@ -53,7 +53,7 @@ export default function Scene({
   walk: boolean;
 }) {
   const quick = useRef((_: boolean) => {});
-  const [fast, setFast] = useState(false);
+  const [fast, setFast] = useState(true);
   const trace = useRef(() => {});
   const ref = useRef<HTMLDivElement>(null),
     keys = useRef(new Set<string>()),
