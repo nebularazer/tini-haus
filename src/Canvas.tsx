@@ -11,12 +11,15 @@ import {
   len,
   project,
   type ElectricalKind,
+  type Frame,
   type Plan,
   type Point,
 } from "./model";
 import { contains, type Room } from "./rooms";
 import { Minus, Plus, Maximize, Layers, Magnet } from "lucide-react";
 export type Props = {
+  frameConfig: Frame;
+  configure: (frame: Frame) => void;
   warnings: Warning[];
   p: Plan;
   rs: Room[];
@@ -29,6 +32,7 @@ export type Props = {
 };
 type Drag = { deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
 export function Canvas({
+  frameConfig,
   warnings,
   p,
   rs,
@@ -110,7 +114,8 @@ export function Canvas({
       if (q.x < 0 || q.x > W || q.y < 0 || q.y > H) return notify("Bitte innerhalb des Hauses platzieren.");
       const points = p.electrical ?? [];
       if (points.length >= 500) return notify("Maximale Anzahl erreicht.");
-      const point = { kind: tool.slice(1) as ElectricalKind, x: clamp(round(q.x), 0, W), y: clamp(round(q.y), 0, H), note: "" };
+      const point = { kind: tool.slice(1) as ElectricalKind,
+        frame: tool === "@Kombirahmen" ? frameConfig : undefined, x: clamp(round(q.x), 0, W), y: clamp(round(q.y), 0, H), note: "" };
       save({ ...p, electrical: [...points, point] });
       select({ type: "electrical", i: points.length });
       return;
@@ -418,7 +423,7 @@ export function Canvas({
         tool !== "Hand" &&
         tool !== "Haus" &&
         tool !== "Terrasse" &&
-        tool !== "Möbel" && tool !== "Elektro" && !checking && (
+        tool !== "Möbel" && tool !== "Elektro" && tool !== "Rahmen" && !checking && (
           <button
             className="hint"
             onClick={() => {

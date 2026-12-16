@@ -51,6 +51,7 @@ import "./style.css";
 import {
   original,
   electricalKinds,
+  defaultFrame,
   garden,
   flipped, doubleLeaf, sashType, angle, type Opening, type Wall,
   colors,
@@ -62,7 +63,7 @@ import {
   type Plan,
 } from "./model";
 import { inspectPlan } from "./checks";
-import { ink, symbols } from "./Electrical";
+import { FrameEditor, ink, symbols } from "./Electrical";
 import { rooms, contains, roomSize } from "./rooms";
 import { Canvas, type Props } from "./Canvas";
 import type { Sel } from "./Drawing";
@@ -259,6 +260,7 @@ function RoomDimensions({ room }: { room: Props["rs"][number] }) {
 }
 
 function Side({
+  frameConfig, configure,
   warnings,
   p,
   rs,
@@ -438,16 +440,27 @@ function Side({
           {warnings.length > 100 && <p>Die ersten 100 Hinweise sind aufgelistet.</p>}
           <p>Geometrische Näherung für die Planung. Türschwenkbereiche, Möbel und Wände vor Ort prüfen.</p>
         </section>
+      ) : tool === "Rahmen" || tool === "@Kombirahmen" ? (
+        <section>
+          {heading("Kombirahmen")}
+          <p>Steckdosen und Schalter frei kombinieren. ↑↓ steht für einen Doppeltaster für Jalousie oder Markise.</p>
+          <FrameEditor frame={frameConfig} update={configure}/>
+          <button className="export placeFrame" onClick={() => setTool("@Kombirahmen")}>
+            <Plus/>Im Plan platzieren
+          </button>
+          <button className="list" onClick={() => setTool("Elektro")}><Plug/>Alle Typen</button>
+        </section>
       ) : tool === "Elektro" || tool.startsWith("@") ? (
         <section>
           {heading("Elektroplan")}
-          <p>Symbol auswählen und im Grundriss platzieren. Die Zahlen zeigen die Anzahl je Typ.</p>
+          <p>Für mehrere Steckdosen und Schalter einen Kombirahmen erstellen. Einzelne Symbole direkt im Plan platzieren.</p>
           {electricalKinds.map(kind => {
             const Icon = symbols[kind];
             return <button key={kind} className={"list device " + (tool === "@" + kind ? "tint" : "")}
-              onClick={() => setTool("@" + kind)}>
+              onClick={() => setTool(kind === "Kombirahmen" ? "Rahmen" : "@" + kind)}>
               <Icon style={{ color: ink(kind) }}/>{kind}
-              <small>{p.electrical?.filter(pt => pt.kind === kind).length || "–"}</small>
+              <small>{p.electrical?.reduce((n, pt) => n + Number(pt.kind === kind) +
+                (pt.frame?.modules.filter(m => m === kind).length ?? 0), 0) || "–"}</small>
             </button>;
           })}
           {!!p.electrical?.length && <details className="deckDetails">
@@ -464,10 +477,12 @@ function Side({
         <section>
           {heading("Elektropunkt " + (i + 1))}
           <label className="field">Typ
-            <select value={point.kind} onChange={e => change({ kind: e.target.value })}>
+            <select value={point.kind} onChange={e => change({ kind: e.target.value,
+              frame: e.target.value === "Kombirahmen" ? frameConfig : undefined })}>
               {electricalKinds.map(k => <option key={k}>{k}</option>)}
             </select>
           </label>
+          {point.frame && <FrameEditor frame={point.frame} update={frame => change({ frame })}/>}
           <label>Notiz
             <input maxLength={48} key={i + point.note} defaultValue={point.note} placeholder="z. B. Schreibtisch"
               onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
@@ -486,7 +501,10 @@ function Side({
                 else e.target.value = String(point.height ?? "");
               }} />
           </label>
-          <button className="list" onClick={() => setTool("@" + point.kind)}><Plus/>Weitere platzieren</button>
+          <button className="list" onClick={() => {
+            if (point.frame) configure(point.frame);
+            setTool("@" + point.kind);
+          }}><Plus/>Weitere platzieren</button>
           <button className="list" onClick={() => setTool("Elektro")}><Plug/>Alle Typen</button>
           <button className="list danger" onClick={remove}><Trash2/>Löschen</button>
         </section>
@@ -775,6 +793,7 @@ function ShareMenu({ p }: { p: Plan }) {
   );
 }
 function App() {
+  const [frameConfig, configure] = useState(defaultFrame);
   const [initial] = useState(read),
     [all, setAll] = useState(initial.plans),
     [idx, I] = useState(initial.active),
@@ -818,7 +837,7 @@ function App() {
   function setTool(t: string) {
     Q(undefined);
     T(t);
-    if (t.startsWith("Prüfen") || ["Möbel", "Haus", "Terrasse", "Elektro"].includes(t)) D(true);
+    if (t.startsWith("Prüfen") || ["Möbel", "Haus", "Terrasse", "Elektro", "Rahmen"].includes(t)) D(true);
     else if (innerWidth <= 1050) D(false);
   }
   function update(n: Plan) {
@@ -916,7 +935,7 @@ function App() {
     q.addEventListener("change", resize);
     return () => q.removeEventListener("change", resize);
   }, []);
-  const props = { p, rs, warnings, sel, select, save, tool, setTool, notify: N };
+  const props = { p, rs, frameConfig, configure, warnings, sel, select, save, tool, setTool, notify: N };
   return (
     <>
       <header>
@@ -1114,7 +1133,7 @@ function App() {
                   <button
                     title={t === "Zone" ? "Raumgrenze ohne Wand" : t}
                     key={t}
-                    className={tool === t || (t === "Elektro" && tool.startsWith("@")) || (t === "Prüfen" && checking) ? "active" : ""}
+                    className={tool === t || (t === "Elektro" && (tool.startsWith("@") || tool === "Rahmen")) || (t === "Prüfen" && checking) ? "active" : ""}
                     onClick={() => setTool(t)}
                   >
                     <Icon />

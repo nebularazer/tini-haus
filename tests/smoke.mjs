@@ -125,9 +125,24 @@ try {
   assert.equal(await points.count(), 0);
   await page.getByLabel("Elektroplan", { exact: true }).check();
   await page.getByTitle("Darstellung").click();
+  await click("Elektro");
+  await page.locator(".device").filter({ hasText: "Kombirahmen" }).click();
+  await click("Vertikal");
+  await click("Modul hinzufügen");
+  await page.getByLabel("Modul 5", { exact: true }).selectOption("Jalousieschalter");
+  await page.getByTitle("Modul 5 vorziehen").click();
+  await click("Im Plan platzieren");
+  await page.mouse.click(...(await pt(410, 200)));
+  await page.getByLabel("Modul 2", { exact: true }).selectOption("TV-Dose");
+  await page.getByLabel("Modul 3", { exact: true }).selectOption("Lichtschalter");
+  await click("Horizontal");
+  await page.getByTitle("Rückgängig").click();
   const [edited] = await plans();
+  assert.deepEqual(edited.electrical[2].frame, {
+    vertical: true, modules: ["Steckdose", "TV-Dose", "Lichtschalter", "Jalousieschalter", "Netzwerkdose"],
+  });
   assert.equal(edited.clearance, 90);
-  assert.deepEqual(edited.electrical.map(pt => pt.kind), ["Steckdose", "Netzwerkdose"]);
+  assert.deepEqual(edited.electrical.map(pt => pt.kind), ["Steckdose", "Netzwerkdose", "Kombirahmen"]);
   assert.equal(edited.electrical[1].note, "Büro");
   for (const [button, file] of [
     ["Grundriss als PDF · A3", "plan.pdf"],

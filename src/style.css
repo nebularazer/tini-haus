@@ -684,3 +684,29 @@ input[type="checkbox"] {
 @media (min-width: 760px) and (max-width: 1050px) {
   .checkPanel { position: static; }
 }
+.orientation, .moduleRow, .framePreview, .framePreview > div, .framePreview span {
+  display: flex;
+  align-items: center;
+}
+.orientation { background: #f1f3ef; border-radius: 11px; padding: 3px; }
+.orientation button { flex: 1; padding: 0 4px; font-size: 13px; gap: 5px; }
+.orientation svg { width: 16px; }
+.framePreview {
+  margin: 12px 0; border-radius: 10px; background: #eff2f5;
+  padding: 14px; overflow: auto; max-height: 212px;
+}
+.framePreview > div {
+  padding: 5px; gap: 3px; border: 1px solid #d6dcdf; align-self: flex-start;
+  margin: auto; background: white; border-radius: 9px; box-shadow: var(--shadow);
+}
+.framePreview span {
+  justify-content: center; border: 1px solid #dde4e7;
+  width: 38px; height: 38px; background: #fafbfc; border-radius: 5px;
+}
+.moduleRow { gap: 2px; margin-top: 6px; }
+.moduleRow select { min-width: 0; flex: 1; padding: 6px 2px; font-size: 13px; }
+.moduleRow b { font-size: 12px; color: #647069; width: 16px; }
+.moduleRow button { min-width: 27px; padding: 0; min-height: 36px; }
+.moduleRow svg { width: 16px; }
+.placeFrame { width: 100%; margin: 8px 0; }
+.device:first-of-type { background: #edf4ef; margin-bottom: 5px; padding-inline: 8px; }

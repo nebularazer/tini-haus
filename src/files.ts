@@ -1,6 +1,6 @@
 import { bounds, deckFor, span } from "./deck";
 import { z } from "zod";
-import { electricalKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
+import { electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
 import { rooms, roomSize, type Room } from "./rooms";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -14,7 +14,8 @@ const schema = z.object({
   electrical: z.array(z.object({
     ...point, kind: z.enum(electricalKinds), note: z.string().max(48),
     height: number(0, 500).optional(),
-  })).max(500).optional(),
+    frame: z.object({ modules: z.array(z.enum(moduleKinds)).min(1).max(12), vertical: z.boolean() }).optional(),
+  }).refine(pt => (pt.kind === "Kombirahmen") === !!pt.frame)).max(500).optional(),
   deck: z.object({
     enabled: z.boolean(),
     side: z.int().min(0).max(3),
@@ -333,8 +334,18 @@ export async function pdf(p: Plan, rs: Room[]) {
     schedule("Anschlussliste", "Positionen in cm ab der oberen linken Plattenecke. X nach rechts, Y nach unten. Höhen ab Fertigfußboden.",
       [22, 43, 107, 141, 174, 215], [
         ["Nr.", "Typ", "X", "Y", "Höhe", "Notiz"],
-        ...p.electrical.map((pt, i) => [String(i + 1), pt.kind, fmt(pt.x), fmt(pt.y),
-          pt.height == null ? "offen" : fmt(pt.height), pt.note]),
+        ...p.electrical.flatMap((pt, i) => {
+          const id = String(i + 1);
+          const lines = [[id, pt.kind, fmt(pt.x), fmt(pt.y),
+            pt.height == null ? "offen" : fmt(pt.height), pt.note]];
+          if (pt.frame) {
+            const { vertical, modules } = pt.frame;
+            for (let j = 0; j < modules.length; j += 5)
+              lines.push([id, vertical ? "Oben nach unten" : "Links nach rechts", "", "", "",
+                modules.slice(j, j + 5).map((kind, k) => (j + k + 1) + ". " + kind).join("   /   ")]);
+          }
+          return lines;
+        }),
       ]);
   }
   doc.save(p.name + ".pdf");
