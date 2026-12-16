@@ -285,8 +285,8 @@ export const garden: Plan = {
     wall(471, 494, 471, 816),   // 8 pantry
     wall(471, 494, 683, 494),
     wall(683, 494, 683, 816),
-    wall(864, 644, 864, 816),   // 11 guest WC
-    wall(864, 644, 1032, 644),
+    wall(870, 644, 870, 816),   // 11 guest WC
+    wall(870, 644, 1032, 644),
     wall(864, 494, 1344, 494),  // 13 wardrobe and bath
     wall(1032, 494, 1032, 816),
     wall(1344, 344, 1344, 816), // 15 utility
@@ -312,7 +312,7 @@ export const garden: Plan = {
     { ...door(15, 63, 90, true), hingeRight: true },
   ],
   labels: [
-    label("Wohnen & Essen", 374, 382),
+    label("Wohnen & Essen", 407, 375),
     label("Speisekammer", 576, 650, 3),
     label("Eingang", 782, 577, 3),
     label("Gäste-WC", 944, 708, 4),

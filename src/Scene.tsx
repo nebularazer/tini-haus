@@ -12,8 +12,8 @@ import {
   Maximize,
 } from "lucide-react";
 import { world } from "./world";
-import { clamp, project, type Plan } from "./model";
-import type { Room } from "./rooms";
+import { along, angle, clamp, project, type Plan } from "./model";
+import { contains, type Room } from "./rooms";
 function solar(p: Plan) {
   const stamp = Date.parse(
     p.date + "T" + String(p.time).padStart(2, "0") + ":00:00Z",
@@ -152,6 +152,29 @@ export default function Scene({
         camera.position.set(r.x, 160, r.y);
         yaw = Math.atan2(r.x - 804, r.y - 416);
         pitch = -0.18;
+        // Look along a straight route through two facing interior doors.
+        const doors = p.openings.filter(o => o.door && o.wall >= 4 && !o.style);
+        for (const door of doors) {
+          const wall = p.walls[door.wall];
+          const center = along(wall, door.at);
+          const nx = -Math.sin(angle(wall)), ny = Math.cos(angle(wall));
+          const point = (d: number) => ({ x: center.x + nx * d, y: center.y + ny * d });
+          const side = contains(r.poly, point(20)) ? 1 : -1;
+          const start = point(side * 115);
+          if (!contains(r.poly, point(side * 20)) || !contains(r.poly, start)) continue;
+          const opposite = doors.some(other => {
+            if (other.wall === door.wall) return false;
+            const target = along(p.walls[other.wall], other.at);
+            const dx = target.x - center.x, dy = target.y - center.y;
+            const gap = -side * (dx * nx + dy * ny);
+            return gap > 50 && gap < 300 && Math.abs(dx * ny - dy * nx) < 10;
+          });
+          if (opposite) {
+            camera.position.set(start.x, 160, start.y);
+            yaw = Math.atan2(side * nx, side * ny);
+            break;
+          }
+        }
       } else {
         camera.position.set(804, 160, 1360);
         yaw = 0;
