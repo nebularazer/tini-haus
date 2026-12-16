@@ -28,6 +28,12 @@ Der Workflow veröffentlicht nur den Inhalt von `dist`. Relative URLs unterstüt
 
 **Standard** enthält den ursprünglichen Grundriss. Im Menü unter dem Entwurfsnamen legt **Neu aus Vorlage** für beide Varianten eine eigene bearbeitbare Kopie an. Nach dem ersten Start öffnet der Planer den zuletzt gewählten Entwurf.
 
+## Terrasse und Öffnungen
+
+- Die Holzterrasse startet mit 3,20 × 2,00 m vor der Terrassentür. Im Grundriss entlang der Fassade ziehen oder über **Terrasse** Hausseite, Breite, Tiefe und Abstand in Zentimetern einstellen. Die Terrasse zählt nicht zur Innenfläche.
+- Türen und Fenster im Grundriss auswählen. **Öffnungsrichtung** und **Anschlag** beziehen sich auf die Planansicht. Bei Schiebetüren sind Laufseite und Schieberichtung einstellbar. Fenster können fest, ein- oder zweiflügelig sein.
+- In beiden 3D-Ansichten zeigt **Türen** die geöffneten Türblätter. **Fenster öffnen** zeigt bewegliche Flügel mit 30° Öffnungswinkel. Im Rundgang führt **Standort → Terrasse** auf das Holzdeck.
+
 ## Entwerfen und teilen
 
 - Über den Entwurfsnamen umbenennen, kopieren oder mit einer frischen Vorlage beginnen. Änderungen werden im Browser auf diesem Gerät gespeichert. Vor dem Löschen von Browserdaten eine Projektdatei sichern.
@@ -38,7 +44,7 @@ Der Workflow veröffentlicht nur den Inhalt von `dist`. Relative URLs unterstüt
 - Einen Raum antippen, um den Namen und den Boden zu ändern. Raumgrenzen folgen den Wänden. Namen und Beläge sind an die Position der Beschriftung gebunden. Nach größeren Umbauten die Zuordnung prüfen.
 - In der Hausübersicht öffnet das Reglersymbol die Einstellungen. In **3D-Ansicht** mit Maus oder Finger drehen und zoomen. **Grundstück** zeigt das Haus mit Walmdach. **Dach** schaltet die Dachansicht um. Dachneigung und Überstand sind geschätzt. Im Rundgang führt **Standort → Vor dem Haus** direkt nach draußen. In **Rundgang** zum Umsehen ziehen und mit WASD, Pfeiltasten oder Bildschirmtasten gehen. Türen stehen offen. Möbel sind durchquerbar.
 - **Exportieren → Projekt exportieren** speichert den aktuellen Entwurf als JSON. **Projekt importieren** fügt eine Kopie hinzu. Änderungen werden nicht zwischen Geräten synchronisiert.
-- **Grundriss als PDF** erzeugt einen möblierten Grundriss, einen Wandplan und Maßtabellen. Auf A3 quer mit 100 % ohne Seitenanpassung drucken. Der Kontrollbalken für 1 m muss 20 mm messen.
+- **Grundriss als PDF** erzeugt einen möblierten Grundriss, einen Wandplan und Maßtabellen. Auf A3 quer mit 100 % ohne Seitenanpassung drucken. Der Maßstab der ersten Seite hängt von der Terrassengröße ab. Den aufgedruckten Maßstab prüfen. Bei 1:50 muss der Kontrollbalken für 1 m genau 20 mm messen.
 
 ## Genauigkeit
 

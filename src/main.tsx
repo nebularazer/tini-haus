@@ -1,3 +1,4 @@
+import { deckFor, sides, span, type Deck } from "./deck";
 import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -46,6 +47,7 @@ import "./style.css";
 import {
   original,
   garden,
+  flipped, doubleLeaf, sashType, angle, type Opening, type Wall,
   colors,
   floors,
   catalog,
@@ -152,6 +154,79 @@ function Num({
     </label>
   );
 }
+function OpeningControls({ o, wall, change }: {
+  o: Opening; wall: Wall; change: (fields: Partial<Opening>) => void;
+}) {
+  const horizontal = Math.abs(Math.cos(angle(wall))) >= Math.abs(Math.sin(angle(wall)));
+  const forward = horizontal ? wall.end.x > wall.x : wall.end.y > wall.y;
+  const alongWall = horizontal ? ["Links", "Rechts"] : ["Oben", "Unten"];
+  const acrossWall = horizontal ? ["Unten", "Oben"] : ["Links", "Rechts"];
+  const sides = o.wall < 4
+    ? (o.wall < 2 ? ["Nach innen", "Nach außen"] : ["Nach außen", "Nach innen"])
+    : (forward ? acrossWall : acrossWall.reverse());
+  const hinge = forward ? alongWall : alongWall.reverse();
+  const sliding = o.style === "Schiebetür";
+  return <>
+    {o.door ? (
+      <label className="field">Türart
+        <select value={o.style ?? "Tür"} onChange={e =>
+          change({ style: e.target.value === "Tür" ? undefined : e.target.value as Opening["style"] })}>
+          {["Tür", "Doppeltür", "Schiebetür", "Durchgang"].map(kind => <option key={kind}>{kind}</option>)}
+        </select>
+      </label>
+    ) : (
+      <>
+        <Num name="Brüstung" v={o.s} set={s => change({ s })} />
+        <label className="field">Fensterart
+          <select value={sashType(o)} onChange={e => change({ sash: e.target.value as Opening["sash"] })}>
+            {["Einflügelig", "Zweiflügelig", "Fest"].map(kind => <option key={kind}>{kind}</option>)}
+          </select>
+        </label>
+      </>
+    )}
+    {o.style !== "Durchgang" && (o.door || sashType(o) !== "Fest") && <>
+      <label className="field">{sliding ? "Laufseite" : "Öffnungsrichtung"}
+        <select value={Number(flipped(o))} onChange={e => change({ flip: e.target.value === "1" })}>
+          {sides.map((label, index) => <option key={label} value={index}>{label}</option>)}
+        </select>
+      </label>
+      {!doubleLeaf(o) && <label className="field">{sliding ? "Schieberichtung" : "Anschlag"}
+        <select value={Number(!!o.hingeRight)} onChange={e => change({ hingeRight: e.target.value === "1" })}>
+          {(sliding ? [...hinge].reverse() : hinge).map((label, index) => <option key={label} value={index}>{label}</option>)}
+        </select>
+      </label>}
+      <p>Links, rechts, oben und unten beziehen sich auf den Grundriss.</p>
+    </>}
+  </>;
+}
+
+function DeckControls({ p, save }: Pick<Props, "p" | "save">) {
+  const d = deckFor(p);
+  function edit(fields: Partial<Deck>) {
+    const next = { ...d, ...fields };
+    next.width = Math.min(next.width, span(next.side));
+    next.offset = Math.min(next.offset, span(next.side) - next.width);
+    save({ ...p, deck: next });
+  }
+  return <div className="deckControls">
+    <label className="deckCheck"><input type="checkbox" checked={d.enabled}
+      onChange={e => edit({ enabled: e.target.checked })} />Holzterrasse anzeigen</label>
+    {d.enabled && <>
+      <strong>{fmt(d.width * d.depth / 10000)} m²</strong>
+      <label className="field">Hausseite
+        <select value={d.side} onChange={e => edit({ side: +e.target.value })}>
+          {sides.map((side, i) => <option key={side} value={i}>{side}</option>)}
+        </select>
+      </label>
+      <Num name="Breite (cm)" v={d.width} min={80} max={span(d.side)} set={width => edit({ width })}/>
+      <Num name="Tiefe (cm)" v={d.depth} min={60} max={800} set={depth => edit({ depth })}/>
+      <Num name={d.side % 2 ? "Von oben (cm)" : "Von links (cm)"} v={d.offset}
+        max={span(d.side) - d.width} set={offset => edit({ offset })} />
+      <p>Im Grundriss kannst du die Terrasse an der Hauswand entlangziehen.</p>
+    </>}
+  </div>;
+}
+
 function Side({
   p,
   rs,
@@ -210,7 +285,12 @@ function Side({
       <button className="hideSide" onClick={close}>
         <X />
       </button>
-      {settings ? (
+      {tool === "Terrasse" && !mode ? (
+        <section>
+          {heading("Terrasse")}
+          <DeckControls p={p} save={save}/>
+        </section>
+      ) : settings ? (
         <section>
           {mode ? <h2>Haus & Grundstück</h2> : heading("Haus & Grundstück")}
           <Num
@@ -220,6 +300,10 @@ function Side({
             min={200}
             max={500}
           />
+          <details className="deckDetails">
+            <summary>Holzterrasse</summary>
+            <DeckControls p={p} save={save}/>
+          </details>
           <h3>
             <MapPin /> Grundstück · {p.area ?? 800} m²
           </h3>
@@ -432,29 +516,7 @@ function Side({
                     v={o.at}
                     set={(at) => change({ at })}
                   />
-                  {o.door ? (
-                    <>
-                      <label className="field">Türart
-                        <select value={o.style ?? "Tür"} onChange={(e) =>
-                          change({ style: e.target.value === "Tür" ? undefined : e.target.value })}>
-                          {["Tür", "Doppeltür", "Schiebetür", "Durchgang"].map((kind) =>
-                            <option key={kind}>{kind}</option>)}
-                        </select>
-                      </label>
-                      {o.style !== "Durchgang" && (
-                        <button className="list" onClick={() => change({ flip: !o.flip })}>
-                          <RotateCw /> Öffnungsseite wechseln
-                        </button>
-                      )}
-                      {!o.style && (
-                        <button className="list" onClick={() => change({ hingeRight: !o.hingeRight })}>
-                          <MoveRight /> Anschlag wechseln
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <Num name="Brüstung" v={o.s} set={(s) => change({ s })} />
-                  )}
+                  <OpeningControls o={o} wall={p.walls[o.wall]} change={change}/>
                 </>
               ) : i < 4 ? (
                 <p>
@@ -527,6 +589,9 @@ function Side({
               </div>
             </div>
           </section>
+          <button className="deckLink" onClick={() => setTool("Terrasse")}>
+            <PanelsTopLeft />Terrasse<ChevronRight />
+          </button>
           <section className="roomlist">
             <div className="row">
               <h3>Räume</h3>
@@ -597,7 +662,7 @@ function App() {
   function setTool(t: string) {
     Q(undefined);
     T(t);
-    if (["Möbel", "Haus"].includes(t)) D(true);
+    if (["Möbel", "Haus", "Terrasse"].includes(t)) D(true);
     else if (innerWidth <= 1050) D(false);
   }
   function update(n: Plan) {

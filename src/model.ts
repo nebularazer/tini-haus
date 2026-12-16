@@ -10,6 +10,7 @@ export type Opening = {
   flip?: boolean;
   style?: "Doppeltür" | "Schiebetür" | "Durchgang";
   hingeRight?: boolean;
+  sash?: "Fest" | "Einflügelig" | "Zweiflügelig";
 };
 export type Item = Point & {
   kind: string;
@@ -20,6 +21,7 @@ export type Item = Point & {
 };
 export type Label = Point & { name: string; floor: number };
 export type Plan = {
+  deck?: import("./deck").Deck;
   name: string;
   walls: Wall[];
   openings: Opening[];
@@ -375,3 +377,15 @@ export const garden: Plan = {
     item("Wäscheständer", 1548, 411, 90, 120, 55),
   ],
 };
+
+// Wall coordinates run from the start to the end of the segment. Positive
+// local Y points down on a horizontal wall, left on a vertical one.
+export function flipped(o: Opening) {
+  return o.flip ?? (o.wall === 2 || o.wall === 3);
+}
+export function sashType(o: Opening) {
+  return o.sash ?? (o.w > 125 ? "Zweiflügelig" : "Einflügelig");
+}
+export function doubleLeaf(o: Opening) {
+  return o.door ? o.style === "Doppeltür" : sashType(o) === "Zweiflügelig";
+}

@@ -1,3 +1,4 @@
+import { bounds, deckFor, span } from "./deck";
 import { z } from "zod";
 import { catalog, original, fits, fmt, len, along, type Plan } from "./model";
 import { rooms, type Room } from "./rooms";
@@ -9,6 +10,13 @@ const point = { x: number(0, 1608), y: number(0, 832) };
 const name = z.string().min(1).max(80);
 const schema = z.object({
   name,
+  deck: z.object({
+    enabled: z.boolean(),
+    side: z.int().min(0).max(3),
+    width: number(80, 1608),
+    depth: number(60, 800),
+    offset: number(0, 1608),
+  }).refine(d => d.offset + d.width <= span(d.side) + 1e-6).optional(),
   height: number(200, 500),
   north: number(0, 360),
   plot: number(10, 32),
@@ -52,7 +60,8 @@ const schema = z.object({
         h: number(20, 500),
         door: z.boolean(),
         flip: z.boolean().optional(),
-      hingeRight: z.boolean().optional(),
+        hingeRight: z.boolean().optional(),
+        sash: z.enum(["Fest", "Einflügelig", "Zweiflügelig"]).optional(),
       style: z.enum(["Doppeltür", "Schiebetür", "Durchgang"]).optional(),
       }),
     )
@@ -91,14 +100,19 @@ export function json(p: Plan) {
 export async function pdf(p: Plan, rs: Room[]) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF("l", "mm", "a3");
+  const deck = deckFor(p);
+  const frame = bounds(deck);
+  const ratio = frame.width + 208 <= 2016 && frame.height + 220 <= 1158 ? 50 :
+    frame.width + 208 <= 3024 && frame.height + 220 <= 1737 ? 75 : 100;
+  const w = 2016 * ratio / 50, hgt = 1158 * ratio / 50;
   const svg = renderToStaticMarkup(
     h(
       "svg",
       {
         xmlns: "http://www.w3.org/2000/svg",
-        width: 3808,
+        width: 4032,
         height: 2316,
-        viewBox: "-148 -163 1904 1158",
+        viewBox: `${frame.left + (frame.width - w) / 2} ${frame.top + (frame.height - hgt) / 2} ${w} ${hgt}`,
       },
       h(Drawing, { p, rs, print: true }),
     ),
@@ -107,7 +121,7 @@ export async function pdf(p: Plan, rs: Room[]) {
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   await img.decode();
   const c = document.createElement("canvas");
-  c.width = 3808;
+  c.width = 4032;
   c.height = 2316;
   const ctx = c.getContext("2d")!;
   ctx.fillStyle = "#fff";
@@ -140,9 +154,9 @@ export async function pdf(p: Plan, rs: Room[]) {
     });
   };
   title("Grundriss");
-  doc.addImage(c.toDataURL("image/jpeg", 0.97), "JPEG", 19.6, 28, 380.8, 231.6);
+  doc.addImage(c.toDataURL("image/jpeg", 0.97), "JPEG", 8.4, 28, 403.2, 231.6);
   doc.text(
-    "A3 quer    /    1:50 bei 100 % Druckgröße    /    Maßketten in m bis Wandachse bzw. Außenkante    /    Raumhöhe " +
+    "A3 quer    /    1:" + ratio + " bei 100 % Druckgröße    /    Maßketten in m bis Wandachse bzw. Außenkante    /    Raumhöhe " +
       fmt(p.height / 100) +
       " m",
     19,
@@ -151,9 +165,9 @@ export async function pdf(p: Plan, rs: Room[]) {
   doc.text("1 m", 369, 264);
   doc
     .setDrawColor("#244a35")
-    .line(380, 263, 400, 263)
+    .line(380, 263, 380 + 1000 / ratio, 263)
     .line(380, 261, 380, 265)
-    .line(400, 261, 400, 265);
+    .line(380 + 1000 / ratio, 261, 380 + 1000 / ratio, 265);
   doc.addPage();
   title("Wandplan");
   doc
@@ -163,6 +177,8 @@ export async function pdf(p: Plan, rs: Room[]) {
       19,
       37,
     );
+  if (deck.enabled)
+    doc.text(`Holzterrasse an W${deck.side + 1}   /   Breite ${fmt(deck.width / 100)} m   /   Tiefe ${fmt(deck.depth / 100)} m   /   Abstand ab Wandanfang ${fmt(deck.offset / 100)} m`, 19, 255);
   const scale = 0.2,
     left = 49.2,
     top = 62;

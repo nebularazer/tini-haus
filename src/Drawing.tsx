@@ -1,4 +1,5 @@
-import { W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
+import { deckFor, deckRect, bounds } from "./deck";
+import { flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
 import type { Room } from "./rooms";
 import { Furniture } from "./Furniture";
 export type Sel = { type: "items" | "openings" | "walls" | "rooms"; i: number };
@@ -36,6 +37,7 @@ export function Drawing({
   furn = true,
   names = true,
   print = false,
+  deckSelected = false,
 }: {
   p: Plan;
   rs: Room[];
@@ -44,8 +46,10 @@ export function Drawing({
   furn?: boolean;
   names?: boolean;
   print?: boolean;
+  deckSelected?: boolean;
 }) {
   const active = (type: string, i: number) => sel?.type === type && sel.i === i;
+  const deck = deckFor(p), rect = deckRect(deck), frame = bounds(deck);
   const stack = p.items.map((f, i) => ({ f, i })).sort((a, b) => a.f.h - b.f.h);
   const selected = sel?.type === "walls" ? p.walls[sel.i] : null;
   return (
@@ -94,7 +98,30 @@ export function Drawing({
           <rect width="9" height="9" fill="#e1daca" />
           <path d="M0 0L9 9M9 0L0 9" stroke="#fdf9f1" strokeWidth="1.5" />
         </pattern>
+        <pattern id="boards" width="100" height="30" patternUnits="userSpaceOnUse"
+          patternTransform={deck.side % 2 ? "rotate(90)" : undefined}>
+          <rect width="100" height="30" fill="#c99561" />
+          <rect y="1" width="100" height="14" fill="#d5aa78" />
+          <path d="M0 0H100M0 15H100" stroke="#815f42" strokeWidth="1.5" />
+          <path d="M0 5Q25 7 50 5T100 5M0 22H100" stroke="#855736" opacity=".23" fill="none" />
+          <circle cx="7" cy="8" r="1" fill="#956d4a"/>
+          <circle cx="7" cy="23" r="1" fill="#956d4a"/>
+        </pattern>
       </defs>
+      {deck.enabled && (
+        <g data-deck="true" transform={`translate(${rect.x} ${rect.y})`}>
+          <rect width={rect.w} height={rect.h} fill="url(#boards)"
+            stroke={deckSelected ? green : "#956c46"} strokeWidth={deckSelected ? 7 : 3} />
+          <rect x={6} y={6} width={rect.w - 12} height={rect.h - 12} fill="none" stroke="#936640" strokeWidth="2"/>
+          {(names || dims) && (
+            <g transform={`translate(${rect.w / 2} ${rect.h / 2}) scale(${Math.min(1, rect.w / 180, rect.h / 80)})`} textAnchor="middle">
+              <rect x="-84" y="-32" width="168" height="64" rx="8" fill="#fffcf5" opacity=".9" />
+              {names && <text y={dims ? -5 : 8} fontSize="23" fill="#473422" fontWeight="650">Terrasse</text>}
+              {dims && <text y={names ? 21 : 7} fontSize="19" fill="#594532">{fmt(deck.width / 100)} × {fmt(deck.depth / 100)} m</text>}
+            </g>
+          )}
+        </g>
+      )}
       <rect
         width={W}
         height={H}
@@ -154,10 +181,12 @@ export function Drawing({
           />
         </g>
       ))}
-      {p.openings.map(({ wall, at, w, door, flip, style, hingeRight }, i) => {
+      {p.openings.map((o, i) => {
+        const { wall, at, w, door, style, hingeRight } = o;
+        const flip = flipped(o);
         const v = p.walls[wall],
           t = v.t,
-          leaf = style === "Doppeltür" ? w / 2 : w;
+          leaf = doubleLeaf(o) ? w / 2 : w;
         return (
           <g
             key={i}
@@ -173,7 +202,8 @@ export function Drawing({
               fill={door ? "#f2e7d5" : "#f9fcfb"}
             />
             {style === "Durchgang" ? null : style === "Schiebetür" ? (
-              <path d={`M0 ${t / 2 + 4}h${w * 2}m-8 -5l8 5-8 5`} fill="none" />
+              <path transform={hingeRight ? `translate(${w} 0) scale(-1 1)` : undefined}
+                d={`M0 ${t / 2 + 4}h${w * 2}m-8 -5l8 5-8 5`} fill="none" />
             ) : door ? (
               (style === "Doppeltür" ? [false, true] : [hingeRight]).map((right, j) => (
                 <g key={j} transform={right ? `translate(${w} 0) scale(-1 1)` : undefined}>
@@ -188,8 +218,16 @@ export function Drawing({
               <>
                 <rect y="-6" width={w} height="12" fill="#dfefef" />
                 <path
-                  d={"M0 0H" + w + (w > 125 ? " M" + w / 2 + " -7v14" : "")}
+                  d={"M0 0H" + w + (doubleLeaf(o) ? " M" + w / 2 + " -7v14" : "")}
                 />
+                {sashType(o) !== "Fest" && (doubleLeaf(o) ? [false, true] : [hingeRight]).map((right, j) => (
+                  <g key={j} pointerEvents="none" transform={`translate(${right ? w : 0} 6) scale(${right ? -1 : 1} 1)`}
+                    stroke={active("openings", i) ? green : "#487579"} fill="none" strokeWidth={active("openings", i) ? 4 : 2}>
+                    <path d={`M0 0L${leaf * 0.866} ${leaf / 2}`} />
+                    <path d={`M${leaf} 0A${leaf} ${leaf} 0 0 1 ${leaf * 0.866} ${leaf / 2}`} strokeDasharray="5 4"/>
+                    <circle r="3" fill="#487579"/>
+                  </g>
+                ))}
               </>
             )}
           </g>
@@ -234,10 +272,10 @@ export function Drawing({
         })}
       {dims && (
         <>
-          <Dim a={{ x: 0, y: -73 }} b={{ x: W, y: -73 }} />
-          <Dim a={{ x: -67, y: H }} b={{ x: -67, y: 0 }} />
+          <Dim a={{ x: 0, y: frame.top - 73 }} b={{ x: W, y: frame.top - 73 }} />
+          <Dim a={{ x: frame.left - 67, y: H }} b={{ x: frame.left - 67, y: 0 }} />
           <path
-            d={`M0 -10V-80M${W} -10V-80 M-10 0H-74M-10 ${H}H-74`}
+            d={`M0 -10V${frame.top - 80}M${W} -10V${frame.top - 80} M-10 0H${frame.left - 74}M-10 ${H}H${frame.left - 74}`}
             stroke="#848780"
             strokeWidth="1.2"
           />
@@ -255,7 +293,7 @@ export function Drawing({
               vertical ? H : W,
             ].sort((a, b) => a - b);
             const pt = (n: number) =>
-              vertical ? { x: W + 70, y: H - n } : { x: n, y: H + 70 };
+              vertical ? { x: frame.right + 70, y: H - n } : { x: n, y: frame.bottom + 70 };
             return spans
               .slice(1)
               .map((b, j) =>

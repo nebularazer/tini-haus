@@ -637,3 +637,14 @@ input[type="checkbox"] {
   border-radius: 8px;
   padding: 9px;
 }
+.plan [data-deck] {cursor: grab}
+.plan [data-deck]:active {cursor: grabbing}
+.deckLink {width: 100%; justify-content: flex-start; padding: 0 24px; min-height: 46px; border-bottom: 1px solid var(--line); border-radius: 0}
+.deckLink svg:last-child {margin-left: auto; width: 15px}
+.deckCheck {display:flex; align-items:center; gap:9px; margin:12px 0}
+.deckCheck input {width:17px; height:17px; margin:0}
+.deckDetails {padding: 14px 0; border-block: 1px solid var(--line)}
+.deckDetails summary {cursor:pointer; font-weight:600}
+.field:has(select) {margin:10px 0}
+.field select {min-width:0; max-width:60%}
+.openingTools {position:absolute; left:18px; top:18px; padding:4px; gap:4px; border-radius:12px}

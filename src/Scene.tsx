@@ -1,3 +1,4 @@
+import { bounds, deckFor, deckRect } from "./deck";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -8,6 +9,8 @@ import {
   ArrowLeft,
   ArrowRight,
   House,
+  DoorOpen,
+  PanelsTopLeft,
   Trees,
   Maximize,
 } from "lucide-react";
@@ -42,10 +45,13 @@ export default function Scene({
   const ref = useRef<HTMLDivElement>(null),
     keys = useRef(new Set<string>()),
     light = useRef<(p: Plan) => void>(() => {}),
+    visibility = useRef((_: boolean, __: boolean) => {}),
     reset = useRef(() => {}),
-    jump = useRef((_?: Room) => {});
+    jump = useRef((_?: Room | "deck") => {});
   const [site, S] = useState(false),
     [roofEnabled, R] = useState(false),
+    [showDoors, setShowDoors] = useState(false),
+    [showWindows, setShowWindows] = useState(false),
     [error, E] = useState(false);
   const roof = walk || roofEnabled;
   useEffect(() => {
@@ -60,7 +66,16 @@ export default function Scene({
       E(true);
       return;
     }
-    const scene = world(p, rs, walk, site, roof);
+    const { scene, doors, openWindows, closedWindows } = world(p, rs, walk, site, roof);
+    const deck = deckFor(p);
+    const footprint = bounds(deck);
+    visibility.current = (doorVisible, windowOpen) => {
+      doors.visible = doorVisible;
+      openWindows.visible = windowOpen;
+      closedWindows.visible = !windowOpen;
+      renderer.shadowMap.needsUpdate = true;
+      render();
+    };
     const camera = new T.PerspectiveCamera(walk ? 73 : 39, 1, 2, 35000);
     renderer.setPixelRatio(Math.min(1.7, devicePixelRatio));
     renderer.shadowMap.enabled = true;
@@ -94,6 +109,7 @@ export default function Scene({
     function render() {
       dirty = true;
     }
+    visibility.current(showDoors, showWindows);
     if (orbit) {
       orbit.maxPolarAngle = Math.PI * 0.49;
       orbit.minDistance = 120;
@@ -128,8 +144,9 @@ export default function Scene({
     resize();
     reset.current = () => {
       if (orbit) {
-        const d = Math.max(2100, 3040 / camera.aspect) * (site ? 2.2 : 1);
-        orbit.target.set(804, roof ? 185 : 70, 416);
+        const d = Math.max(2100, 3040 / camera.aspect) * (site ? 2.2 :
+          Math.max(footprint.width / 1608, footprint.height / 832));
+        orbit.target.set(site ? 804 : footprint.left + footprint.width / 2, roof ? 185 : 70, site ? 416 : footprint.top + footprint.height / 2);
         const direction = roof
           ? new T.Vector3(-0.4, site ? 0.62 : 0.36, 0.85)
           : new T.Vector3(-0.14, 0.86, 0.54);
@@ -148,7 +165,12 @@ export default function Scene({
     };
     reset.current();
     jump.current = (r) => {
-      if (r) {
+      if (r === "deck") {
+        const rect = deckRect(deck);
+        camera.position.set(rect.x + rect.w / 2, 160, rect.y + rect.h / 2);
+        yaw = [Math.PI, Math.PI / 2, 0, -Math.PI / 2][deck.side];
+        pitch = -0.5;
+      } else if (r) {
         camera.position.set(r.x, 160, r.y);
         yaw = Math.atan2(r.x - 804, r.y - 416);
         pitch = -0.18;
@@ -291,12 +313,14 @@ export default function Scene({
     p.openings,
     p.height,
     p.plot,
+    p.deck,
     p.area,
     p.offset,
     p.side,
     rs,
   ]);
   useEffect(() => light.current(p), [p]);
+  useEffect(() => visibility.current(showDoors, showWindows), [showDoors, showWindows]);
   return (
     <div className="scene" ref={ref}>
       {error ? (
@@ -305,17 +329,24 @@ export default function Scene({
         </p>
       ) : (
         <>
+          <div className="openingTools float">
+            <button aria-pressed={showDoors} className={showDoors ? "active" : ""}
+              onClick={() => setShowDoors(!showDoors)}><DoorOpen/>Türen</button>
+            <button aria-pressed={showWindows} className={showWindows ? "active" : ""}
+              onClick={() => setShowWindows(!showWindows)}><PanelsTopLeft/>Fenster öffnen</button>
+          </div>
           <div className="walktools float">
             {walk ? (
               <>
                 <select
                   aria-label="Standort"
                   value=""
-                  onChange={(e) => jump.current(e.target.value === "outside" ? undefined : rs[+e.target.value])}
+                  onChange={(e) => jump.current(e.target.value === "outside" ? undefined : e.target.value === "deck" ? "deck" : rs[+e.target.value])}
                 >
                   <option value="" disabled>
                     Standort …
                   </option>
+                  {deckFor(p).enabled && <option value="deck">Terrasse</option>}
                   <option value="outside">Vor dem Haus</option>
                   {rs.map((r, j) => (
                     <option key={j} value={j}>

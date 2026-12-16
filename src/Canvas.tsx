@@ -1,3 +1,4 @@
+import { bounds, deckFor, span } from "./deck";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Drawing, Dim, green, type Sel } from "./Drawing";
 import {
@@ -23,7 +24,7 @@ export type Props = {
   setTool: (s: string) => void;
   notify: (s: string) => void;
 };
-type Drag = { start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
+type Drag = { deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
 export function Canvas({
   p,
   rs,
@@ -49,6 +50,8 @@ export function Canvas({
     A(undefined);
     B(undefined);
   }, [tool]);
+  const deck = deckFor(p), frame = bounds(deck);
+  const vw = (frame.width + 276) / zoom, vh = (frame.height + 326) / zoom;
   const line = ["Wand", "Messen", "Zone"].includes(tool);
   const round = (n: number) => Math.round(n / (snap ? 5 : 1)) * (snap ? 5 : 1);
   function pos(e: PointerEvent) {
@@ -93,6 +96,10 @@ export function Canvas({
       : hit
         ? { type: hit[0] as Sel["type"], i: +hit[1] }
         : undefined;
+    if (el.closest("[data-deck]") && (tool === "Auswahl" || tool === "Terrasse")) {
+      drag.current = { start: q, screen: screen(e), deck: true, pan };
+      return;
+    }
     if (line) {
       if (!a || (tool === "Messen" && b && dist(a, b) > 2)) {
         A(fit(q));
@@ -153,6 +160,12 @@ export function Canvas({
       return;
     }
     const { s, start, end } = d;
+    if (d.deck) {
+      const delta = deck.side % 2 ? q.y - start.y : q.x - start.x;
+      const offset = clamp(round(deck.offset + delta), 0, span(deck.side) - deck.width);
+      V({ ...p, deck: { ...deck, offset } });
+      return;
+    }
     if (
       !s ||
       tool === "Hand" ||
@@ -225,6 +238,13 @@ export function Canvas({
   function up(e: PointerEvent) {
     touch.current.delete(e.pointerId);
     if (!drag.current) return;
+    if (drag.current.deck) {
+      if (preview && dist(drag.current.screen, screen(e)) >= 4) save(preview);
+      else setTool("Terrasse");
+      V(undefined);
+      drag.current = null;
+      return;
+    }
     if (
       innerWidth <= 1050 &&
       !line &&
@@ -263,7 +283,7 @@ export function Canvas({
       <svg
         ref={svg}
         className={"plan " + (line ? "cross" : "")}
-        viewBox={`${W / 2 - 952 / zoom - pan.x} ${H / 2 - 579 / zoom - pan.y} ${1904 / zoom} ${1158 / zoom}`}
+        viewBox={`${frame.left + (frame.width - vw) / 2 - pan.x} ${frame.top + (frame.height - vh) / 2 - pan.y} ${vw} ${vh}`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -275,6 +295,7 @@ export function Canvas({
       >
         <Drawing
           p={preview ?? p}
+          deckSelected={tool === "Terrasse"}
           rs={
             preview
               ? rs.map((r) =>
@@ -361,6 +382,7 @@ export function Canvas({
       {tool !== "Auswahl" &&
         tool !== "Hand" &&
         tool !== "Haus" &&
+        tool !== "Terrasse" &&
         tool !== "Möbel" && (
           <button
             className="hint"

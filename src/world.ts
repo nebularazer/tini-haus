@@ -1,7 +1,8 @@
+import { deckFor, deckRect } from "./deck";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { W, H, len, angle, colors, type Plan } from "./model";
+import { W, H, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
 import type { Room } from "./rooms";
 export function world(
   p: Plan,
@@ -14,6 +15,11 @@ export function world(
   scene.background = new T.Color(walk || site ? "#c5deea" : "#e9ede6");
   scene.fog = new T.FogExp2(scene.background, walk ? 0.0002 : 0.000032);
   const parts: T.BufferGeometry[] = [];
+  const doors = new T.Group(), openWindows = new T.Group(), closedWindows = new T.Group();
+  scene.add(doors, openWindows, closedWindows);
+  let batch = parts;
+  const doorParts: T.BufferGeometry[] = [];
+  const windowParts: T.BufferGeometry[] = [];
   let transform = new T.Matrix4();
   function origin(x = 0, z = 0, a = 0) {
     transform.makeRotationY(-a).setPosition(x, 0, z);
@@ -33,7 +39,7 @@ export function world(
     for (let i = 0; i < n; i++) c.toArray(arr, i * 3);
     g.setAttribute("color", new T.BufferAttribute(arr, 3));
     g.deleteAttribute("uv");
-    parts.push(g);
+    batch.push(g);
   }
   function box(
     x: number,
@@ -75,6 +81,31 @@ export function world(
     sage = "#879984",
     linen = "#e9e3d6";
   box(W / 2, -22, H / 2, W, 22, H, "#bbb3a5");
+  const deck = deckFor(p);
+  if (deck.enabled) {
+    const { x, y, w, h } = deckRect(deck);
+    origin(x + w / 2, y + h / 2, deck.side % 2 ? Math.PI / 2 : 0);
+    box(0, -23, 0, deck.width - 1, 16, deck.depth - 1, "#93643e");
+    const count = Math.ceil(deck.depth / 14);
+    const step = deck.depth / count;
+    for (let i = 0; i < count; i++) {
+      const z = (i + 0.5) * step - deck.depth / 2;
+      box(0, -7, z, deck.width, 5, step - 0.55,
+        ["#c89462", "#c89c6d", "#bf8b5e", "#d0a478"][i % 4]);
+    }
+    origin();
+  }
+  function pane(parent: T.Object3D, x: number, y: number, w: number, h: number) {
+    const glass = new T.Mesh(
+      new T.BoxGeometry(w, h, 1),
+      new T.MeshStandardMaterial({
+        transparent: true, opacity: 0.22, color: "#9ecfe6", depthWrite: false,
+      }),
+    );
+    glass.position.set(x, y, 0).applyMatrix4(transform);
+    glass.quaternion.setFromRotationMatrix(transform);
+    parent.add(glass);
+  }
   const textures = new Map<number, T.CanvasTexture>();
   for (const r of rooms) {
     const f = r.floor;
@@ -151,21 +182,53 @@ export function world(
       const d = o.door ? v.t + 2 : 9;
       for (const x of [l + 2, u - 2]) box(x, o.s, 0, 4, o.h, d, "#eee8db");
       box(o.at, o.s + o.h - 4, 0, o.w, 4, d, "#eee8db");
+      const fixed = !o.door && sashType(o) === "Fest";
       if (!o.door) {
         box(o.at, o.s, 0, o.w, 5, v.t + 5, white);
-        box(o.at, o.s, 0, 4, o.h, 8, white);
-        const glass = new T.Mesh(
-          new T.BoxGeometry(o.w, o.h, 1),
-          new T.MeshStandardMaterial({
-            transparent: true,
-            opacity: 0.22,
-            color: "#9ecfe6",
-          }),
-        );
-        glass.position.set(o.at, o.s + o.h / 2, 0).applyMatrix4(transform);
-        glass.rotation.y = -angle(v);
-        scene.add(glass);
-      } else box(o.at, 0, 0, o.w, 1, v.t, wood);
+        if (doubleLeaf(o)) box(o.at, o.s, 0, 4, o.h, 8, white);
+        pane(fixed ? scene : closedWindows, o.at, o.s + o.h / 2, o.w, o.h);
+      } else {
+        box(o.at, 0, 0, o.w, 1, v.t, wood);
+      }
+      if (!fixed && o.style !== "Durchgang") {
+        const wallFrame = transform;
+        const outward = flipped(o) ? -1 : 1;
+        const sliding = o.style === "Schiebetür";
+        const glazed = !o.door || (i < 4 && doubleLeaf(o));
+        const count = doubleLeaf(o) ? 2 : 1;
+        const width = (o.w - 8) / count, height = o.h - (o.door ? 6 : 9);
+        const base = o.s + (o.door ? 2 : 5);
+        batch = o.door ? doorParts : windowParts;
+        for (let leaf = 0; leaf < count; leaf++) {
+          const right = count === 2 ? leaf === 1 : !!o.hingeRight;
+          const sign = right ? -1 : 1;
+          const hinge = right ? u - 4 : l + 4;
+          const radians = o.door ? Math.PI / 2 : Math.PI / 6;
+          const z = outward * (o.door ? v.t / 2 + 2 : 6);
+          transform = wallFrame.clone();
+          if (sliding) {
+            transform.multiply(new T.Matrix4().makeTranslation(o.at + sign * o.w, 0, z));
+          } else {
+            transform.multiply(new T.Matrix4().makeTranslation(hinge, 0, z))
+              .multiply(new T.Matrix4().makeRotationY(-outward * sign * radians))
+              .multiply(new T.Matrix4().makeTranslation(sign * width / 2, 0, 0));
+          }
+          if (glazed) {
+            const rim = Math.min(5, width / 4, height / 4);
+            for (const k of [-1, 1]) {
+              box(k * (width - rim) / 2, base, 0, rim, height, 5, white);
+              box(0, base + (k === 1 ? height - rim : 0), 0, width, rim, 5, white);
+            }
+            pane(o.door ? doors : openWindows, 0, base + height / 2, width, height);
+          } else {
+            box(0, base, 0, width, height, 4, "#d0aa7e");
+            for (const k of [-1, 1])
+              box(sign * (width / 2 - 9), base + height / 2, k * 4, 12, 2, 4, "#514b41");
+          }
+        }
+        transform = wallFrame;
+        batch = parts;
+      }
       start = u;
     }
     wall(start, len(v));
@@ -420,5 +483,12 @@ export function world(
   );
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
-  return scene;
+  for (const [group, geometries] of [[doors, doorParts], [openWindows, windowParts]] as const) {
+    if (!geometries.length) continue;
+    const leaves = new T.Mesh(mergeGeometries(geometries),
+      new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide }));
+    leaves.castShadow = leaves.receiveShadow = true;
+    group.add(leaves);
+  }
+  return { scene, doors, openWindows, closedWindows };
 }
