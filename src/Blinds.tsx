@@ -1,5 +1,5 @@
 import { Blinds } from "lucide-react";
-import type { Opening, Plan } from "./model";
+import { hasBlind, type Opening, type Plan } from "./model";
 
 export function BlindControls({ opening, change }: {
   opening: Opening; change: (fields: Partial<Opening>) => void;
@@ -19,12 +19,31 @@ export function BlindControls({ opening, change }: {
 }
 
 export function AllBlinds({ p, save }: { p: Plan; save: (p: Plan) => void }) {
-  const windows = p.openings.filter(o => !o.door);
+  const windows = p.openings.filter(hasBlind);
   const closed = windows.length > 0 && windows.every(o => o.blindClosed);
   return <button aria-pressed={closed} disabled={!windows.length}
-    title={closed ? "Sonnenschutz an allen Fenstern öffnen" : "Sonnenschutz an allen Fenstern schließen"}
+    title={closed ? "Sonnenschutz an Fenstern und Terrassentüren öffnen" : "Sonnenschutz an Fenstern und Terrassentüren schließen"}
     className={closed ? "active" : ""}
-    onClick={() => save({ ...p, openings: p.openings.map(o => o.door ? o : { ...o, blindClosed: !closed }) })}>
+    onClick={() => save({ ...p, openings: p.openings.map(o => !hasBlind(o) ? o : { ...o, blindClosed: !closed }) })}>
     <Blinds/>{closed ? "Alle öffnen" : "Alle schließen"}
   </button>;
+}
+
+export function BlindSettings({ p, save }: { p: Plan; save: (p: Plan) => void }) {
+  const types = new Set(p.openings.filter(hasBlind).map(o => o.blind ?? "Rollladen"));
+  const type = types.size === 1 ? [...types][0] : "";
+  return <details className="deckDetails">
+    <summary>Sonnenschutz</summary>
+    <p>Für Fenster und Terrassentüren. Einzelne Elemente im Grundriss oder in 3D auswählen.</p>
+    <AllBlinds p={p} save={save}/>
+    <label className="field">Typ für alle
+      <select aria-label="Sonnenschutz für alle" value={type} disabled={!types.size}
+        onChange={e => save({ ...p, openings: p.openings.map(o => !hasBlind(o) ? o :
+          { ...o, blind: e.target.value as Opening["blind"] }) })}>
+        <option disabled value="">{types.size ? "Gemischt" : "Keine"}</option>
+        <option>Rollladen</option><option>ZIP-Screen</option>
+      </select>
+    </label>
+    <p>Die Vorschau schätzt den Tageslichteinfall. Rollläden verdunkeln, ZIP-Screens lassen gedämpftes Licht durch.</p>
+  </details>;
 }

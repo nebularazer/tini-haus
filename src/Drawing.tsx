@@ -1,5 +1,5 @@
 import { deckFor, deckRect, bounds } from "./deck";
-import { flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
+import { hasBlind, flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
 import { Marker } from "./Electrical";
 import { roomSize, type Room } from "./rooms";
 import { Furniture } from "./Furniture";
@@ -226,6 +226,8 @@ export function Drawing({
               y={-t / 2 - 0.5}
               fill={door ? "#f2e7d5" : "#f9fcfb"}
             />
+            {hasBlind(o) && o.blindClosed && <path d={`M0 ${(wall === 2 || wall === 3 ? 1 : -1) * (flip ? -1 : 1) * (t/2+2)}H${w}`} strokeWidth="7" stroke="#394a55"
+              strokeDasharray={o.blind === "ZIP-Screen" ? "8 4" : undefined}/>}
             {style === "Durchgang" ? null : style === "Schiebetür" ? (
               <path transform={hingeRight ? `translate(${w} 0) scale(-1 1)` : undefined}
                 d={`M0 ${t / 2 + 4}h${w * 2}m-8 -5l8 5-8 5`} fill="none" />
@@ -241,8 +243,6 @@ export function Drawing({
               ))
             ) : (
               <>
-                {o.blindClosed && <path d={`M0 ${(wall === 2 || wall === 3 ? 1 : -1) * (flip ? -1 : 1) * (t/2+2)}H${w}`} strokeWidth="7" stroke="#394a55"
-                  strokeDasharray={o.blind === "ZIP-Screen" ? "8 4" : undefined}/>}
                 <rect y="-6" width={w} height="12" fill="#dfefef" />
                 <path
                   d={"M0 0H" + w + (doubleLeaf(o) ? " M" + w / 2 + " -7v14" : "")}

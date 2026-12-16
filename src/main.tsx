@@ -53,7 +53,7 @@ import {
   electricalKinds,
   defaultFrame,
   garden,
-  flipped, doubleLeaf, sashType, angle, type Opening, type Wall,
+  hasBlind, flipped, doubleLeaf, sashType, angle, type Opening, type Wall,
   colors,
   floors,
   catalog,
@@ -62,7 +62,7 @@ import {
   fits,
   type Plan,
 } from "./model";
-import { AllBlinds, BlindControls } from "./Blinds";
+import { BlindSettings, BlindControls } from "./Blinds";
 import { inspectPlan } from "./checks";
 import { FrameEditor, ink, symbols } from "./Electrical";
 import { rooms, contains, roomSize } from "./rooms";
@@ -193,12 +193,11 @@ function OpeningControls({ o, wall, change }: {
       <label className="field">Türart
         <select value={o.style ?? "Tür"} onChange={e =>
           change({ style: e.target.value === "Tür" ? undefined : e.target.value as Opening["style"] })}>
-          {["Tür", "Doppeltür", "Schiebetür", "Durchgang"].map(kind => <option key={kind}>{kind}</option>)}
+          {["Tür", ...(o.wall < 4 ? ["Terrassentür"] : []), "Doppeltür", "Schiebetür", "Durchgang"].map(kind => <option key={kind}>{kind}</option>)}
         </select>
       </label>
     ) : (
       <>
-        <BlindControls opening={o} change={change}/>
         <Num name="Brüstung" v={o.s} set={s => change({ s })} />
         <label className="field">Fensterart
           <select value={sashType(o)} onChange={e => change({ sash: e.target.value as Opening["sash"] })}>
@@ -207,6 +206,7 @@ function OpeningControls({ o, wall, change }: {
         </label>
       </>
     )}
+    {hasBlind(o) && <BlindControls opening={o} change={change}/>}
     {o.style !== "Durchgang" && (o.door || sashType(o) !== "Fest") && <>
       <label className="field">{sliding ? "Laufseite" : "Öffnungsrichtung"}
         <select value={Number(flipped(o))} onChange={e => change({ flip: e.target.value === "1" })}>
@@ -339,19 +339,7 @@ function Side({
             min={200}
             max={500}
           />
-          <details className="deckDetails">
-            <summary>Sonnenschutz</summary>
-            <p>Alle Fenster gemeinsam steuern oder ein Fenster im Plan oder in 3D auswählen.</p>
-            <AllBlinds p={p} save={save}/>
-            <label className="field">Alle Fenster
-              <select aria-label="Sonnenschutz für alle Fenster" value="" disabled={!p.openings.some(o => !o.door)}
-                onChange={e => save({ ...p, openings: p.openings.map(o => o.door ? o :
-                  { ...o, blind: e.target.value as Opening["blind"] }) })}>
-                <option disabled value="">Typ ändern …</option>
-                <option>Rollladen</option><option>ZIP-Screen</option>
-              </select>
-            </label>
-          </details>
+          <BlindSettings p={p} save={save}/>
           <details className="deckDetails">
             <summary>Holzterrasse</summary>
             <DeckControls p={p} save={save}/>

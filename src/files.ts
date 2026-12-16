@@ -1,6 +1,6 @@
 import { bounds, deckFor, span } from "./deck";
 import { z } from "zod";
-import { electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
+import { hasBlind, electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
 import { rooms, roomSize, type Room } from "./rooms";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -70,7 +70,7 @@ const schema = z.object({
         blind: z.enum(["Rollladen", "ZIP-Screen"]).optional(),
         blindClosed: z.boolean().optional(),
         sash: z.enum(["Fest", "Einflügelig", "Zweiflügelig"]).optional(),
-      style: z.enum(["Doppeltür", "Schiebetür", "Durchgang"]).optional(),
+      style: z.enum(["Terrassentür", "Doppeltür", "Schiebetür", "Durchgang"]).optional(),
       }),
     )
     .max(300),
@@ -259,7 +259,7 @@ export async function pdf(p: Plan, rs: Room[]) {
       .forEach((o) =>
         rows.push([
           "W" + (i + 1),
-          o.style ?? (o.door ? "Tür" : "Fenster / " + (o.blind === "ZIP-Screen" ? "ZIP" : "Rollladen")),
+          (o.style ?? (o.door ? "Tür" : "Fenster")) + (hasBlind(o) ? (o.blind === "ZIP-Screen" ? " / ZIP" : " / Rollladen") : ""),
           "–",
           "–",
           String(o.w),

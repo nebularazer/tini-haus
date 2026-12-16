@@ -1,0 +1,76 @@
+import * as T from "three";
+import { along, hasBlind, W, H, type Plan } from "./model";
+import { contains, type Room } from "./rooms";
+
+// Relative daylight, not lux. Bake the room and aperture positions once per
+// layout. Only update the small light map when a blind actually changes.
+export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
+  const sources = p.openings.flatMap((o, index) => {
+    if (o.wall >= 4 || !hasBlind(o)) return [];
+    const pt = along(p.walls[o.wall], o.at);
+    const inside = { x: T.MathUtils.clamp(pt.x, 35, W - 35), y: T.MathUtils.clamp(pt.y, 35, H - 35) };
+    return [{ ...pt, index, room: rooms.findIndex(r => contains(r.poly, inside)), area: o.w * o.h }];
+  });
+  const area = sources.reduce((sum, s) => sum + s.area, 0);
+  const local = rooms.map((_, i) => sources.filter(s => s.room === i));
+  const width = W / 8, height = H / 8;
+  const pixels = new Uint8Array(width * height).fill(255);
+  const map = new T.DataTexture(pixels, width, height, T.RedFormat);
+  map.minFilter = map.magFilter = T.LinearFilter;
+  map.needsUpdate = true;
+
+  // Extend the interior to the wall faces so the ceiling, walls and furniture
+  // share a continuous field. The roof and exterior stay in outdoor light.
+  const cells = new Int16Array(pixels.length);
+  for (let i = 0; i < pixels.length; i++) {
+    const x = T.MathUtils.clamp((i % width) * 8 + 4, 33, W - 33);
+    const y = T.MathUtils.clamp(Math.floor(i / width) * 8 + 4, 33, H - 33);
+    cells[i] = rooms.findIndex(r => contains(r.poly, { x, y }));
+  }
+  scene.traverse(obj => {
+    if (!(obj instanceof T.Mesh) || !(obj.material instanceof T.MeshStandardMaterial) ||
+        obj.material.transparent || obj.userData.windowIndex != null) return;
+    obj.material.onBeforeCompile = shader => {
+      shader.uniforms.roomLight = { value: map };
+      shader.vertexShader = "varying vec3 housePosition;\n" + shader.vertexShader.replace(
+        "#include <project_vertex>", `#include <project_vertex>
+        housePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+      shader.fragmentShader = "varying vec3 housePosition; uniform sampler2D roomLight;\n" +
+        shader.fragmentShader.replace("#include <opaque_fragment>", `
+          vec2 floorUV = housePosition.xz / vec2(${W}.0, ${H}.0);
+          vec2 margin = min(housePosition.xz, vec2(${W}.0, ${H}.0) - housePosition.xz);
+          if (housePosition.y >= 0.0 && housePosition.y < ${p.height + 2.0} && min(margin.x, margin.y) > 0.0) {
+            float interior = smoothstep(5.0, 29.0, min(margin.x, margin.y));
+            outgoingLight *= mix(1.0, texture2D(roomLight, floorUV).r, interior);
+          }
+          #include <opaque_fragment>`);
+    };
+  });
+
+  let previous = "";
+  function update(openings: Plan["openings"]) {
+    if (!area) return;
+    const transmission = sources.map(s => {
+      const o = openings[s.index];
+      return !o.blindClosed ? 1 : o.blind === "ZIP-Screen" ? 0.32 : 0.035;
+    });
+    const key = transmission.join(",");
+    if (key === previous) return;
+    previous = key;
+    const house = sources.reduce((sum, s, j) => sum + s.area * transmission[j], 0) / area;
+    const light = new Map(sources.map((s, j) => [s, transmission[j]]));
+    for (let i = 0; i < pixels.length; i++) {
+      const x = (i % width) * 8 + 4, y = Math.floor(i / width) * 8 + 4;
+      let total = 0, passed = 0;
+      for (const s of local[cells[i]] ?? []) {
+        const weight = s.area / (180 ** 2 + (x - s.x) ** 2 + (y - s.y) ** 2);
+        total += weight;
+        passed += weight * light.get(s)!;
+      }
+      // A little spill from adjacent spaces avoids completely black interiors.
+      pixels[i] = Math.round(255 * (total ? 0.93 * passed / total + 0.07 * house : house));
+    }
+    map.needsUpdate = true;
+  }
+  return { update, dispose: () => map.dispose() };
+}

@@ -18,8 +18,9 @@ import {
 } from "lucide-react";
 import { contactShadows } from "./contactShadows";
 import { AllBlinds, BlindControls } from "./Blinds";
+import { daylightMap } from "./daylight";
 import { world } from "./world";
-import { along, angle, clamp, project, type Plan } from "./model";
+import { hasBlind, along, angle, clamp, project, type Plan } from "./model";
 import { contains, type Room } from "./rooms";
 function solar(p: Plan) {
   const stamp = Date.parse(
@@ -82,9 +83,13 @@ export default function Scene({
     const { scene, doors, setWindows } = world(p, rs, walk, site, roof);
     const deck = deckFor(p);
     const footprint = bounds(deck);
+    const daylightField = daylightMap(p, rs, scene);
+    let currentOpenings = p.openings;
     visibility.current = (doorVisible, windowOpen, openings) => {
+      currentOpenings = openings;
       doors.visible = doorVisible;
       setWindows(openings, windowOpen);
+      daylightField.update(openings);
       contact?.invalidate();
       renderer.shadowMap.needsUpdate = true;
       render();
@@ -292,9 +297,9 @@ export default function Scene({
           const q = project(v, { x, y });
           return (
             q.d < v.t / 2 + 13 &&
-            !p.openings.some(
+            !currentOpenings.some(
               (o) =>
-                o.wall === i && o.door && Math.abs(q.at - o.at) < o.w / 2 - 13,
+                o.wall === i && o.door && !(hasBlind(o) && o.blindClosed) && Math.abs(q.at - o.at) < o.w / 2 - 13,
             )
           );
         })
@@ -345,6 +350,7 @@ export default function Scene({
           m.material.dispose();
         }
       });
+      daylightField.dispose();
       contact?.dispose();
       sun.shadow.dispose();
       renderer.dispose();
@@ -385,8 +391,8 @@ export default function Scene({
               onClick={() => setShowWindows(!showWindows)}><PanelsTopLeft/>Fenster öffnen</button>
             <AllBlinds p={p} save={save}/>
           </div>
-          {selected && !selected.door && <div className="windowPanel float">
-            <div className="row"><strong>Fenster · {selected.w} × {selected.h} cm</strong>
+          {selected && hasBlind(selected) && <div className="windowPanel float">
+            <div className="row"><strong>{selected.door ? "Terrassentür" : "Fenster"} · {selected.w} × {selected.h} cm</strong>
               <button title="Schließen" onClick={() => pick(undefined)}><X/></button>
             </div>
             <BlindControls opening={selected} change={fields => save({ ...p,

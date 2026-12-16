@@ -79,6 +79,10 @@ try {
   await page.mouse.move(...(await pt(-90, 490)), { steps: 4 });
   await page.mouse.up();
   assert.ok((await plans())[0].deck.offset > 300);
+  await page.mouse.click(...(await pt(16, 433)));
+  await click("Sonnenschutz schließen");
+  assert.ok((await plans())[0].openings.find(o => o.at === 433).blindClosed);
+  await click("Sonnenschutz öffnen");
   await page.mouse.click(...(await pt(676, 16)));
   await page.getByLabel("Sonnenschutz", { exact: true }).selectOption("ZIP-Screen");
   await click("Sonnenschutz schließen");
@@ -185,11 +189,21 @@ try {
   await shadeButton.click();
   assert.ok(await originalCanvas.evaluate(el => el.isConnected));
   const closed = (await plans())[1].openings;
-  assert.ok(closed.every(o => o.door ? o.blindClosed === undefined : o.blindClosed));
+  assert.ok(closed.every(o => !o.door || (o.wall < 4 && o.style === "Doppeltür") ?
+    o.blindClosed : o.blindClosed === undefined));
   assert.equal(closed.find(o => o.at === 676).blind, "ZIP-Screen");
   await page.getByTitle("Rückgängig").click();
   assert.deepEqual((await plans())[1], edited);
   await shadeButton.click();
+  await page.locator("summary").filter({ hasText: "Sonnenschutz" }).click();
+  const blindType = page.getByLabel("Sonnenschutz für alle", { exact: true });
+  assert.equal(await blindType.inputValue(), "");
+  await blindType.selectOption("ZIP-Screen");
+  assert.equal(await blindType.inputValue(), "ZIP-Screen");
+  await blindType.selectOption("Rollladen");
+  assert.equal(await blindType.inputValue(), "Rollladen");
+  assert.ok((await plans())[1].openings.filter(o => o.door && o.wall < 4 && o.style === "Doppeltür")
+    .every(o => o.blind === "Rollladen"));
   await click("Grundstück");
   const roof = page.getByRole("button", { name: "Dach", exact: true });
   assert.equal(await roof.getAttribute("aria-pressed"), "true");

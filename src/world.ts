@@ -3,7 +3,7 @@ import { deckFor, deckRect } from "./deck";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { W, H, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
+import { hasBlind, W, H, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
 import type { Room } from "./rooms";
 export function world(
   p: Plan,
@@ -192,7 +192,8 @@ export function world(
       const index = p.openings.indexOf(o);
       const open = new T.Group(), shut = new T.Group();
       const windowParts: T.BufferGeometry[] = [];
-      if (!o.door) {
+      const glazed = hasBlind(o);
+      if (glazed) {
         const exterior = i === 2 || i === 3 ? 1 : -1;
         const z = exterior * Math.max(8, v.t / 2 - 2);
         const blind = blindMesh(o, index, z, transform);
@@ -201,9 +202,16 @@ export function world(
         scene.add(open, shut, blind.group);
         for (const x of [l + 1.6, u - 1.6]) box(x, o.s, z, 3.2, o.h, 3, "#545d60");
         box(o.at, o.s + o.h - 4, z, o.w, 4, 3.2, "#545d60");
-        box(o.at, o.s, 0, o.w, 5, v.t + 5, white);
-        if (doubleLeaf(o)) box(o.at, o.s, 0, 4, o.h, 8, white);
-        pane(shut, o.at, o.s + o.h / 2, o.w, o.h).userData.windowIndex = index;
+        if (!o.door) {
+          box(o.at, o.s, 0, o.w, 5, v.t + 5, white);
+          if (doubleLeaf(o)) box(o.at, o.s, 0, 4, o.h, 8, white);
+        } else {
+          box(o.at, 0, 0, o.w, 1, v.t, wood);
+        }
+        const glass = pane(shut, o.at, o.s + o.h / 2, o.w, o.h);
+        glass.userData.windowIndex = index;
+        // Keep the passage selectable even when the door leaves are hidden.
+        if (o.door) glass.material.opacity = 0;
       } else {
         box(o.at, 0, 0, o.w, 1, v.t, wood);
       }
@@ -211,11 +219,10 @@ export function world(
         const wallFrame = transform;
         const outward = flipped(o) ? -1 : 1;
         const sliding = o.style === "Schiebetür";
-        const glazed = !o.door || (i < 4 && doubleLeaf(o));
         const count = doubleLeaf(o) ? 2 : 1;
         const width = (o.w - 8) / count, height = o.h - (o.door ? 6 : 9);
         const base = o.s + (o.door ? 2 : 5);
-        batch = o.door ? doorParts : windowParts;
+        batch = glazed ? windowParts : doorParts;
         for (let leaf = 0; leaf < count; leaf++) {
           const right = count === 2 ? leaf === 1 : !!o.hingeRight;
           const sign = right ? -1 : 1;
@@ -236,8 +243,8 @@ export function world(
               box(k * (width - rim) / 2, base, 0, rim, height, 5, white);
               box(0, base + (k === 1 ? height - rim : 0), 0, width, rim, 5, white);
             }
-            const glass = pane(o.door ? doors : open, 0, base + height / 2, width, height);
-            if (!o.door) glass.userData.windowIndex = index;
+            const glass = pane(open, 0, base + height / 2, width, height);
+            glass.userData.windowIndex = index;
           } else {
             box(0, base, 0, width, height, 4, "#d0aa7e");
             for (const k of [-1, 1])
@@ -516,8 +523,9 @@ export function world(
       blind.group.visible = lowered;
       blind.solid.visible = o.blind !== "ZIP-Screen";
       blind.screen.visible = !blind.solid.visible;
-      open.visible = opened && sashType(o) !== "Fest" && !(outward && lowered);
-      shut.visible = !open.visible;
+      open.visible = o.door ? doors.visible && !lowered :
+        opened && sashType(o) !== "Fest" && !(outward && lowered);
+      shut.visible = !open.visible || o.door;
     }
   }
   return { scene, doors, setWindows };

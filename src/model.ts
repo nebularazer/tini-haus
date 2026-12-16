@@ -8,7 +8,7 @@ export type Opening = {
   s: number;
   door: boolean;
   flip?: boolean;
-  style?: "Doppeltür" | "Schiebetür" | "Durchgang";
+  style?: "Terrassentür" | "Doppeltür" | "Schiebetür" | "Durchgang";
   hingeRight?: boolean;
   blind?: "Rollladen" | "ZIP-Screen";
   blindClosed?: boolean;
@@ -406,4 +406,9 @@ export function sashType(o: Opening) {
 }
 export function doubleLeaf(o: Opening) {
   return o.door ? o.style === "Doppeltür" : sashType(o) === "Zweiflügelig";
+}
+
+export function hasBlind(o: Opening) {
+  return !o.door || (o.wall < 4 &&
+    (o.style === "Doppeltür" || o.style === "Schiebetür" || o.style === "Terrassentür"));
 }
