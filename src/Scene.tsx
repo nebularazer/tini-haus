@@ -52,6 +52,7 @@ export default function Scene({
   rs: Room[];
   walk: boolean;
 }) {
+  const trace = useRef(() => {});
   const ref = useRef<HTMLDivElement>(null),
     keys = useRef(new Set<string>()),
     moveDevices = useRef<(p: Plan) => void>(() => {}),
@@ -90,6 +91,11 @@ export default function Scene({
       return;
     }
     const { scene, doors, setWindows } = world(p, rs, walk, site, roof);
+    trace.current = async () => {
+      const start = performance.now();
+      const { preview } = await import("./sunPreview");
+      if (el.isConnected) preview(scene, camera, sun, start);
+    };
     const deck = deckFor(p);
     const footprint = bounds(deck, p.outdoor);
     const move = devices3d(scene, p);
@@ -411,6 +417,7 @@ export default function Scene({
               onClick={() => setShowDoors(!showDoors)}><DoorOpen/>Türen</button>
             <button aria-pressed={showWindows} className={showWindows ? "active" : ""}
               onClick={() => setShowWindows(!showWindows)}><PanelsTopLeft/>Fenster öffnen</button>
+            {walk && <button onClick={() => trace.current()}>Lichtstudie</button>}
             <AllBlinds p={p} save={save}/>
             {lamps.length > 0 && <button className={lit ? "active" : ""} aria-pressed={lit}
               onClick={() => save({ ...p, electrical: p.electrical?.map(pt =>

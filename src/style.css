@@ -726,3 +726,8 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .mountHeight button { padding: 0 4px; flex: 1; min-height: 36px; font-size: 13px; background: #f3f5f2; }
 .mountHeight button.tint { color: white; background: var(--green); }
 .mountInfo { margin-block: 12px; }
+.lightStudy {border:0; border-radius:14px; padding:0; overflow:hidden; width:min(960px,94vw); color:#243b31}
+.lightStudy::backdrop {background:#0b1413ce}
+.lightStudy header {display:flex; align-items:center; gap:20px; padding:0 18px; height:56px}
+.lightStudy output {font-size:14px; font-variant-numeric:tabular-nums; margin-right:auto}
+.lightStudy canvas {display:block; width:100%; height:auto; max-height:80vh; object-fit:contain; background:#14241d}
