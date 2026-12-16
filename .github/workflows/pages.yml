@@ -3,15 +3,13 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: false
+
 jobs:
   build:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,17 +25,57 @@ jobs:
         with:
           name: Tini-Haus
           path: dist
-      - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'workflow_dispatch'
-        with:
-          path: dist
+          if-no-files-found: error
+
   publish:
-    if: github.event_name == 'workflow_dispatch'
-    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Retrieve the tested build for this exact commit
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const repo = context.repo;
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              ...repo, workflow_id: 'pages.yml', event: 'push',
+              branch: 'main', head_sha: context.sha, per_page: 1
+            });
+            let run = data.workflow_runs[0];
+            if (!run || run.head_sha !== context.sha) {
+              return core.setFailed('No main push build found for ' + context.sha);
+            }
+            core.info('Using ' + run.html_url);
+            for (let i = 0; run.status !== 'completed' && i < 60; i++) {
+              await new Promise(resolve => setTimeout(resolve, 10000));
+              run = (await github.rest.actions.getWorkflowRun({ ...repo, run_id: run.id })).data;
+            }
+            if (run.conclusion !== 'success') {
+              return core.setFailed('A successful push build is required. See ' + run.html_url);
+            }
+            const result = await github.rest.actions.listWorkflowRunArtifacts({
+              ...repo, run_id: run.id, name: 'Tini-Haus'
+            });
+            const artifact = result.data.artifacts.find(a => a.name === 'Tini-Haus' && !a.expired);
+            if (!artifact) {
+              return core.setFailed('Build artifact missing or expired. Re-run ' + run.html_url);
+            }
+            const archive = await github.rest.actions.downloadArtifact({
+              ...repo, artifact_id: artifact.id, archive_format: 'zip'
+            });
+            require('node:fs').writeFileSync('site.zip', Buffer.from(archive.data));
+      - run: unzip -q site.zip -d dist && test -s dist/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
       - id: deployment
         uses: actions/deploy-pages@v4

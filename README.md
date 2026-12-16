@@ -18,9 +18,10 @@ Nach einem frischen Git-Checkout fehlt das generierte Verzeichnis `dist`. Den ZI
 
 1. Den Quellcode mit dem mitgelieferten Workflow in ein GitHub-Repository auf den Branch `main` übertragen.
 2. Unter **Settings → Pages → Build and deployment → Source** die Option **GitHub Actions** wählen.
-3. Unter **Actions → GitHub Pages** den Workflow zum Veröffentlichen manuell starten. Pushes auf `main` erzeugen nur das herunterladbare Artefakt **Tini-Haus**. Für Pages aus einem privaten persönlichen Repository ist GitHub Pro erforderlich.
+3. Jeder Push auf `main` baut und prüft den Planer einmal. Nach erfolgreicher Prüfung steht das Artefakt **Tini-Haus** zum Download bereit.
+4. Zum Veröffentlichen nach erfolgreichem Build unter **Actions → GitHub Pages** den Workflow für `main` manuell starten. Die Veröffentlichung verwendet das geprüfte Artefakt genau dieses Commits. Bei fehlgeschlagenen Prüfungen zuerst den Fehler beheben. Bei abgelaufenem Artefakt den zugehörigen Push-Lauf erneut ausführen und danach veröffentlichen.
 
-Der Workflow veröffentlicht nur den Inhalt von `dist`. Relative URLs unterstützen Unterverzeichnisse. Persönliche Entwürfe und Projektdateien gehören nicht ins Repository.
+Für Pages aus einem privaten persönlichen Repository ist GitHub Pro erforderlich. Der Workflow veröffentlicht nur den Inhalt von `dist`. Relative URLs unterstützen Unterverzeichnisse. Persönliche Entwürfe und Projektdateien gehören nicht ins Repository.
 
 ## Startvorlagen
 
