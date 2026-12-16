@@ -7,7 +7,7 @@ const prefix = "#plan=1.";
 const columns = {
   walls: ["x", "y", "end", "t", "zone"],
   items: ["kind", "x", "y", "w", "d", "h", "r", "hood"],
-  openings: ["wall", "at", "w", "h", "s", "door", "flip", "style", "hingeRight", "sash", "blind", "blindClosed"],
+  openings: ["wall", "at", "w", "h", "s", "door", "flip", "style", "hingeRight", "sash", "blind", "blindClosed", "finish"],
   labels: ["name", "x", "y", "floor"],
 } as const;
 
@@ -76,7 +76,7 @@ export async function readLink(hash: string) {
     plan[key] = plan[key].map((row: unknown) => {
       // Earlier links predate blinds and the extractor hood.
       if (!Array.isArray(row) || (row.length !== fields.length &&
-          !(key === "openings" && row.length === 10) && !(key === "items" && row.length === 7))) throw Error();
+          !(key === "openings" && [10, 12].includes(row.length)) && !(key === "items" && row.length === 7))) throw Error();
       if (key === "items" && typeof row[0] === "number") row[0] = itemNames[row[0]];
       return Object.fromEntries(fields.map((field, i) => [field, row[i] ?? undefined]));
     });

@@ -55,7 +55,7 @@ import {
   electricalKinds,
   defaultFrame,
   garden,
-  hasBlind, flipped, doubleLeaf, sashType, angle, type Opening, type Wall,
+  doorColors, doorFinish, doorFinishes, hasBlind, flipped, doubleLeaf, sashType, angle, type Opening, type Wall,
   colors,
   floors,
   catalog, appliances, tvStand,
@@ -196,7 +196,8 @@ function OpeningControls({ o, wall, change }: {
       <label className="field">Türart
         <select value={o.style ?? "Tür"} onChange={e =>
           change({ style: e.target.value === "Tür" ? undefined : e.target.value as Opening["style"] })}>
-          {["Tür", ...(o.wall < 4 ? ["Terrassentür"] : []), "Doppeltür", "Schiebetür", "Durchgang"].map(kind => <option key={kind}>{kind}</option>)}
+          <option value="Tür">{o.wall < 4 ? "Haustür" : "Zimmertür"}</option>
+          {[...(o.wall < 4 ? ["Terrassentür"] : []), "Doppeltür", "Schiebetür", "Durchgang"].map(kind => <option key={kind}>{kind}</option>)}
         </select>
       </label>
     ) : (
@@ -209,6 +210,13 @@ function OpeningControls({ o, wall, change }: {
         </label>
       </>
     )}
+    {o.door && o.style !== "Durchgang" && <label className="field">
+      <span><span aria-hidden="true" style={{display:"inline-block", width:14, height:14, borderRadius:4, marginRight:6,
+        border:"1px solid #0002", background:doorColors[doorFinish(o)]}}/>{hasBlind(o) ? "Rahmenfarbe" : "Türfarbe"}</span>
+      <select value={doorFinish(o)} onChange={e => change({finish: e.target.value as Opening["finish"]})}>
+        {doorFinishes.map(color => <option key={color}>{color}</option>)}
+      </select>
+    </label>}
     {hasBlind(o) && <BlindControls opening={o} change={change}/>}
     {o.style !== "Durchgang" && (o.door || sashType(o) !== "Fest") && <>
       <label className="field">{sliding ? "Laufseite" : "Öffnungsrichtung"}
@@ -630,7 +638,7 @@ function Side({
                     : v.zone
                       ? "Raumgrenze"
                       : "Innenwand"
-                  : o.style ?? (o.door ? "Tür" : "Fenster"),
+                  : o.style ?? (o.door ? (o.wall < 4 ? "Haustür" : "Zimmertür") : "Fenster"),
           )}
           {t === "rooms" ? (
             <>

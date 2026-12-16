@@ -2,7 +2,7 @@ import { validParcel } from "./parcel";
 import { mountSize } from "./mounting";
 import { bounds, deckFor, span } from "./deck";
 import { z } from "zod";
-import { hasBlind, electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
+import { doorFinishes, hasBlind, electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
 import { rooms, roomSize, type Room } from "./rooms";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -79,7 +79,8 @@ const schema = z.object({
         blind: z.enum(["Rollladen", "ZIP-Screen"]).optional(),
         blindClosed: z.boolean().optional(),
         sash: z.enum(["Fest", "Einflügelig", "Zweiflügelig"]).optional(),
-      style: z.enum(["Terrassentür", "Doppeltür", "Schiebetür", "Durchgang"]).optional(),
+        finish: z.enum(doorFinishes).optional(),
+        style: z.enum(["Terrassentür", "Doppeltür", "Schiebetür", "Durchgang"]).optional(),
       }),
     )
     .max(300),
@@ -229,7 +230,8 @@ export async function pdf(p: Plan, rs: Room[]) {
       doc.setLineDashPattern([], 0);
       continue;
     }
-    line(0, len(v), v.t, "#68776d");
+    const cap = i >= 4 ? v.t / 2 : 0;
+    line(-cap, len(v) + cap, v.t, "#68776d");
     for (const o of p.openings.filter((o) => o.wall === i)) {
       line(o.at - o.w / 2, o.at + o.w / 2, v.t + 0.1, "#ffffff");
       if (!o.door) line(o.at - o.w / 2, o.at + o.w / 2, 4, "#91bac6");

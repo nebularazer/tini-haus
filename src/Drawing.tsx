@@ -1,5 +1,5 @@
 import { deckFurniture, deckFor, deckRect, bounds, unitPosition } from "./deck";
-import { hasBlind, flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
+import { isEntrance, doorColors, doorFinish, hasBlind, flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
 import { Marker } from "./Electrical";
 import { roomSize, type Room } from "./rooms";
 import { Furniture } from "./Furniture";
@@ -203,7 +203,7 @@ export function Drawing({
           ))}
         </g>
       )}
-      {p.walls.map((v, i) => (
+      {Array.from(p.walls.entries()).sort(([,a], [,b]) => Number(!!b.zone) - Number(!!a.zone)).map(([i,v]) => (
         <g
           key={i}
           data-hit={"walls " + i}
@@ -213,6 +213,7 @@ export function Drawing({
             d={"M0 0H" + len(v)}
             stroke={active("walls", i) ? green : v.zone ? "#807057" : "#393d39"}
             strokeWidth={v.zone ? 2 : v.t}
+            strokeLinecap={i >= 4 && !v.zone ? "square" : "butt"}
             strokeDasharray={v.zone ? "7 6" : undefined}
           />
           <path
@@ -245,8 +246,10 @@ export function Drawing({
             {hasBlind(o) && o.blindClosed && <path d={`M0 ${(wall === 2 || wall === 3 ? 1 : -1) * (flip ? -1 : 1) * (t/2+2)}H${w}`} strokeWidth="7" stroke="#394a55"
               strokeDasharray={o.blind === "ZIP-Screen" ? "8 4" : undefined}/>}
             {style === "Durchgang" ? null : style === "Schiebetür" ? (
-              <path transform={hingeRight ? `translate(${w} 0) scale(-1 1)` : undefined}
-                d={`M0 ${t / 2 + 4}h${w * 2}m-8 -5l8 5-8 5`} fill="none" />
+              <g transform={hingeRight ? `translate(${w} 0) scale(-1 1)` : undefined}>
+                <rect y={t / 2 + 2} width={w} height={5} fill={doorColors[doorFinish(o)]}/>
+                <path d={`M${w} ${t / 2 + 4}h${w}m-8 -5l8 5-8 5`} fill="none" />
+              </g>
             ) : door ? (
               (style === "Doppeltür" ? [false, true] : [hingeRight]).map((right, j) => (
                 <g key={j} transform={right ? `translate(${w} 0) scale(-1 1)` : undefined}>
@@ -254,7 +257,7 @@ export function Drawing({
                     d={`M0 ${t / 2 + leaf}a${leaf} ${leaf} 0 0 0 ${leaf} ${-leaf}`}
                     fill="none"
                   />
-                  <rect y={t / 2} width={5} height={leaf} fill="white" />
+                  <rect y={t / 2} width={isEntrance(o) ? 8 : 5} height={leaf} fill={doorColors[doorFinish(o)]} />
                 </g>
               ))
             ) : (

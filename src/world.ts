@@ -4,7 +4,7 @@ import { deckFurniture, deckFor, deckRect, unitPosition } from "./deck";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { tvStand, hasBlind, W, H, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
+import { doorColors, doorFinish, isEntrance, tvStand, hasBlind, W, H, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
 import type { Room } from "./rooms";
 export function world(
   p: Plan,
@@ -18,7 +18,9 @@ export function world(
   scene.fog = new T.FogExp2(scene.background, walk ? 0.0002 : 0.000032);
   const parts: T.BufferGeometry[] = [];
   const doors = new T.Group();
-  scene.add(doors);
+  const closedEntries = new T.Group();
+  const entryParts: T.BufferGeometry[] = [];
+  scene.add(doors, closedEntries);
   const windows: Array<{
     index: number; open: T.Group; shut: T.Group; outward: boolean;
     blind: ReturnType<typeof blindMesh>;
@@ -177,7 +179,8 @@ export function world(
       if (y + h === p.height && !walk)
         box((a + b) / 2, p.height, 0, b - a, 1, v.t, "#77796e");
     };
-    let start = 0;
+    const cap = i >= 4 ? v.t / 2 : 0;
+    let start = -cap;
     for (const o of p.openings
       .filter((o) => o.wall === i)
       .sort((a, b) => a.at - b.at)) {
@@ -186,9 +189,11 @@ export function world(
       wall(start, l);
       wall(l, u, o.s + o.h, p.height - o.s - o.h);
       if (o.s) wall(l, u, 0, o.s);
+      const finish = doorColors[doorFinish(o)];
+      const trim = o.door && o.style !== "Durchgang" ? finish : "#eee8db";
       const d = o.door ? v.t + 2 : 9;
-      for (const x of [l + 2, u - 2]) box(x, o.s, 0, 4, o.h, d, "#eee8db");
-      box(o.at, o.s + o.h - 4, 0, o.w, 4, d, "#eee8db");
+      for (const x of [l + 2, u - 2]) box(x, o.s, 0, 4, o.h, d, trim);
+      box(o.at, o.s + o.h - 4, 0, o.w, 4, d, trim);
       const fixed = !o.door && sashType(o) === "Fest";
       const index = p.openings.indexOf(o);
       const open = new T.Group(), shut = new T.Group();
@@ -201,8 +206,8 @@ export function world(
         const outward = (flipped(o) ? -1 : 1) === exterior;
         windows.push({ index, open, shut, outward, blind });
         scene.add(open, shut, blind.group);
-        for (const x of [l + 1.6, u - 1.6]) box(x, o.s, z, 3.2, o.h, 3, "#545d60");
-        box(o.at, o.s + o.h - 4, z, o.w, 4, 3.2, "#545d60");
+        for (const x of [l + 1.6, u - 1.6]) box(x, o.s, z, 3.2, o.h, 3, o.door ? finish : "#545d60");
+        box(o.at, o.s + o.h - 4, z, o.w, 4, 3.2, o.door ? finish : "#545d60");
         if (!o.door) {
           box(o.at, o.s, 0, o.w, 5, v.t + 5, white);
           if (doubleLeaf(o)) box(o.at, o.s, 0, 4, o.h, 8, white);
@@ -241,13 +246,36 @@ export function world(
           if (glazed) {
             const rim = Math.min(5, width / 4, height / 4);
             for (const k of [-1, 1]) {
-              box(k * (width - rim) / 2, base, 0, rim, height, 5, white);
-              box(0, base + (k === 1 ? height - rim : 0), 0, width, rim, 5, white);
+              box(k * (width - rim) / 2, base, 0, rim, height, 5, o.door ? finish : white);
+              box(0, base + (k === 1 ? height - rim : 0), 0, width, rim, 5, o.door ? finish : white);
             }
             const glass = pane(open, 0, base + height / 2, width, height);
             glass.userData.windowIndex = index;
+          } else if (isEntrance(o)) {
+            const outside = i === 2 || i === 3 ? 1 : -1;
+            const entry = () => {
+              const handle = sign * width * 0.37;
+              const inset = -sign * width * 0.24;
+              const metal = "#c2c7ca";
+              box(0, base, 0, width, height, 7, finish, 0.6);
+              // Satin inset, stainless pull outside and lever inside.
+              box(inset, base + height * .14, 0, width * .23, height * .76, 7.4, metal);
+              box(inset, base + height * .15, 0, width * .19, height * .74, 7.6, "#94b1bd");
+              box(0, base, 0, width, Math.min(9, height * .08), 7.4, metal);
+              for (const y of [.34, .68])
+                box(handle, base + height * y, outside * 6, 3, 3, 6, metal);
+              box(handle, base + height * .29, outside * 9, 3, height * .45, 3, metal, 1);
+              box(handle, base + height * .5, -outside * 6, 3, 3, 6, metal);
+              box(handle - sign * 5, base + height * .5, -outside * 9, 13, 2, 3, metal, .6);
+            };
+            entry();
+            if (roof && !walk) {
+              transform = wallFrame.clone().multiply(new T.Matrix4().makeTranslation(o.at, 0, 0));
+              batch = entryParts;
+              entry();
+            }
           } else {
-            box(0, base, 0, width, height, 4, "#d0aa7e");
+            box(0, base, 0, width, height, 4, finish);
             for (const k of [-1, 1])
               box(sign * (width / 2 - 9), base + height / 2, k * 4, 12, 2, 4, "#514b41");
           }
@@ -258,7 +286,7 @@ export function world(
       }
       start = u;
     }
-    wall(start, len(v));
+    wall(start, len(v) + cap);
   });
   for (const f of [...p.items,...deckFurniture(deck)]) {
     const { kind: k, w, d, h } = f;
@@ -634,7 +662,9 @@ export function world(
     group.add(leaves);
   }
   if (doorParts.length) addLeaves(doors, doorParts);
+  if (entryParts.length) addLeaves(closedEntries, entryParts);
   function setWindows(openings: Plan["openings"], opened: boolean) {
+    closedEntries.visible = !doors.visible;
     for (const { index, open, shut, outward, blind } of windows) {
       const o = openings[index];
       const lowered = !!o.blindClosed;

@@ -77,16 +77,24 @@ export function Canvas({
     );
     return { x: q.x, y: q.y };
   }
-  function fit(q: Point, from?: Point) {
+  function fit(q: Point, from?: Point, moving = -1) {
     let x = round(q.x),
       y = round(q.y);
     if (snap) {
+      const targets = p.walls.filter((v, i) => i !== moving && (!v.zone || tool === "Zone" || tool === "Messen"));
+      const corner = targets.slice(4).flatMap(v => [v, v.end])
+        .filter(pt => dist(q, pt) <= 14)
+        .sort((a, b) => dist(q, a) - dist(q, b))[0];
+      if (corner) return { x: corner.x, y: corner.y };
       if (from && Math.abs(q.x - from.x) < 14) x = from.x;
       if (from && Math.abs(q.y - from.y) < 14) y = from.y;
-      const near = p.walls
+      const near = targets
         .map((v) => project(v, { x, y }))
         .sort((a, b) => a.d - b.d)[0];
-      if (near.d < 20) return { x: Math.round(near.x), y: Math.round(near.y) };
+      if (near.d < 20) return {
+        x: clamp(+near.x.toFixed(6), 16, W - 16),
+        y: clamp(+near.y.toFixed(6), 16, H - 16),
+      };
     }
     return { x: clamp(x, 16, W - 16), y: clamp(y, 16, H - 16) };
   }
@@ -258,8 +266,8 @@ export function Canvas({
     if (s.type === "walls" && i >= 4) {
       const v = p.walls[i],
         u = n.walls[i];
-      if (end === "1") u.end = fit(q, v);
-      else if (end === "0") Object.assign(u, fit(q, v.end));
+      if (end === "1") u.end = fit(q, v, i);
+      else if (end === "0") Object.assign(u, fit(q, v.end, i));
       else {
         const dx =
           v.x === v.end.x

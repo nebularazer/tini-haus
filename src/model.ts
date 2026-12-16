@@ -1,6 +1,14 @@
 export type Point = { x: number; y: number };
 export type Wall = Point & { end: Point; t: number; zone?: boolean };
+export const doorFinishes = ["Anthrazit", "Weiß", "Eiche", "Nussbaum", "Salbeigrün"] as const;
+export const doorColors = {
+  Anthrazit: "#394249", Weiß: "#faf9f4", Eiche: "#d0aa7e", Nussbaum: "#80543b", Salbeigrün: "#869986",
+};
+export const isEntrance = (o: Opening) => o.door && o.wall < 4 && !o.style;
+export const doorFinish = (o: Opening) =>
+  o.finish ?? (isEntrance(o) ? "Anthrazit" : hasBlind(o) ? "Weiß" : "Eiche");
 export type Opening = {
+  finish?: typeof doorFinishes[number];
   wall: number;
   at: number;
   w: number;

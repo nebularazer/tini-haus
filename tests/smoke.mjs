@@ -82,6 +82,12 @@ try {
   assert.equal(await furniture.count(), 0);
   await page.getByLabel("Möbel", { exact: true }).check();
   await page.getByTitle("Darstellung").click();
+  assert.equal(await page.locator('.plan [data-hit="walls 4"] path').first().getAttribute("stroke-linecap"), "square");
+  await click("Wand");
+  await page.mouse.click(...(await pt(400, 344)));
+  await page.mouse.click(...(await pt(545, 337)));
+  assert.deepEqual((await plans())[0].walls.at(-1).end, { x: 554, y: 344 });
+  await page.getByTitle("Rückgängig").click();
   await click("Wand");
   await page.mouse.click(...(await pt(159, 16)));
   await page.mouse.click(...(await pt(159, 450)));
@@ -126,7 +132,11 @@ try {
   await page.mouse.click(...(await pt(760, 816)));
   await page.getByLabel("Öffnungsrichtung").selectOption("0");
   await page.getByLabel("Anschlag").selectOption("1");
+  assert.equal(await page.getByLabel("Türart").locator("option:checked").innerText(), "Haustür");
+  assert.equal(await page.getByLabel("Türfarbe").inputValue(), "Anthrazit");
+  await page.getByLabel("Türfarbe").selectOption("Salbeigrün");
   const entrance = (await plans())[0].openings.find(o => o.at === 760);
+  assert.equal(entrance.finish, "Salbeigrün");
   assert.ok(!entrance.flip && entrance.hingeRight);
   await click("Möbel");
   await page.locator("button.list").filter({ hasText: "Sofa" }).click();

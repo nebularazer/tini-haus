@@ -44,6 +44,7 @@ Im Menü unter dem Entwurfsnamen legt **Neu aus Vorlage** für jede Variante ein
 
 - Garten V3 hat eine möblierte Holzterrasse von 8,32 × 4,00 m. Die Vorlage Standard startet mit 3,20 × 2,00 m. Im Grundriss entlang der Fassade ziehen oder über **Terrasse** Hausseite, Breite, Tiefe und Abstand in Zentimetern einstellen. Die Terrasse zählt nicht zur Innenfläche.
 - Türen und Fenster im Grundriss auswählen. **Öffnungsrichtung** und **Anschlag** beziehen sich auf die Planansicht. Bei Schiebetüren sind Laufseite und Schieberichtung einstellbar. Fenster können fest, ein- oder zweiflügelig sein.
+- Einfache Türen in Außenwänden sind **Haustüren** mit langem Außengriff und satiniertem Einsatz. Bei eingeblendetem Dach und ausgeschaltetem Schalter **Türen** erscheinen sie in der 3D-Außenansicht geschlossen. Im Grundriss lässt sich pro Tür die **Türfarbe** oder bei verglasten Türen die **Rahmenfarbe** wählen.
 - In beiden 3D-Ansichten zeigt **Türen** die geöffneten Türblätter. **Fenster öffnen** zeigt bewegliche Flügel mit 30° Öffnungswinkel. Im Rundgang führt **Standort → Terrasse** auf das Holzdeck.
 
 ## Schatten

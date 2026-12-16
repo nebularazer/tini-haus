@@ -85,7 +85,7 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
             x={-f.w/2} y={-f.d/2} fill={f.kind==="Pflanze"?"#66824b":"#fdf5e5"} stroke="#997548" strokeWidth="3"/>)}
           {unit && u && <rect transform={`translate(${u.x} ${u.y}) rotate(${u.rotation})`} x={-unit.width/2} y={-unit.depth/2} width={unit.width} height={unit.depth} fill="#54727c"/>}
           <rect width={W} height={H} fill={escaped?"#ffd6c9":"#fffaf1"}/>
-          {p.walls.map((v,i)=>!v.zone&&<line key={i} x1={v.x} y1={v.y} x2={v.end.x} y2={v.end.y} stroke={escaped?"#ab3a24":"#364940"} strokeWidth={v.t}/>)}
+          {p.walls.map((v,i)=>!v.zone&&<line key={i} x1={v.x} y1={v.y} x2={v.end.x} y2={v.end.y} stroke={escaped?"#ab3a24":"#364940"} strokeWidth={v.t} strokeLinecap={i >= 4 ? "square" : "butt"}/>)}
           {p.openings.map((o,i)=>{const v=p.walls[o.wall],a=Math.atan2(v.end.y-v.y,v.end.x-v.x);
             return <path key={i} transform={`translate(${v.x} ${v.y}) rotate(${a*180/Math.PI})`} d={`M${o.at-o.w/2} 0h${o.w}`} stroke={o.door?"#fffaf1":"#79b3c5"} strokeWidth={v.t+1}/>})}
           {p.labels.map((l,i)=><text key={i} x={l.x} y={l.y} textAnchor="middle" fill="#334239"
