@@ -40,7 +40,31 @@ try {
   await page.locator(".plan").waitFor();
   const [base] = await plans();
   assert.equal(base.name, "Garten V3");
-  assert.equal(await page.locator(".plan [data-hit^='rooms '] text").count(), 20);
+  assert.equal(await page.locator(".plan [data-hit^='rooms '] text").count(), 22);
+  const lamps = base.electrical.length;
+  assert.equal(lamps, 15);
+  assert.ok(base.electrical.every(pt => pt.kind === "Deckenleuchte"));
+  assert.equal(base.items.find(tv => tv.kind === "Flachbildfernseher").x, 527);
+  assert.equal(base.deck.width, 832);
+  await click("Lageplan bearbeiten");
+  await click("Neu zeichnen");
+  for (const [x,y] of [[-10,-17],[10,-17],[10,15],[-10,17]]) {
+    const coords = await page.locator(".parcel").evaluate((el,[x,y])=>{
+      const q = new DOMPoint(x,y).matrixTransform(el.getScreenCTM());
+      return [q.x,q.y];
+    },[x,y]);
+    await page.mouse.click(...coords);
+  }
+  await click("Umriss schließen");
+  const houseX = page.getByLabel("Haus X", { exact:true });
+  await houseX.fill("1.5");
+  await houseX.press("Enter");
+  await click("Lageplan übernehmen");
+  const [shaped] = await plans();
+  assert.equal(shaped.boundary.length,4);
+  assert.equal(shaped.side,-1.5);
+  assert.deepEqual(shaped.walls,base.walls);
+  await page.getByTitle("Rückgängig").click();
   const passage = base.openings.filter(o => o.door && o.w === 90 &&
     base.walls[o.wall].x + o.at === 1115);
   assert.deepEqual(passage.map(o => base.walls[o.wall].y), [344, 494]);
@@ -66,6 +90,9 @@ try {
   assert.deepEqual((await plans())[0], base);
   const deck = page.locator(".plan [data-deck]");
   await deck.click();
+  const widthField = page.getByLabel("Breite (cm)", { exact:true });
+  await widthField.fill("320");
+  await widthField.press("Enter");
   const depth = page.getByLabel("Tiefe (cm)");
   await depth.fill("240");
   await depth.press("Enter");
@@ -77,11 +104,11 @@ try {
   await deckCheck.uncheck();
   assert.equal(await deck.count(), 0);
   await deckCheck.check();
-  await page.mouse.move(...(await pt(-90, 430)));
+  await page.mouse.move(...(await pt(-90, 140)));
   await page.mouse.down();
-  await page.mouse.move(...(await pt(-90, 490)), { steps: 4 });
+  await page.mouse.move(...(await pt(-90, 200)), { steps: 4 });
   await page.mouse.up();
-  assert.ok((await plans())[0].deck.offset > 300);
+  assert.ok((await plans())[0].deck.offset > 40);
   await page.mouse.click(...(await pt(16, 433)));
   await click("Sonnenschutz schließen");
   assert.ok((await plans())[0].openings.find(o => o.at === 433).blindClosed);
@@ -141,7 +168,7 @@ try {
   assert.equal(repeated.x, 32);
   await page.getByTitle("Rückgängig").click();
   const points = page.locator('[data-hit^="electrical "]');
-  assert.equal(await points.count(), 2);
+  assert.equal(await points.count(), lamps+2);
   await page.getByTitle("Darstellung").click();
   await page.getByLabel("Elektroplan", { exact: true }).uncheck();
   assert.equal(await points.count(), 0);
@@ -155,7 +182,7 @@ try {
   await page.getByTitle("Modul 5 vorziehen").click();
   await click("Im Plan platzieren");
   await page.mouse.click(...(await pt(410, 200)));
-  const marker = page.locator('[data-hit="electrical 2"]');
+  const marker = page.locator(`[data-hit="electrical ${lamps+2}"]`);
   assert.equal(await marker.locator("text").textContent(), "5");
   assert.ok(await marker.locator("text").evaluate(el => el.parentNode.getBBox().width <= 27));
   await page.getByLabel("Modul 2", { exact: true }).selectOption("TV-Dose");
@@ -174,15 +201,15 @@ try {
   await page.getByLabel("Licht eingeschaltet").uncheck();
   const [edited] = await plans();
   assert.equal(edited.outdoor.side, 0);
-  assert.equal(edited.electrical[3].on, false);
-  assert.deepEqual(edited.electrical[2].frame, {
+  assert.equal(edited.electrical[lamps+3].on, false);
+  assert.deepEqual(edited.electrical[lamps+2].frame, {
     vertical: true, modules: ["Steckdose", "TV-Dose", "Lichtschalter", "Jalousieschalter", "Netzwerkdose"],
   });
   assert.equal(edited.clearance, 90);
-  assert.deepEqual(edited.electrical.map(pt => pt.kind), ["Steckdose", "Netzwerkdose", "Kombirahmen", "Deckenleuchte"]);
-  assert.equal(edited.electrical[1].note, "Büro");
-  assert.equal(edited.electrical[0].height, 115);
-  assert.equal(edited.electrical[0].y, 32);
+  assert.deepEqual(edited.electrical.slice(lamps).map(pt => pt.kind), ["Steckdose", "Netzwerkdose", "Kombirahmen", "Deckenleuchte"]);
+  assert.equal(edited.electrical[lamps+1].note, "Büro");
+  assert.equal(edited.electrical[lamps+0].height, 115);
+  assert.equal(edited.electrical[lamps+0].y, 32);
   for (const [button, file] of [
     ["Grundriss als PDF · A3", "plan.pdf"],
     ["Projekt exportieren", "tini.json"],
@@ -324,9 +351,9 @@ try {
   await tablet.getByTitle("Elektro", { exact: true }).tap();
   await tablet.locator(".device").filter({ hasText: "Netzwerkdose" }).tap();
   await tablet.touchscreen.tap(x, y);
-  await tablet.locator('[data-hit="electrical 0"]').waitFor();
+  await tablet.locator(`[data-hit="electrical ${lamps}"]`).waitFor();
   await tablet.getByText("Löschen", { exact: true }).tap();
-  assert.equal(await tablet.locator('[data-hit="electrical 0"]').count(), 0);
+  assert.equal(await tablet.locator(`[data-hit="electrical ${lamps}"]`).count(), 0);
   const large = {
     ...edited, name: "Groß & schön",
     items: Array.from({ length: 500 }, (_, i) => ({
@@ -334,7 +361,7 @@ try {
       x: 100 + (i * 197) % 1400, y: 80 + (i * 113) % 670, r: i % 360,
     })),
   };
-  for (const draft of [base, standard, blank, large]) {
+  for (const draft of [base, shaped, standard, blank, large]) {
     await page.evaluate(draft => {
       localStorage["tini-1"] = JSON.stringify([draft]);
       localStorage["tini-active"] = "0";
@@ -344,7 +371,7 @@ try {
     const link = await page.getByLabel("Freigabelink").inputValue();
     console.log("Share length", draft.name, link.length);
     assert.ok(link.startsWith(url + "#plan=1."));
-    assert.ok(link.length < (draft === large ? 65536 : 2048));
+    assert.ok(link.length < (draft === large ? 65536 : draft === shaped ? 8000 : 2048));
     const recipient = await context.newPage();
     await recipient.goto(link);
     await recipient.waitForFunction(() => !location.hash);

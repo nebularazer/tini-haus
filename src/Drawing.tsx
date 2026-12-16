@@ -1,4 +1,4 @@
-import { deckFor, deckRect, bounds, unitPosition } from "./deck";
+import { deckFurniture, deckFor, deckRect, bounds, unitPosition } from "./deck";
 import { hasBlind, flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
 import { Marker } from "./Electrical";
 import { roomSize, type Room } from "./rooms";
@@ -143,6 +143,8 @@ export function Drawing({
           <rect width={rect.w} height={rect.h} fill="url(#boards)"
             stroke={deckSelected ? green : "#956c46"} strokeWidth={deckSelected ? 7 : 3} />
           <rect x={6} y={6} width={rect.w - 12} height={rect.h - 12} fill="none" stroke="#936640" strokeWidth="2"/>
+          {furn && deckFurniture(deck).map((f,i)=><g key={i} pointerEvents="none"
+            transform={`translate(${f.x-rect.x} ${f.y-rect.y}) rotate(${f.r})`}><Furniture f={f}/></g>)}
           {(names || dims) && (
             <g transform={`translate(${rect.w / 2} ${rect.h / 2}) scale(${Math.min(1, rect.w / 180, rect.h / 80)})`} textAnchor="middle">
               <rect x="-84" y="-32" width="168" height="64" rx="8" fill="#fffcf5" opacity=".9" />

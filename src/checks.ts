@@ -1,3 +1,4 @@
+import { tvStand } from "./model";
 import { along, angle, doubleLeaf, flipped, len, type Plan, type Point } from "./model";
 
 type Shape = Point[];
@@ -85,6 +86,9 @@ export function inspectPlan(p: Plan) {
       const b = objects[j];
       if (Math.max(a.x.min - b.x.max, b.x.min - a.x.max,
         a.y.min - b.y.max, b.y.min - a.y.max) >= limit) continue;
+      if ("item" in a && "item" in b &&
+          (tvStand(p.items, p.items[a.item]) === p.items[b.item] ||
+           tvStand(p.items, p.items[b.item]) === p.items[a.item])) continue;
       const kinds = [a.name, b.name];
       if (kinds.includes("Küchenzeile") && kinds.some(k => ["Spüle", "Herd"].includes(k))) continue;
       if (kinds.includes("Stuhl") && kinds.some(k => ["Schreibtisch", "Esstisch"].includes(k))) continue;

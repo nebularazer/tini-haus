@@ -1,3 +1,4 @@
+import { PlotButton } from "./PlotEditor";
 import { maxLength, readLink, shareLink } from "./share";
 import { defaultUnit, type OutdoorUnit, deckFor, sides, span, type Deck } from "./deck";
 import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
@@ -57,7 +58,7 @@ import {
   hasBlind, flipped, doubleLeaf, sashType, angle, type Opening, type Wall,
   colors,
   floors,
-  catalog,
+  catalog, appliances, tvStand,
   fmt,
   len,
   fits,
@@ -266,6 +267,9 @@ function DeckControls({ p, save }: Pick<Props, "p" | "save">) {
     <label className="deckCheck"><input type="checkbox" checked={d.enabled}
       onChange={e => edit({ enabled: e.target.checked })} />Holzterrasse anzeigen</label>
     {d.enabled && <>
+      <label className="deckCheck"><input type="checkbox" checked={!!d.furnished}
+        onChange={e=>edit({furnished:e.target.checked})}/>Gartenmöbel</label>
+      {d.furnished && (d.width < 740 || d.depth < 330) && <small>Gartenmöbel ab 7,40 × 3,30 m sichtbar.</small>}
       <strong>{fmt(d.width * d.depth / 10000)} m²</strong>
       <label className="field">Hausseite
         <select value={d.side} onChange={e => edit({ side: +e.target.value })}>
@@ -322,7 +326,15 @@ function Side({
       const l = { name: r.name, x: r.x, y: r.y, floor: r.floor, ...fields };
       if (r.id < 0) n.labels.push(l);
       else n.labels[r.id] = l;
-    } else if (t) Object.assign(n[t]![i], fields);
+    } else if (t) {
+      Object.assign(n[t]![i], fields);
+      if (t === "items" && f.kind === "Sideboard") p.items.forEach((item,j)=>{
+        if (tvStand(p.items,item)===f) {
+          const {x,y,r}=n.items[i];
+          Object.assign(n.items[j],{x,y,r});
+        }
+      });
+    }
     save(n);
   };
   const remove = () => {
@@ -409,6 +421,8 @@ function Side({
           <h3>
             <MapPin /> Grundstück · {p.area ?? 800} m²
           </h3>
+          <PlotButton p={p} save={save}/>
+          {p.boundary ? <button className="list" onClick={()=>save({...p,boundary:undefined,area:Math.max(100,Math.min(5000,p.area??800))})}>Rechteck verwenden</button> : <>
           <Num
             name="Fläche (m²)"
             v={p.area ?? 800}
@@ -423,17 +437,18 @@ function Side({
             max={32}
             set={(plot) => save({ ...p, plot })}
           />
+          </>}
           <Num
             name="Hausversatz längs (m)"
-            min={-15}
-            max={15}
+            min={-300}
+            max={300}
             v={p.offset}
             set={(offset) => save({ ...p, offset })}
           />
           <Num
             name="Quer (m)"
-            min={-10}
-            max={10}
+            min={-300}
+            max={300}
             v={p.side}
             set={(side) => save({ ...p, side })}
           />
@@ -582,7 +597,10 @@ function Side({
         <section>
           {heading("Möbel")}
           <p>Auf den Plan ziehen oder auswählen und zum Platzieren tippen.</p>
-          {Object.entries(catalog).map(([k, [w, d]]) => (
+          {[true, false].map(group => <React.Fragment key={String(group)}>
+          <h3>{group ? "Elektrogeräte" : "Einrichtung"}</h3>
+          {group && <p>Fernseher auf ein Sideboard ziehen, um ihn daraufzustellen.</p>}
+          {Object.entries(catalog).filter(([k]) => appliances.includes(k) === group).map(([k, [w, d]]) => (
             <button
               draggable
               onDragStart={(e) => e.dataTransfer.setData("tini", k)}
@@ -597,6 +615,7 @@ function Side({
               <Plus />
             </button>
           ))}
+          </React.Fragment>)}
         </section>
       ) : sel ? (
         <section>
@@ -788,6 +807,7 @@ function Side({
               </div>
             </div>
           </section>
+          <PlotButton p={p} save={save}/>
           <button className="deckLink" onClick={() => setTool("Terrasse")}>
             <PanelsTopLeft />Terrasse<ChevronRight />
           </button>
@@ -858,7 +878,7 @@ function ShareMenu({ p }: { p: Plan }) {
   return (
     <>
       <strong>Entwurf teilen</strong>
-      <p>Wer den Link hat, erhält eine eigene Kopie des aktuellen Entwurfs ohne Standortkoordinaten.</p>
+      <p>Wer den Link hat, erhält eine eigene Kopie des Entwurfs einschließlich Grundstücksform und Maßen. Standortkoordinaten bleiben privat.</p>
       {link && <>
         <input ref={input} aria-label="Freigabelink" readOnly value={link}
           onClick={e => e.currentTarget.select()} />
@@ -989,6 +1009,7 @@ function App() {
   }, []);
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
+      if (document.querySelector("dialog[open]")) return;
       if (menu === "share") {
         if (e.key === "Escape") G("");
         return;

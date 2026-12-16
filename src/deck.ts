@@ -1,7 +1,8 @@
-import { H, W, clamp, type Plan } from "./model";
+import { H, W, item, clamp, type Plan } from "./model";
 
 export type Deck = {
   enabled: boolean;
+  furnished?: boolean;
   side: number;
   width: number;
   depth: number;
@@ -61,4 +62,18 @@ export function unitAt(u: OutdoorUnit, x: number, y: number) {
     offset: clamp((side % 2 ? y : x) - u.width / 2, 0, span(side) - u.width),
     gap: clamp(gaps[side] - u.depth / 2, 0, 500),
   };
+}
+
+export function deckFurniture(d: Deck) {
+  if (!d.enabled || !d.furnished || d.width<740 || d.depth<330) return [];
+  const b=deckRect(d), a=[180,-90,0,90][d.side], t=a*Math.PI/180;
+  function place(kind:string,x:number,z:number,r=0,w?:number,depth?:number) {
+    return item(kind,b.x+b.w/2+x*Math.cos(t)-z*Math.sin(t),
+      b.y+b.h/2+x*Math.sin(t)+z*Math.cos(t),a+r,w,depth);
+  }
+  const x = d.width*.26;
+  return [place("Esstisch",x,15), ...[-62,0,62].flatMap(dx=>[
+    place("Stuhl",x+dx,-51),place("Stuhl",x+dx,81,180)]),
+    ...[-.21,-.34].map(u=>place("Liege",d.width*u,0,22)),
+    ...[-1,1].map(s=>place("Pflanze",s*(d.width/2-42),d.depth/2-42,0,58,58))];
 }

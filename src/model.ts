@@ -38,6 +38,8 @@ export const electricalKinds = [
 export type ElectricalKind = typeof electricalKinds[number];
 export type Electrical = Point & { kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
 export type Plan = {
+  boundary?: Point[];
+  turn?: number;
   outdoor?: import("./deck").OutdoorUnit;
   electrical?: Electrical[];
   clearance?: number;
@@ -79,6 +81,7 @@ export const colors = [
   "#c9d1c0",
 ];
 export const catalog: Record<string, number[]> = {
+  Liege: [72, 187, 35],
   Sofa: [235, 95, 78],
   Sessel: [85, 82, 75],
   Couchtisch: [85, 85, 42],
@@ -99,6 +102,10 @@ export const catalog: Record<string, number[]> = {
   WC: [40, 62, 44],
   Badewanne: [170, 75, 60],
   Dusche: [90, 90, 6],
+  Flachbildfernseher: [124, 26, 78],
+  Geschirrspüler: [60, 60, 91],
+  Backofen: [60, 60, 91],
+  Gefrierschrank: [60, 65, 185],
   Waschmaschine: [60, 60, 87],
   Trockner: [60, 65, 87],
   Wärmepumpe: [60, 60, 180],
@@ -106,6 +113,19 @@ export const catalog: Record<string, number[]> = {
   Wäscheständer: [120, 55, 100],
   Pflanze: [60, 60, 95],
 };
+export const appliances = ["Flachbildfernseher", "Waschmaschine", "Trockner", "Geschirrspüler",
+  "Kühlschrank", "Gefrierschrank", "Backofen", "Herd", "Wärmepumpe", "Speicher"];
+
+export function tvStand(items: Item[], tv: Item) {
+  if (tv.kind !== "Flachbildfernseher") return;
+  return items.find(f => {
+    if (f.kind !== "Sideboard") return false;
+    const a = f.r * Math.PI / 180, x = tv.x - f.x, y = tv.y - f.y;
+    return Math.abs(x*Math.cos(a) + y*Math.sin(a)) <= f.w/2 &&
+      Math.abs(y*Math.cos(a) - x*Math.sin(a)) <= f.d/2;
+  });
+}
+
 export const item = (
   kind: string,
   x: number,
@@ -298,6 +318,14 @@ export const garden: Plan = {
   ...original,
   name: "Garten V3",
   north: 90,
+  area: 700, plot: 20, offset: 4.7, side: 1.2,
+  deck: { enabled: true, furnished: true, side: 3, width: H, depth: 400, offset: 0 },
+  outdoor: { side: 1, offset: 666, gap: 35, width: 110, depth: 45, height: 95 },
+  electrical: [
+    [168, 663], [240, 486], [282, 181], [577, 650], [776, 650],
+    [945, 735], [951, 581], [1190, 647], [988, 180], [675, 191],
+    [1382, 185], [1463, 558], [680, 419], [946, 419], [1212, 419],
+  ].map(([x, y]) => ({ kind: "Deckenleuchte", x, y, note: "", on: false })),
   walls: [
     ...original.walls.slice(0, 4),
     wall(554, 16, 554, 344),    // 4 living / dressing
@@ -314,12 +342,13 @@ export const garden: Plan = {
     wall(1344, 344, 1344, 816), // 15 utility
     wall(548, 344, 548, 494, 0, true),
     wall(683, 494, 864, 494, 0, true),
+    wall(870, 494, 870, 644, 0, true), // open wardrobe facing the entrance
   ],
   openings: [
     { ...door(3, 433, 160, true), style: "Doppeltür" },
     win(3, 188, 245),
     { ...door(0, 310, 150), style: "Doppeltür" },
-    win(0, 676, 83), win(0, 1100, 130), win(0, 1405, 168),
+    win(0, 676, 83), { ...door(0, 1100, 130), style: "Doppeltür" }, win(0, 1405, 168),
     win(1, 165, 135), win(1, 754, 53),
     win(2, 193, 135), win(2, 562, 90),
     door(2, 760, 100, true),
@@ -335,20 +364,23 @@ export const garden: Plan = {
   ],
   labels: [
     label("Wohnen & Essen", 407, 375),
-    label("Speisekammer", 576, 650, 3),
+    label("Speisekammer", 576, 587, 3),
     label("Eingang", 782, 577, 3),
-    label("Gäste-WC", 944, 708, 4),
-    label("Flur", 993, 420),
-    label("Bad", 1225, 657, 4),
+    label("Gäste-WC", 944, 681, 4),
+    label("Garderobe", 940, 534, 3),
+    label("Flur", 1052, 420),
+    label("Bad", 1207, 586, 4),
     label("Schlafzimmer", 938, 282, 1),
-    label("Ankleide", 675, 181, 1),
-    label("Büro", 1368, 217, 1),
-    label("HWR", 1454, 551, 3),
+    label("Ankleide", 675, 235, 1),
+    label("Büro", 1368, 244, 1),
+    label("HWR", 1454, 492, 3),
   ],
   items: [
     // Open kitchen, six seats, corner sofa and terrace.
     item("Küchenzeile", 62, 673, -90, 254, 60),
-    item("Küchenzeile", 279, 770, 180, 372, 60),
+    item("Küchenzeile", 163, 770, 180, 140, 60),
+    item("Geschirrspüler", 263, 770, 180),
+    item("Küchenzeile", 379, 770, 180, 172, 60),
     item("Küchenzeile", 435, 708, 90, 63, 60),
     item("Herd", 62, 643, -90),
     item("Spüle", 193, 770, 180, 84),
@@ -362,6 +394,7 @@ export const garden: Plan = {
     item("Sessel", 224, 263, 180, 94, 88),
     item("Couchtisch", 298, 173, 0, 74),
     item("Sideboard", 527, 169, 90, 196, 40),
+    item("Flachbildfernseher", 527, 169, 90),
     item("Pflanze", 64, 66, 0, 44, 44),
     item("Pflanze", 467, 64, 0, 46, 46),
     // 35 cm shelves and a 60 cm worktop leave a 105 cm aisle.
@@ -378,9 +411,9 @@ export const garden: Plan = {
     // Walk-in dressing room with an open connection at the foot of the bed.
     item("Schrank", 590, 185, -90, 306, 60),
     item("Schrank", 760, 122, 90, 180, 60),
-    item("Doppelbett", 932, 132, 0, 180, 200),
-    item("Nachttisch", 822, 55, 0, 38, 42),
-    item("Nachttisch", 1043, 55, 0, 38, 42),
+    item("Doppelbett", 918, 132, 0, 174, 200),
+    item("Nachttisch", 816, 55, 0, 26, 42),
+    item("Nachttisch", 1020, 55, 0, 26, 42),
     item("Schrank", 1207, 125, -90, 184, 40),
     item("Schreibtisch", 1418, 70, 0, 168, 74),
     item("Stuhl", 1418, 134, 180),

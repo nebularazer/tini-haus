@@ -11,13 +11,29 @@ const columns = {
   labels: ["name", "x", "y", "floor"],
 } as const;
 
+// Append only. Existing links store the names directly.
+const itemNames = ["Sofa","Sessel","Couchtisch","Teppich","Esstisch","Stuhl","Doppelbett",
+  "Bett","Nachttisch","Schrank","Sideboard","Schreibtisch","Küchenzeile","Herd","Spüle",
+  "Kühlschrank","Waschbecken","WC","Badewanne","Dusche","Waschmaschine","Trockner",
+  "Wärmepumpe","Speicher","Wäscheständer","Pflanze","Flachbildfernseher","Geschirrspüler",
+  "Backofen","Gefrierschrank"];
+
 export async function shareLink(p: Plan) {
   const { latitude, longitude, ...data } = p;
   const compact: Record<string, unknown> = { ...data };
   for (const [key, fields] of Object.entries(columns)) {
     const rows: Record<string, unknown>[] = data[key as keyof typeof columns];
-    compact[key] = rows.map(row => fields.map(field => row[field]));
+    compact[key] = rows.map(row => fields.map(field => {
+      if (key === "items" && field === "kind") {
+        const id = itemNames.indexOf(String(row.kind));
+        if (id >= 0) return id;
+      }
+      return row[field];
+    }));
   }
+  if (p.electrical) compact.electrical = p.electrical.map(pt =>
+    pt.kind === "Deckenleuchte" && !pt.note && pt.on === false && pt.height === undefined ?
+      [pt.x,pt.y] : pt);
   const stream = new Blob([JSON.stringify(compact)]).stream()
     .pipeThrough(new CompressionStream("deflate"));
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
@@ -50,12 +66,18 @@ export async function readLink(hash: string) {
   const plan = JSON.parse(json + decoder.decode());
   delete plan.latitude;
   delete plan.longitude;
+  if (Array.isArray(plan.electrical)) {
+    if (plan.electrical.length>500) throw Error();
+    plan.electrical = plan.electrical.map((pt: unknown) => Array.isArray(pt) ?
+      {kind:"Deckenleuchte", x:pt[0], y:pt[1], note:"", on:false} : pt);
+  }
   for (const [key, fields] of Object.entries(columns)) {
     if (!Array.isArray(plan[key]) || plan[key].length > 500) throw Error();
     plan[key] = plan[key].map((row: unknown) => {
       // Earlier links predate blinds and the extractor hood.
       if (!Array.isArray(row) || (row.length !== fields.length &&
           !(key === "openings" && row.length === 10) && !(key === "items" && row.length === 7))) throw Error();
+      if (key === "items" && typeof row[0] === "number") row[0] = itemNames[row[0]];
       return Object.fromEntries(fields.map((field, i) => [field, row[i] ?? undefined]));
     });
   }

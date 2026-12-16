@@ -54,6 +54,8 @@ export function Furniture({ f }: { f: Item }) {
             />
           </>
         );
+      case "Liege":
+        return <>{box(0,0,w,d,wood,5)}{box(3,3,w-6,d-6,"#fffdf5",6)}{box(6,7,w-12,44,linen,5)}</>;
       case "Sofa":
       case "Sessel":
         return (
@@ -183,10 +185,19 @@ export function Furniture({ f }: { f: Item }) {
       case "Wäscheständer":
         return <>{box(0, 0, w, d, "none")}{Array.from({ length: 8 }, (_, j) =>
           <path key={j} d={`M0 ${d * (j + 1) / 9}h${w}`} />)}</>;
+      case "Flachbildfernseher":
+        return <>{box(w*.32, d*.18, w*.36, d*.7, "#697377", 2)}
+          {box(0, d*.32, w, d*.22, "#1c3038", 1)}</>;
+      case "Geschirrspüler":
+      case "Backofen":
+      case "Kühlschrank":
+      case "Gefrierschrank":
       case "Wärmepumpe":
       case "Trockner":
       case "Waschmaschine":
-        return <>{box(0, 0, w, d, "#e5eeec")}<path d={`M4 ${d - 6}h${w - 8}`} /></>;
+        return <>{box(0, 0, w, d, "#e5eeec")}
+          <text x={w/2} y={d*.59} textAnchor="middle" fill="#43565c" stroke="none" fontSize={Math.min(w,d)*.29}>
+            {({Waschmaschine:"WM",Trockner:"TR",Wärmepumpe:"WP",Kühlschrank:"KS",Gefrierschrank:"GS",Backofen:"BO",Geschirrspüler:"SP"})[k]}</text><path d={`M4 ${d - 6}h${w - 8}`} /></>;
       default:
         return (
           <>

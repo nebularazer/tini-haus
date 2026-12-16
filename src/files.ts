@@ -1,3 +1,4 @@
+import { validParcel } from "./parcel";
 import { mountSize } from "./mounting";
 import { bounds, deckFor, span } from "./deck";
 import { z } from "zod";
@@ -22,7 +23,7 @@ const schema = z.object({
     width: number(60, 200), depth: number(30, 100), height: number(60, 200),
   }).refine(u => u.offset + u.width <= span(u.side) + 1e-6).optional(),
   deck: z.object({
-    enabled: z.boolean(),
+    enabled: z.boolean(), furnished: z.boolean().optional(),
     side: z.int().min(0).max(3),
     width: number(80, 1608),
     depth: number(60, 800),
@@ -31,11 +32,13 @@ const schema = z.object({
   height: number(200, 500),
   north: number(0, 360),
   plot: number(10, 32),
-  area: number(100, 5000).optional(),
+  area: number(1, 360000).optional(),
+  boundary: z.array(z.object({x:number(-300,300),y:number(-300,300)})).min(3).max(64).refine(validParcel).optional(),
+  turn: number(0,359).optional(),
   latitude: number(-89, 89).optional(),
   longitude: number(-180, 180).optional(),
-  offset: number(-15, 15),
-  side: number(-10, 10),
+  offset: number(-300, 300),
+  side: number(-300, 300),
   date: z.iso.date(),
   time: number(0, 23),
   walls: z
@@ -92,6 +95,7 @@ export function validate({ version, plan }: { version: unknown; plan: unknown })
   const p = schema.parse(plan);
   if (
     version !== 1 ||
+    (!p.boundary && p.area != null && (p.area < 100 || p.area > 5000)) ||
     JSON.stringify(p.walls.slice(0, 4)) !==
       JSON.stringify(original.walls.slice(0, 4)) ||
     p.walls.some((v) => !v.zone && v.t < 4) ||

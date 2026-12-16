@@ -1,0 +1,137 @@
+import {useEffect, useRef, useState, type PointerEvent} from "react";
+import {MapPin, X, ChevronRight, Pencil, Plus, Undo2} from "lucide-react";
+import {areaOf, outside, parcel, validParcel} from "./parcel";
+import {W,H, clamp,dist,fmt,type Plan,type Point} from "./model";
+import {deckFurniture,deckFor,deckRect,unitPosition} from "./deck";
+import type {Props} from "./Canvas";
+
+export function PlotButton({p,save}:Pick<Props,"p"|"save">) {
+  const [open,setOpen]=useState(false);
+  return <>
+    <button className="deckLink" onClick={()=>setOpen(true)}><MapPin/>Lageplan bearbeiten<ChevronRight/></button>
+    {open && <Editor p={p} save={save} close={()=>setOpen(false)}/>}
+  </>;
+}
+
+function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const drag=useRef<{i:number,start:Point,at:Point}|null>(null);
+  const [points,setPoints]=useState(()=>parcel(p));
+  const [drawing,draw]=useState(false), [selected,pick]=useState(0);
+  const [center,move]=useState({x:-p.side,y:p.offset}), [turn,rotate]=useState(p.turn??0);
+  const [extent,fit]=useState(()=>Math.max(14,...points.flatMap(q=>[Math.abs(q.x),Math.abs(q.y)]),
+    Math.abs(p.offset)+8,Math.abs(p.side)+5)+4);
+  useEffect(()=>{dialog.current!.showModal()},[]);
+  const good=validParcel(points), area=areaOf(points);
+  const next={...p,offset:center.y,side:-center.x,boundary:points,turn,area:+area.toFixed(2),
+    north:(p.north+(p.turn??0)-turn+720)%360};
+  const escaped=good && outside(next,points);
+  const deck=deckFor(p), terrace=deckRect(deck), unit=p.outdoor, u=unit && unitPosition(unit);
+  const street=Math.max(...points.map(q=>q.y));
+  const text=extent*.058, radius=extent*.039;
+  function setCorner(i:number,pt:Point) {
+    setPoints(points.map((q,j)=>i===j?pt:q));
+  }
+  function position(e:PointerEvent<SVGSVGElement>) {
+    return new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse());
+  }
+  const snap=(n:number)=>clamp(Math.round(n*10)/10,-300,300);
+  function down(e:PointerEvent<SVGSVGElement>) {
+    if (!e.isPrimary) return;
+    const q=position(e), hit=(e.target as Element).closest("[data-corner],[data-house]");
+    if (drawing) {
+      if (points.length>=3 && hit?.getAttribute("data-corner")==="0" && good) { draw(false); return; }
+      if(points.length<64) {pick(points.length);setPoints([...points,{x:snap(q.x),y:snap(q.y)}]);}
+    } else if(hit) {
+      const i=Number(hit.getAttribute("data-corner")??-1);
+      if(i>=0) pick(i);
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current={i,start:q,at:i<0?center:points[i]};
+    }
+  }
+  function edit(e:PointerEvent<SVGSVGElement>) {
+    if(!drag.current || !e.isPrimary) return;
+    const {i,start,at}=drag.current, pt=position(e);
+    const q={x:snap(at.x+pt.x-start.x),y:snap(at.y+pt.y-start.y)};
+    if(i<0) move(q); else setCorner(i,q);
+  }
+  function coords(q:Point, change:(v:Point)=>void, label:string) {
+    return <div className="plotXY">{(["x","y"] as const).map(k=><label key={k}>{k.toUpperCase()} (m)
+      <input type="number" step=".1" aria-label={label+" "+k.toUpperCase()} key={q[k]}
+        defaultValue={+q[k].toFixed(3)} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}}
+        onBlur={e=>{const n=e.target.valueAsNumber;e.target.value=String(q[k]);
+          if(Number.isFinite(n))change({...q,[k]:clamp(n,-300,300)})}}/></label>)}</div>;
+  }
+  const corner=points[selected], after=points[(selected+1)%points.length];
+  return <dialog ref={dialog} className="plotDialog" onCancel={close}>
+    <div className="plotBody">
+      <svg className="parcel" viewBox={[-extent,-extent,2*extent,2*extent].join(" ")}
+        onPointerDown={down} onPointerMove={edit} onPointerUp={()=>drag.current=null} onPointerCancel={()=>drag.current=null}>
+        <defs><pattern id="landGrid" width="1" height="1" patternUnits="userSpaceOnUse">
+          <path d="M1 0H0V1" fill="none" stroke="#718a77" strokeWidth=".025" opacity=".5"/></pattern></defs>
+        <rect x={-2*extent} y={-extent} width={4*extent} height={extent*2} fill="url(#landGrid)"/>
+        {good && !drawing && <g pointerEvents="none">
+          <rect x={-2*extent} y={street+.15} width={4*extent} height={6.5} fill="#959a94"/>
+          <text x="0" y={street+2} textAnchor="middle" fill="white" fontSize={text}>Straße</text>
+        </g>}
+        <path d={points.length?"M"+points.map(q=>q.x+","+q.y).join("L")+(drawing?"":"Z"):""}
+          fill={drawing?"none":"#b9d1a1"} fillOpacity=".56" stroke={good||drawing?"#436c4e":"#ae422f"}
+          strokeWidth={extent*.006} strokeDasharray={drawing?".3 .2":undefined}/>
+        <g transform={`translate(${center.x} ${center.y}) rotate(${90+turn}) scale(.01) translate(${-W/2} ${-H/2})`}
+          data-house="" cursor="move" opacity={drawing ? .35 : 1}>
+          {deck.enabled && <rect x={terrace.x} y={terrace.y} width={terrace.w} height={terrace.h} fill="#d2a577" stroke="#936537" strokeWidth={6}/>}
+          {deckFurniture(deck).map((f,i)=><rect key={i} width={f.w} height={f.d}
+            transform={`translate(${f.x} ${f.y}) rotate(${f.r})`} rx={f.kind==="Pflanze"?30:5}
+            x={-f.w/2} y={-f.d/2} fill={f.kind==="Pflanze"?"#66824b":"#fdf5e5"} stroke="#997548" strokeWidth="3"/>)}
+          {unit && u && <rect transform={`translate(${u.x} ${u.y}) rotate(${u.rotation})`} x={-unit.width/2} y={-unit.depth/2} width={unit.width} height={unit.depth} fill="#54727c"/>}
+          <rect width={W} height={H} fill={escaped?"#ffd6c9":"#fffaf1"}/>
+          {p.walls.map((v,i)=>!v.zone&&<line key={i} x1={v.x} y1={v.y} x2={v.end.x} y2={v.end.y} stroke={escaped?"#ab3a24":"#364940"} strokeWidth={v.t}/>)}
+          {p.openings.map((o,i)=>{const v=p.walls[o.wall],a=Math.atan2(v.end.y-v.y,v.end.x-v.x);
+            return <path key={i} transform={`translate(${v.x} ${v.y}) rotate(${a*180/Math.PI})`} d={`M${o.at-o.w/2} 0h${o.w}`} stroke={o.door?"#fffaf1":"#79b3c5"} strokeWidth={v.t+1}/>})}
+          {p.labels.map((l,i)=><text key={i} x={l.x} y={l.y} textAnchor="middle" fill="#334239"
+            transform={`rotate(-90 ${l.x} ${l.y})`} fontSize={l.name.length>7?32:38}>{l.name}</text>)}
+        </g>
+        {points.map((q,i)=>{
+          const b=points[(i+1)%points.length], a=Math.atan2(b.y-q.y,b.x-q.x)*180/Math.PI;
+          return <g key={i}>
+            {(!drawing || i<points.length-1) && <text pointerEvents="none" transform={`translate(${(q.x+b.x)/2} ${(q.y+b.y)/2}) rotate(${Math.abs(a)>90?a+180:a})`}
+              y={-text*.4} textAnchor="middle" fontSize={text} stroke="#fbfcf8" strokeWidth={text*.26} paintOrder="stroke" fill="#254735">{fmt(dist(q,b))} m</text>}
+            <g data-corner={i} cursor="grab">
+              <circle cx={q.x} cy={q.y} r={radius} fill="transparent"/>
+              <circle cx={q.x} cy={q.y} r={radius*.52} stroke="#265741" strokeWidth={radius*.18} fill={i===selected?"#265741":"white"}/>
+            </g>
+          </g>})}
+        <g transform={`translate(${-extent*.83} ${-extent*.78}) rotate(${p.north+90+(p.turn??0)})`} fill="#244a35">
+          <text y={-text} transform={`rotate(${-p.north-90-(p.turn??0)} 0 ${-text*1.35})`} fontSize={text} textAnchor="middle">N</text>
+          <path transform={`scale(${text})`} d="M0 -.8L.45 .65 0 .4 -.45 .65Z"/>
+        </g>
+      </svg>
+      <div className="plotControls">
+        <div className="row"><h2>Lageplan</h2><button title="Abbrechen" onClick={close}><X/></button></div>
+        <strong>{good&&!drawing?fmt(area)+" m²":points.length+" Eckpunkte"}</strong>
+        <p>Raster 1 m · X nach rechts, Y nach unten. Bezugspunkt ist die Rastermitte.</p>
+        <div className="row"><button onClick={()=>fit(extent*.8)} disabled={extent<6}>Vergrößern</button>
+          <button onClick={()=>fit(extent*1.25)} disabled={extent>330}>Verkleinern</button></div>
+        {drawing?<><p>Grenze Punkt für Punkt antippen. Zum Abschluss den Startpunkt wählen.</p>
+          <button disabled={!points.length} onClick={()=>{pick(Math.max(0,points.length-2));setPoints(points.slice(0,-1))}}><Undo2/>Letzter Punkt</button>
+          <button disabled={!good} onClick={()=>draw(false)}>Umriss schließen</button></>:<>
+          <button className="tint" onClick={()=>{setPoints([]);pick(0);draw(true)}}><Pencil/>Neu zeichnen</button>
+          {corner && <><h3>Eckpunkt {selected+1} · zum Ändern ziehen</h3>
+            {coords(corner,q=>setCorner(selected,q),"Eckpunkt")}
+            <div className="row"><button disabled={points.length>=64} onClick={()=>{
+              const list=points.slice();list.splice(selected+1,0,{x:(corner.x+after.x)/2,y:(corner.y+after.y)/2});
+              setPoints(list);pick(selected+1);
+            }}><Plus/>Punkt danach</button>
+            <button disabled={points.length<=3} onClick={()=>{setPoints(points.filter((_,i)=>i!==selected));pick(0)}}>Entfernen</button></div></>}
+          <h3>Bodenplatte · 16,08 × 8,32 m</h3>
+          <p>Haus ziehen oder Mittelpunkt eingeben.</p>
+          {coords(center,move,"Haus")}
+          <label>Drehung · {turn}°<input type="range" min="0" max="359" value={turn} onChange={e=>rotate(+e.target.value)}/></label>
+        </>}
+        {!good&&points.length>=3 && <p role="alert">Grenze prüfen. Kanten dürfen sich nicht kreuzen.</p>}
+        {escaped && !drawing && <p role="alert">Bodenplatte ragt über die Grenze hinaus.</p>}
+        <button className="active" disabled={!good||drawing} onClick={()=>{save(next);close()}}>Lageplan übernehmen</button>
+      </div>
+    </div>
+  </dialog>
+}

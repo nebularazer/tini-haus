@@ -1,9 +1,10 @@
+import { parcel, housePoint } from "./parcel";
 import { blindMesh } from "./blindMesh";
-import { deckFor, deckRect, unitPosition } from "./deck";
+import { deckFurniture, deckFor, deckRect, unitPosition } from "./deck";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { hasBlind, W, H, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
+import { tvStand, hasBlind, W, H, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
 import type { Room } from "./rooms";
 export function world(
   p: Plan,
@@ -259,7 +260,7 @@ export function world(
     }
     wall(start, len(v));
   });
-  for (const f of p.items) {
+  for (const f of [...p.items,...deckFurniture(deck)]) {
     const { kind: k, w, d, h } = f;
     origin(f.x, f.y, (f.r * Math.PI) / 180);
     const legs = (top: number, inset = 0.41) => {
@@ -268,6 +269,12 @@ export function world(
           box(x * w * inset, 0.6, z * d * inset, 5, top, 5, dark);
     };
     switch (k) {
+      case "Liege":
+        legs(26);
+        box(0,24,0,w,5,d,wood,2);
+        box(0,29,0,w-4,9,d-4,linen,3);
+        box(0,38,-d*.34,w-8,8,45,white,3);
+        break;
       case "Teppich":
         box(0, 1, 0, w, h, d, "#d5c9b5");
         break;
@@ -388,6 +395,41 @@ export function world(
               "#505350",
             );
         break;
+      case "Flachbildfernseher": {
+        const base = tvStand(p.items, f)?.h ?? 0;
+        box(0, base, 0, w*.37, 1.6, d*.77, "#394349", .6);
+        box(0, base+1, 0, w*.085, h*.14, 5, "#30363b");
+        box(0, base+h*.1, 0, w, h*.9, 4, "#191c22", 1);
+        box(0, base+h*.1+1.3, 2, w-2.6, h*.9-3, .4, "#25313c");
+        box(w*.44, base+h*.1+.5, 2, 1, .4, .4, "#ed8462");
+        break;
+      }
+      case "Waschmaschine":
+      case "Trockner":
+      case "Kühlschrank":
+      case "Gefrierschrank":
+      case "Backofen":
+      case "Geschirrspüler": {
+        const front = d/2;
+        box(0, 1, 0, w, h-1, d, "#e7ebe9", 1.4);
+        box(0, 3, front, w-2, h-5, 1, white, .4);
+        if (k === "Kühlschrank" || k === "Gefrierschrank") {
+          box(-w*.38, h*.45, front+2, 2, 39, 3, "#747d81", .7);
+          box(0, h*.32, front+1, w-1, 1, .2, "#7b8182");
+          break;
+        }
+        box(0, h-13, front+1, w-2, 10, .7, "#b8c2c1");
+        box(w*.2, h-11, front+2, w*.32, 6, 1, "#394449");
+        if (k === "Waschmaschine" || k === "Trockner") {
+          for (const [j, tint] of ["#b2bcbd","#27353c","#52636b"].entries())
+            add(new T.CylinderGeometry(w*(.34-.045*j),w*(.34-.045*j),1,32).rotateX(Math.PI/2),
+              tint,0,h*.45,front+1+j);
+        } else {
+          if (k === "Backofen") box(0,h*.15,front+1,w-5,h*.62,1,"#303a41",1);
+          box(0,h-18,front+2,w*.78,2,3,"#677171",.6);
+        }
+        break;
+      }
       case "Speicher":
         add(new T.CylinderGeometry(w / 2, w / 2, h, 24).scale(1, 1, d / w), white, 0, h / 2, 0);
         break;
@@ -399,7 +441,7 @@ export function world(
           box(x * w * 0.41, h, 0, 2, 2, d, white);
         break;
       default: {
-        box(0, 1, 0, w, h - 2, d, k === "Waschmaschine" ? white : wood);
+        box(0, 1, 0, w, h - 2, d, wood);
         const n = Math.max(1, Math.round(w / 60));
         for (let i = 0; i < n; i++)
           box(
@@ -411,8 +453,7 @@ export function world(
             2,
             k === "Schrank" ? linen : white,
           );
-        if (k === "Waschmaschine" || k === "Trockner")
-          ball(0, h * 0.46, d / 2, w * 0.33, w * 0.33, 4, "#596161");
+
         box(0, h - 3, 0, w + 1, 3, d + 1, k === "Küchenzeile" ? linen : wood);
       }
     }
@@ -506,44 +547,79 @@ export function world(
     cap(ridge[0], ridge[1]);
   }
   if (site || walk) {
-    const l = ((p.area ?? 800) * 100) / p.plot,
-      d = p.plot * 100;
-    origin(W / 2 - p.offset * 100, H / 2 - p.side * 100);
-    box(0, -37, 0, 30000, 10, 30000, "#96ac77");
-    box(0, -27, 0, l, 8, d, "#aec28b");
-    box(l / 2 + 360, -26, 0, 610, 8, 28000, "#99988c");
-    for (const s of [-1, 1]) {
-      box(0, -21, (s * d) / 2, l, 40, 18, "#798c59");
-      for (let j = 0; j < 12; j++) {
-        const x = (j - 5.5) * 375,
-          z = s * (d / 2 + 230 + Math.sin(j * 31) * 145),
-          h = 420 + 150 * Math.sin(j * 45 + s);
-        box(x, -30, z, 29, h, 29, "#79614a");
-        for (let i = 0; i < 6; i++)
-          ball(
-            x + 100 * Math.cos(i * 5),
-            h + i * 26,
-            z + 100 * Math.sin(i * 5),
-            160,
-            180,
-            158,
-            ["#65814b", "#779451", "#97aa61"][i % 3],
-            true,
-          );
-      }
-      for (let j = 0; j < 3; j++) {
-        box(
-          j * 1530 - 1580,
-          -28,
-          s * (d / 2 + 1200),
-          1050,
-          390,
-          780,
-          "#e1d6be",
-        );
-        box(j * 1530 - 1580, 360, s * (d / 2 + 1200), 1110, 90, 850, "#756359");
+    const outline = parcel(p);
+    const local = outline.map(q=>housePoint(p,q));
+    const lawn = new T.Shape(local.map(q=>new T.Vector2(q.x,-q.y)));
+    box(W/2,-38,H/2,120000,11,120000,"#99b17d");
+    add(new T.ShapeGeometry(lawn).rotateX(-Math.PI/2),"#b2c88c",0,-19,0);
+    const street = Math.max(...outline.map(q=>q.y));
+    const road = housePoint(p,{x:0,y:street+3.4});
+    origin(road.x,road.y,-(90+(p.turn??0))*Math.PI/180);
+    box(0,-28,0,100000,10,650,"#989993");
+    for(let i=-16;i<=16;i++) box(i*560,-18,0,240,1,10,"#eee9df");
+    origin();
+    // Walkway from the garden past the main entrance to the frontage.
+    const edge = H+75;
+    let end = Infinity;
+    for(const [i,a] of local.entries()) {
+      const b=local[(i+1)%local.length];
+      if ((a.y>edge)!==(b.y>edge)) {
+        const x=a.x+(edge-a.y)*(b.x-a.x)/(b.y-a.y);
+        if(x>W) end=Math.min(end,x);
       }
     }
+    if (Number.isFinite(end) && p.openings.some(o=>o.wall===2 && o.door)) {
+      const start = deck.enabled && deck.side===3 ? -deck.depth : 0;
+      box((start+end)/2,-20,edge,end-start,3,150,"#d4d0c4");
+      for(let x=start;x<Math.min(end,start+6000);x+=60) box(x,-17,edge,1,.4,150,"#a5a599");
+    }
+    // Sparse deciduous crowns and low clusters, with a clear street entrance.
+    let seed=873;
+    const random=()=>((seed=seed*16807%2147483647)/2147483647);
+    function tree(x:number,z:number) {
+      const h=285+random()*260, r=105+random()*73;
+      const palette = random()<.5 ? ["#63814c","#759359","#90a963"] : ["#547454","#678862","#82a271"];
+      add(new T.CylinderGeometry(8,16,h*.75,8),"#755841",x,h*.375-22,z);
+      for(let k=0;k<5;k++) {
+        const a=k*2.4, dx=Math.cos(a)*r*.53, dz=Math.sin(a)*r*.53;
+        const branch = new T.Vector3(dx,h*.31,dz);
+        const limb = new T.CylinderGeometry(3,8,branch.length(),6);
+        limb.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),branch.clone().normalize()));
+        add(limb,"#735a43",x+dx/2,h*.49-22,z+dz/2);
+        const s=r*(.48+random()*.28);
+        ball(x+dx,h*.72+random()*55,z+dz,s,s*1.25,s,palette[k%2],true);
+      }
+      ball(x,h*.89,z,r*.72,r*.85,r*.7,palette[2],true);
+    }
+    const sign = local.reduce((sum,a,i)=>sum+a.x*local[(i+1)%local.length].y-a.y*local[(i+1)%local.length].x,0)>0?1:-1;
+    const trees: {x:number;y:number}[] = [];
+    let plants = 0;
+    local.forEach((a,i)=>{
+      const b=local[(i+1)%local.length], dx=b.x-a.x,dz=b.y-a.y,l=Math.hypot(dx,dz);
+      origin((a.x+b.x)/2,(a.y+b.y)/2,Math.atan2(dz,dx));
+      box(0,-20,0,l,5,8,"#708657");
+      origin();
+      if((outline[i].y+outline[(i+1)%local.length].y)/2>street-1) return;
+      const count=Math.min(36,Math.floor(l/115));
+      for(let k=0;k<count;k++) {
+        if (plants++ >= 150) break;
+        const t=(k+.25+random()*.5)/count;
+        const x=a.x+dx*t-sign*dz/l*40, z=a.y+dz*t+sign*dx/l*40;
+        if(x>-500 && x<W+200 && z>-140 && z<H+190) continue;
+        if(k%7===2 && trees.every(q=>Math.hypot(x-q.x,z-q.y)>530)) {
+          tree(x,z); trees.push({x,y:z});
+        } else if(random()>.23) {
+          const s=38+random()*48;
+          ball(x,s*.43-12,z,s,s*.75,s*.85,random()<.5?"#819a51":"#64894a",true);
+          ball(x+s*.56,s*.26-14,z+12,s*.73,s*.58,s*.62,"#8ba858",true);
+          if(k%5===1) for(let j=0;j<7;j++) {
+            const a = j*2.4, r = s*.34;
+            add(new T.IcosahedronGeometry(10+random()*6),i%2?"#fff1c8":"#dfafba",
+              x+r*Math.sin(a),s*1.12-11+random()*9,z+r*Math.cos(a));
+          }
+        }
+      }
+    });
   } else box(W / 2, -34, H / 2, 18000, 11, 18000, "#e2e7df");
   const mesh = new T.Mesh(
     mergeGeometries(parts),

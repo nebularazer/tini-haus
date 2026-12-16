@@ -1,3 +1,4 @@
+import { parcel, housePoint } from "./parcel";
 import { bounds, deckFor, deckRect } from "./deck";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
@@ -173,7 +174,7 @@ export default function Scene({
     if (orbit) {
       orbit.maxPolarAngle = Math.PI * 0.49;
       orbit.minDistance = 120;
-      orbit.maxDistance = 9500;
+      orbit.maxDistance = site ? 30000 : 9500;
       orbit.addEventListener("change", render);
     }
     light.current = (plan) => {
@@ -208,9 +209,13 @@ export default function Scene({
     resize();
     reset.current = () => {
       if (orbit) {
-        const d = Math.max(2100, 3040 / camera.aspect) * (site ? 2.2 :
+        const corners = parcel(p).map(pt=>housePoint(p,pt));
+        const xs = corners.map(pt=>pt.x), zs = corners.map(pt=>pt.y);
+        const cx=(Math.min(...xs)+Math.max(...xs))/2, cz=(Math.min(...zs)+Math.max(...zs))/2;
+        const reach = Math.max(...corners.map(pt=>Math.hypot(pt.x-cx,pt.y-cz)));
+        const d = Math.max(2100, 3040 / camera.aspect) * (site ? Math.max(1.35,reach/880) :
           Math.max(footprint.width / 1608, footprint.height / 832));
-        orbit.target.set(site ? 804 : footprint.left + footprint.width / 2, roof ? 185 : 70, site ? 416 : footprint.top + footprint.height / 2);
+        orbit.target.set(site ? cx : footprint.left + footprint.width / 2, roof ? 185 : 70, site ? cz : footprint.top + footprint.height / 2);
         const direction = roof
           ? new T.Vector3(-0.4, site ? 0.62 : 0.36, 0.85)
           : new T.Vector3(-0.14, 0.86, 0.54);
@@ -397,7 +402,7 @@ export default function Scene({
     geometryKey,
     deviceKey,
     p.height,
-    p.plot,
+    p.plot, p.turn, p.boundary,
     p.deck,
     p.outdoor,
     p.area,

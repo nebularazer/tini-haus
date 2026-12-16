@@ -731,3 +731,17 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .lightStudy header {display:flex; align-items:center; gap:20px; padding:0 18px; height:56px}
 .lightStudy output {font-size:14px; font-variant-numeric:tabular-nums; margin-right:auto}
 .lightStudy canvas {display:block; width:100%; height:auto; max-height:80vh; object-fit:contain; background:#14241d}
+.plotDialog {padding:0; border:none; border-radius:18px; color:#27372e; width:min(1130px,96vw); max-width:96vw; max-height:94dvh}
+.plotDialog::backdrop {background:#162c25a6}
+.plotBody {display:grid; grid-template-columns: minmax(0,1fr) 302px; height:min(850px,92dvh)}
+.parcel {background:#f3f6ed; width:100%; height:100%; touch-action:none; user-select:none; -webkit-user-select:none}
+.plotControls {overflow:auto; padding:20px; background:white}
+.plotControls h3 {margin:16px 0 6px}
+.plotControls p {margin:6px 0 12px}
+.plotControls [role=alert] {color:#b03b24}
+.plotControls > button {width:100%; margin-top:10px}
+.plotControls label {display:block; margin-top:8px}
+.plotControls input {display:block; width:100%; min-width:0}
+.plotXY {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.plotControls button.active {background:#295940;color:white}
+@media(max-width:740px){.plotBody{grid-template-columns:1fr;grid-template-rows:52% 48%}.plotControls {padding:12px 20px}}

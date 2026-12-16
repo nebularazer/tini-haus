@@ -33,15 +33,22 @@ Für Pages aus einem privaten persönlichen Repository ist GitHub Pro erforderli
 
 Im Menü unter dem Entwurfsnamen legt **Neu aus Vorlage** für jede Variante eine eigene bearbeitbare Kopie an. Nach dem ersten Start öffnet der Planer den zuletzt gewählten Entwurf.
 
+## Lageplan und Ausstattung
+
+- **Lageplan bearbeiten** zeigt die Bodenplatte mit Garten oben. Mit **Neu zeichnen** die Grenzen nacheinander antippen und am Startpunkt schließen. Eckpunkte lassen sich ziehen, ergänzen, entfernen und in Metern eingeben. Die Fläche wird automatisch berechnet.
+- Die Platte ziehen, ihren Mittelpunkt eingeben oder den Winkel einstellen. Eine rote Markierung warnt, wenn die Platte über die Grenze ragt. **Lageplan übernehmen** speichert alle Änderungen zusammen. Die Grundstücksansicht in 3D und der Rundgang übernehmen die Grundstücksform. Straße, Weg und Vegetation sind illustrative Beispiele.
+- Unter **Möbel → Elektrogeräte** lassen sich Haushaltsgeräte und Fernseher platzieren. Der Fernseher wird beim Aufstellen auf einem Sideboard mit diesem bewegt.
+- Garten V3 enthält 15 zunächst ausgeschaltete Deckenleuchten. Bestehende Entwürfe bleiben erhalten. Die aktuelle Fassung lässt sich über **Neu aus Vorlage → Garten V3** öffnen.
+
 ## Terrasse und Öffnungen
 
-- Die Holzterrasse startet mit 3,20 × 2,00 m vor der Terrassentür. Im Grundriss entlang der Fassade ziehen oder über **Terrasse** Hausseite, Breite, Tiefe und Abstand in Zentimetern einstellen. Die Terrasse zählt nicht zur Innenfläche.
+- Garten V3 hat eine möblierte Holzterrasse von 8,32 × 4,00 m. Die Vorlage Standard startet mit 3,20 × 2,00 m. Im Grundriss entlang der Fassade ziehen oder über **Terrasse** Hausseite, Breite, Tiefe und Abstand in Zentimetern einstellen. Die Terrasse zählt nicht zur Innenfläche.
 - Türen und Fenster im Grundriss auswählen. **Öffnungsrichtung** und **Anschlag** beziehen sich auf die Planansicht. Bei Schiebetüren sind Laufseite und Schieberichtung einstellbar. Fenster können fest, ein- oder zweiflügelig sein.
 - In beiden 3D-Ansichten zeigt **Türen** die geöffneten Türblätter. **Fenster öffnen** zeigt bewegliche Flügel mit 30° Öffnungswinkel. Im Rundgang führt **Standort → Terrasse** auf das Holzdeck.
 
 ## Schatten
 
-In der 3D-Ansicht und im Rundgang sind **Schatten** standardmäßig aktiv. Datum, Uhrzeit und Nordrichtung bestimmen das direkte Sonnenlicht. Ohne Dach fällt Licht auch von oben in die Räume. Den tatsächlichen Lichteinfall durch die Öffnungen am besten im Rundgang beurteilen.
+In der 3D-Ansicht und im Rundgang sind **Schatten** standardmäßig aktiv. Datum, Uhrzeit und Nordrichtung bestimmen das direkte Sonnenlicht. Auch das ausgeblendete Dach blockiert das direkte Sonnenlicht. Den tatsächlichen Lichteinfall durch die Öffnungen am besten im Rundgang beurteilen.
 
 Für weichere Übergänge in Ecken und unter Möbeln ergänzt der Planer die Sonnenschatten auf unterstützten Geräten durch Umgebungsverdeckung (GTAO). Diese Schattierung berücksichtigt die aktuell sichtbaren Oberflächen. Auf langsameren Geräten lässt sich die Darstellung über **Schatten** vereinfachen.
 
@@ -63,7 +70,7 @@ Für weichere Übergänge in Ecken und unter Möbeln ergänzt der Planer die Son
 - **Montagehöhe** bezeichnet die Mitte des Anschlusses oder Rahmens über dem Fußboden. Den Punkt im Grundriss oder direkt am 3D-Modell auswählen und die Höhe in cm eingeben. **Weitere platzieren** übernimmt die gewählte Höhe. **Auto** verwendet Vorschauwerte, zum Beispiel 30 cm für Steckdosen und 105 cm für Schalter. In der PDF-Liste sind automatische Werte als solche gekennzeichnet.
 - **Wandposition** wird bei aktivem Einrasten bis 35 cm Entfernung auf die nächste passende Wandfläche gelegt. Dabei zählen die gewählte Seite und die Höhe von Türen und Fenstern. Frei platzierte Symbole behalten ihre Koordinaten. Die 3D-Vorschau projiziert sie auf die nächste geeignete Wandfläche. **An Wand setzen** übernimmt diese Position für Grundriss und PDF. Nach Wandänderungen die Zuordnung prüfen.
 - **Elektro → Kombirahmen** kombiniert 1–12 Einsätze in einer horizontalen oder vertikalen Reihe. Die Auswahl startet mit drei Steckdosen und einer Netzwerkdose. Reihenfolge mit den Pfeilen ändern, den Rahmen platzieren und danach jederzeit bearbeiten. Jalousie- und Markisenschalter stehen für Auf/Ab-Doppeltaster. Die Übersicht zeigt die Anzahl der Einsätze im Symbol, ab 220 % Zoom sind die Einsätze einzeln sichtbar. Im 3D-Modell sind die Maße angenähert. Die Anschlussliste im PDF enthält die Reihenfolge der Einsätze.
-- **Teilen → Link kopieren** speichert eine Momentaufnahme im Link. Wer ihn öffnet, erhält eine eigene lokale Kopie. Nach dem Einlesen entfernt die App die Plandaten aus der Adresszeile. Die Koordinaten bleiben privat. Namen, Maße und übrige Einstellungen sind im Link lesbar. Für andere Geräte den Link auf der veröffentlichten Seite erstellen.
+- **Teilen → Link kopieren** speichert eine Momentaufnahme im Link. Wer ihn öffnet, erhält eine eigene lokale Kopie. Nach dem Einlesen entfernt die App die Plandaten aus der Adresszeile. Breiten- und Längengrad bleiben privat. Namen, Grundstücksumriss, Maße und übrige Einstellungen sind im Link lesbar. Für andere Geräte den Link auf der veröffentlichten Seite erstellen.
 - Alle drei Vorlagen passen in 2.048 Zeichen. Ab 8.001 Zeichen warnt die App vor möglicher Kürzung durch andere Programme. Über 65.536 Zeichen bitte eine Projektdatei nutzen. Diese enthält auch die Standortkoordinaten.
 - **Exportieren → Projekt exportieren** speichert den aktuellen Entwurf als JSON. **Projekt importieren** fügt eine Kopie hinzu. Änderungen werden nicht zwischen Geräten synchronisiert.
 - **Grundriss als PDF** erzeugt einen möblierten Grundriss, einen Wandplan und Maßtabellen für Räume, Wände und Öffnungen. Bei vorhandenen Elektropunkten folgen ein nummerierter Elektroplan und die Anschlussliste. Auf A3 quer mit 100 % ohne Seitenanpassung drucken. Der Maßstab der ersten Seite hängt von der Terrassengröße ab. Den aufgedruckten Maßstab prüfen. Bei 1:50 muss der Kontrollbalken für 1 m genau 20 mm messen.

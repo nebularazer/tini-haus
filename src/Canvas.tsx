@@ -4,7 +4,7 @@ import { bounds, deckFor, span, unitAt, unitPosition } from "./deck";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Drawing, Dim, green, type Sel } from "./Drawing";
 import {
-  W,
+  tvStand, W,
   H,
   clamp,
   dist,
@@ -93,6 +93,8 @@ export function Canvas({
   const screen = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
   function place(kind: string, q: Point) {
     const f = item(kind, round(q.x), round(q.y));
+    const stand = tvStand(p.items,f);
+    if (stand) Object.assign(f,{x:stand.x,y:stand.y,r:stand.r});
     save({ ...p, items: [...p.items, f] });
     select({ type: "items", i: p.items.length });
   }
@@ -228,7 +230,15 @@ export function Canvas({
       pt.y = clamp(round(pt.y + q.y - start.y), 0, H);
       if (snap) snapDevice(p, pt);
     }
-    if (s.type === "items") Object.assign(n.items[i], shift(p.items[i]));
+    if (s.type === "items") {
+      const moved=n.items[i];
+      Object.assign(moved,shift(p.items[i]));
+      const support=tvStand(p.items,moved);
+      if (support && snap) Object.assign(moved,{x:support.x,y:support.y,r:support.r});
+      if (moved.kind==="Sideboard") p.items.forEach((f,j)=>{
+        if (tvStand(p.items,f) === p.items[i]) Object.assign(n.items[j],{x:moved.x,y:moved.y,r:moved.r});
+      });
+    }
     if (s.type === "rooms") {
       const r = rs[i];
       const pt = shift(r);
