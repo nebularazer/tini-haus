@@ -181,7 +181,9 @@ try {
     assert.equal(await toggle.getAttribute("aria-pressed"), "true");
   }
   const shadeButton = page.getByRole("button", { name: "Alle schließen", exact: true });
+  const originalCanvas = await page.locator(".scene canvas").elementHandle();
   await shadeButton.click();
+  assert.ok(await originalCanvas.evaluate(el => el.isConnected));
   const closed = (await plans())[1].openings;
   assert.ok(closed.every(o => o.door ? o.blindClosed === undefined : o.blindClosed));
   assert.equal(closed.find(o => o.at === 676).blind, "ZIP-Screen");
@@ -196,9 +198,9 @@ try {
   await click("Rundgang");
   await click("Alle öffnen");
   assert.ok((await plans())[1].openings.every(o => !o.blindClosed));
-  await page.locator(".scene select").selectOption("deck");
-  await page.locator(".scene select").selectOption("outside");
-  await page.locator(".scene select").selectOption("0");
+  await page.getByLabel("Standort", { exact: true }).selectOption("deck");
+  await page.getByLabel("Standort", { exact: true }).selectOption("outside");
+  await page.getByLabel("Standort", { exact: true }).selectOption("0");
   await page.keyboard.down("w");
   await page.waitForTimeout(300);
   await page.keyboard.up("w");

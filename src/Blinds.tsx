@@ -6,7 +6,7 @@ export function BlindControls({ opening, change }: {
 }) {
   return <div className="blindControls">
     <label className="field">Sonnenschutz
-      <select value={opening.blind ?? "Rollladen"} onChange={e => change({ blind: e.target.value as Opening["blind"] })}>
+      <select aria-label="Sonnenschutz" value={opening.blind ?? "Rollladen"} onChange={e => change({ blind: e.target.value as Opening["blind"] })}>
         <option value="Rollladen">Rollladen · blickdicht</option>
         <option value="ZIP-Screen">ZIP-Screen · teiltransparent</option>
       </select>
