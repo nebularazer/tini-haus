@@ -71,7 +71,9 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
             float facing = margin.x < margin.y ? inwardView.x : inwardView.y;
             float depth = min(margin.x, margin.y);
             float interior = facing > 0.0 ? smoothstep(0.0, 3.0, depth) : smoothstep(18.0, 30.0, depth);
-            outgoingLight *= mix(1.0, texture2D(roomLight, floorUV).r, interior);
+            // Blinds dim incoming daylight, leaving light emitted by the fixture intact.
+            float daylightFactor = mix(1.0, texture2D(roomLight, floorUV).r, interior);
+            outgoingLight = mix(totalEmissiveRadiance, outgoingLight, daylightFactor);
             vec3 localNormal = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
             float bounce = 0.55 + 0.45 * localNormal.y;
             outgoingLight += diffuseColor.rgb * vec3(1.0, 0.79, 0.55) * bounce * interior * texture2D(lampLight, floorUV).r;
