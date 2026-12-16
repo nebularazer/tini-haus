@@ -1,0 +1,43 @@
+# Tini Haus
+
+Deutschsprachiger Entwurfsplaner für den ScanHaus SH 105 B XXL. React, TypeScript, SVG und Three.js laufen im Browser. Der Planer braucht weder Konto noch Serveranwendung.
+
+## Lokal starten
+
+Für die fertige Version reicht Python 3. Im Projektordner mit vorhandenem `dist` ausführen.
+
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
+```
+
+[Planer öffnen](http://127.0.0.1:8080/). Mit Strg+C beenden. Der Server stellt nur den fertigen Build auf diesem Rechner bereit. Für gespeicherte Entwürfe immer dieselbe Adresse und dasselbe Browserprofil verwenden.
+
+Nach einem frischen Git-Checkout fehlt das generierte Verzeichnis `dist`. Den ZIP-Build aus GitHub Actions in `dist` entpacken oder den Produktionsbuild in einer geeigneten Entwicklungsumgebung mit Node.js 24 über `npm ci` und `npm run build` erstellen. Bei einer ZIP-Datei mit der `index.html` direkt im entpackten Ordner diesen Ordner anstelle von `dist` angeben.
+
+## GitHub Pages
+
+1. Den Quellcode mit dem mitgelieferten Workflow in ein GitHub-Repository auf den Branch `main` übertragen.
+2. Unter **Settings → Pages → Build and deployment → Source** die Option **GitHub Actions** wählen.
+3. Unter **Actions → GitHub Pages** den Workflow zum Veröffentlichen manuell starten. Pushes auf `main` erzeugen nur das herunterladbare Artefakt **Tini-Haus**. Für Pages aus einem privaten persönlichen Repository ist GitHub Pro erforderlich.
+
+Der Workflow veröffentlicht nur den Inhalt von `dist`. Relative URLs unterstützen Unterverzeichnisse. Persönliche Entwürfe und Projektdateien gehören nicht ins Repository.
+
+## Entwerfen und teilen
+
+- Über den Entwurfsnamen umbenennen, kopieren oder mit einer frischen Vorlage beginnen. Änderungen werden im Browser auf diesem Gerät gespeichert. Vor dem Löschen von Browserdaten eine Projektdatei sichern.
+- **Wand** zeichnet zwischen zwei Punkten. Die **Zone** trennt offene Bereiche rechnerisch. Das Magnetsymbol schaltet das 5-cm-Raster und das Einrasten an Wänden aus. Die freie Eingabe arbeitet in ganzen Zentimetern.
+- Eine Innenwand auswählen, ziehen oder über ihre Endpunkte ändern. Im Seitenbereich lassen sich die Koordinaten eingeben. Beim Löschen entfallen auch zugehörige Öffnungen. Die Außenkontur ist fest.
+- Mit **Tür** oder **Fenster** auf eine Wand tippen. Danach Öffnung auswählen, entlang der Wand ziehen oder Maße eingeben. Der Abstand zur Öffnungsmitte beginnt am Wandanfang.
+- Möbel aus der Liste ziehen oder antippen und platzieren. Die Größe ist veränderbar. Über das Ebenensymbol Möbel oder Beschriftungen ausblenden, um verdeckte Objekte zu erreichen.
+- Einen Raum antippen, um den Namen und den Boden zu ändern. Raumgrenzen folgen den Wänden. Namen und Beläge sind an die Position der Beschriftung gebunden. Nach größeren Umbauten die Zuordnung prüfen.
+- In der Hausübersicht öffnet das Reglersymbol die Einstellungen. In **3D-Ansicht** mit Maus oder Finger drehen und zoomen. **Grundstück** und **Dach** sind separat zuschaltbar. In **Rundgang** zum Umsehen ziehen und mit WASD, Pfeiltasten oder Bildschirmtasten gehen. Türen stehen offen. Möbel sind durchquerbar.
+- **Exportieren → Projekt exportieren** speichert den aktuellen Entwurf als JSON. **Projekt importieren** fügt eine Kopie hinzu. Änderungen werden nicht zwischen Geräten synchronisiert.
+- **Grundriss als PDF** erzeugt einen möblierten Grundriss, einen Wandplan und Maßtabellen. Auf A3 quer mit 100 % ohne Seitenanpassung drucken. Der Kontrollbalken für 1 m muss 20 mm messen.
+
+## Genauigkeit
+
+16,08 × 8,32 m sind vorgegeben. Die restliche Geometrie wurde aus einem Foto angenähert. Startwerte sind 32 cm Außenwand, 12 cm Innenwand, 250 cm lichte Raumhöhe und bei normalen Fenstern 90 cm Brüstung sowie 125 cm Fensterhöhe. Die Raumflächen sind geometrische Näherungen innerhalb der Wände und keine Wohnflächenberechnung nach WoFlV. Möbel, Durchgänge, Statik, Energiestandard und Genehmigungsfähigkeit werden nicht geprüft.
+
+Die [ScanHaus-Baubeschreibung](https://www.scanhaus.de/energie-ausstattung/bauleistungsbeschreibung) verweist für Anzahl und Abmessungen von Fenstern auf die technischen Zeichnungen. [Individuelle Änderungen](https://www.scanhaus.de/ihre-vorteile/individuelles-fertighaus-bauen) einschließlich Kosten direkt mit ScanHaus abgleichen.
+
+Die Szene zeigt ein fiktives Beispielgrundstück. Fläche, Breite, Ausrichtung und Sonnenstand lassen sich lokal einstellen. Die Uhrzeit gilt für Mitteleuropa. Eigene Koordinaten und Grundstücksmaße werden mit der JSON-Projektdatei exportiert. Diese Datei nur mit vertrauten Personen teilen.

@@ -1,0 +1,385 @@
+import * as T from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { W, H, len, angle, colors, type Plan } from "./model";
+import type { Room } from "./rooms";
+export function world(
+  p: Plan,
+  rooms: Room[],
+  walk: boolean,
+  site: boolean,
+  roof: boolean,
+) {
+  const scene = new T.Scene();
+  scene.background = new T.Color(walk || site ? "#c5deea" : "#e9ede6");
+  scene.fog = new T.FogExp2(scene.background, walk ? 0.0002 : 0.000032);
+  const parts: T.BufferGeometry[] = [];
+  let transform = new T.Matrix4();
+  function origin(x = 0, z = 0, a = 0) {
+    transform.makeRotationY(-a).setPosition(x, 0, z);
+  }
+  function add(
+    g: T.BufferGeometry,
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+  ) {
+    if (g.index) g = g.toNonIndexed();
+    g.translate(x, y, z).applyMatrix4(transform);
+    const c = new T.Color(color),
+      n = g.attributes.position.count,
+      arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.toArray(arr, i * 3);
+    g.setAttribute("color", new T.BufferAttribute(arr, 3));
+    g.deleteAttribute("uv");
+    parts.push(g);
+  }
+  function box(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    c: string,
+    r = 0,
+  ) {
+    if (w <= 0 || h <= 0 || d <= 0) return;
+    add(
+      r ? new RoundedBoxGeometry(w, h, d, 1, r) : new T.BoxGeometry(w, h, d),
+      c,
+      x,
+      y + h / 2,
+      z,
+    );
+  }
+  function ball(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    c: string,
+    rough = false,
+  ) {
+    const g = rough
+      ? new T.DodecahedronGeometry(1, 1)
+      : new T.SphereGeometry(1, 14, 9);
+    add(g.scale(w, h, d), c, x, y, z);
+  }
+  const white = "#fbf8ee",
+    wood = "#c29b70",
+    dark = "#504539",
+    sage = "#879984",
+    linen = "#e9e3d6";
+  box(W / 2, -22, H / 2, W, 22, H, "#bbb3a5");
+  const textures = new Map<number, T.CanvasTexture>();
+  for (const r of rooms) {
+    const f = r.floor;
+    if (!textures.has(f)) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1024;
+      const c = canvas.getContext("2d")!;
+      c.fillStyle = colors[f];
+      c.fillRect(0, 0, 1024, 1024);
+      if (f < 5) {
+        const step = f < 3 ? 64 : 256;
+        for (let y = 0; y < 1024; y += step)
+          for (
+            let x = f < 3 ? -((y / 64) * 201) % 512 : 0;
+            x < 1024;
+            x += f < 3 ? 512 : 256
+          ) {
+            const w = f < 3 ? 512 : 256;
+            c.fillStyle = "rgba(100,50,12," + Math.random() * 0.11 + ")";
+            c.fillRect(x, y, w, step);
+            c.strokeStyle = f < 3 ? "#85664e66" : "#ffffffae";
+            c.lineWidth = f < 3 ? 2 : 5;
+            c.strokeRect(x, y, w, step);
+            if (f < 3)
+              for (let j = 0; j < 20; j++) {
+                c.fillStyle = "#7755330d";
+                c.fillRect(
+                  x + Math.random() * 180,
+                  y + Math.random() * step,
+                  Math.random() * 300,
+                  2,
+                );
+              }
+          }
+      }
+      const map = new T.CanvasTexture(canvas);
+      map.wrapS = map.wrapT = T.RepeatWrapping;
+      map.repeat.setScalar(1 / 288);
+      map.colorSpace = T.SRGBColorSpace;
+      map.anisotropy = 4;
+      textures.set(f, map);
+    }
+    const paths = r.poly.map((ring) =>
+      ring.map(([x, y]) => new T.Vector2(x, -y)),
+    );
+    const shape = new T.Shape(paths[0]);
+    shape.holes = paths.slice(1).map((a) => new T.Path(a));
+    const mesh = new T.Mesh(
+      new T.ShapeGeometry(shape).rotateX(-Math.PI / 2),
+      new T.MeshStandardMaterial({ map: textures.get(f) }),
+    );
+    mesh.position.y = 0.6;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+  p.walls.forEach((v, i) => {
+    if (v.zone) return;
+    origin(v.x, v.y, angle(v));
+    const wall = (a: number, b: number, y = 0, h = p.height) => {
+      box((a + b) / 2, y, 0, b - a, h, v.t, white);
+      if (!y) box((a + b) / 2, 0, 0, b - a, 7, v.t + 2, "#ddd6c9");
+      if (y + h === p.height && !walk)
+        box((a + b) / 2, p.height, 0, b - a, 1, v.t, "#77796e");
+    };
+    let start = 0;
+    for (const o of p.openings
+      .filter((o) => o.wall === i)
+      .sort((a, b) => a.at - b.at)) {
+      const l = o.at - o.w / 2,
+        u = l + o.w;
+      wall(start, l);
+      wall(l, u, o.s + o.h, p.height - o.s - o.h);
+      if (o.s) wall(l, u, 0, o.s);
+      const d = o.door ? v.t + 2 : 9;
+      for (const x of [l + 2, u - 2]) box(x, o.s, 0, 4, o.h, d, "#eee8db");
+      box(o.at, o.s + o.h - 4, 0, o.w, 4, d, "#eee8db");
+      if (!o.door) {
+        box(o.at, o.s, 0, o.w, 5, v.t + 5, white);
+        box(o.at, o.s, 0, 4, o.h, 8, white);
+        const glass = new T.Mesh(
+          new T.BoxGeometry(o.w, o.h, 1),
+          new T.MeshStandardMaterial({
+            transparent: true,
+            opacity: 0.22,
+            color: "#9ecfe6",
+          }),
+        );
+        glass.position.set(o.at, o.s + o.h / 2, 0).applyMatrix4(transform);
+        glass.rotation.y = -angle(v);
+        scene.add(glass);
+      } else box(o.at, 0, 0, o.w, 1, v.t, wood);
+      start = u;
+    }
+    wall(start, len(v));
+  });
+  for (const f of p.items) {
+    const { kind: k, w, d, h } = f;
+    origin(f.x, f.y, (f.r * Math.PI) / 180);
+    const legs = (top: number) => {
+      for (const x of [-1, 1])
+        for (const z of [-1, 1])
+          box(x * w * 0.41, 1, z * d * 0.4, 5, top, 5, dark);
+    };
+    switch (k) {
+      case "Teppich":
+        box(0, 1, 0, w, h, d, "#d5c9b5");
+        break;
+      case "Sofa":
+      case "Sessel": {
+        legs(h * 0.2);
+        box(0, h * 0.15, 0, w, h * 0.3, d, sage, 6);
+        box(0, h * 0.35, -d * 0.4, w, h * 0.65, d * 0.2, sage, 7);
+        for (const x of [-1, 1])
+          box(x * w * 0.45, h * 0.25, 0, w * 0.1, h * 0.5, d, sage, 6);
+        const n = k === "Sofa" ? 3 : 1;
+        for (let i = 0; i < n; i++) {
+          const a = (w * 0.8) / n,
+            x = (i - (n - 1) / 2) * a;
+          box(x, h * 0.4, d * 0.09, a, h * 0.18, d * 0.8, "#a4b29c", 5);
+          box(x, h * 0.54, -d * 0.25, a, h * 0.46, d * 0.2, "#adbba6", 7);
+        }
+        box(-w * 0.27, h * 0.55, 0, w * 0.18, h * 0.39, 17, linen, 7);
+        break;
+      }
+      case "Bett":
+      case "Doppelbett":
+        box(0, 1, 0, w, h * 0.52, d, wood, 3);
+        box(0, 0, -d * 0.48, w, h * 1.35, d * 0.05, wood, 3);
+        box(0, h * 0.5, 0, w, h * 0.32, d, white, 8);
+        box(0, h * 0.75, d * 0.13, w, h * 0.22, d * 0.74, linen, 6);
+        box(0, h * 0.96, d * 0.28, w, h * 0.06, d * 0.24, sage, 2);
+        for (const a of k === "Bett" ? [0] : [-0.24, 0.24])
+          box(
+            w * a,
+            h * 0.79,
+            -d * 0.34,
+            k === "Bett" ? w * 0.72 : w * 0.4,
+            h * 0.24,
+            d * 0.21,
+            white,
+            7,
+          );
+        break;
+      case "Stuhl":
+        legs(h * 0.5);
+        box(0, h * 0.48, 0, w, h * 0.09, d, linen, 3);
+        box(0, h * 0.49, -d * 0.45, w, h * 0.51, d * 0.1, wood, 2);
+        break;
+      case "Schreibtisch":
+      case "Esstisch":
+        legs(h - 4);
+        box(0, h - 4, 0, w, 5, d, wood, 2);
+        break;
+      case "Couchtisch":
+        legs(h - 4);
+        add(
+          new T.CylinderGeometry(w / 2, w / 2, 5, 32).scale(1, 1, d / w),
+          wood,
+          0,
+          h,
+          0,
+        );
+        break;
+      case "Pflanze":
+        add(
+          new T.CylinderGeometry(w * 0.28, w * 0.19, h * 0.37, 14),
+          linen,
+          0,
+          h * 0.185,
+          0,
+        );
+        for (let i = 0; i < 13; i++)
+          add(
+            new T.SphereGeometry(1, 8, 6)
+              .scale(w * 0.12, h * 0.31, d * 0.1)
+              .rotateZ(0.75)
+              .translate(-w * 0.21, h * (0.54 + i * 0.017), 0)
+              .rotateY(i * 2.4),
+            ["#63824d", "#79945b", "#426945"][i % 3],
+            0,
+            0,
+            0,
+          );
+        break;
+      case "WC":
+        ball(0, h * 0.55, 0, w / 2, h * 0.45, d / 2, white);
+        box(0, h * 0.45, -d * 0.36, w, h, d * 0.25, white, 4);
+        ball(0, h, d * 0.05, w * 0.33, 2, d * 0.31, "#ccd5d4");
+        break;
+      case "Dusche":
+      case "Badewanne":
+      case "Waschbecken":
+      case "Spüle":
+        box(0, 1, 0, w, h, d, white, 3);
+        box(0, h, 0, w * 0.83, 2, d * 0.73, "#c7d6d5", 1);
+        box(0, h, -d * 0.42, 4, 16, 5, "#929994");
+        box(0, h + 14, -d * 0.32, 4, 3, d * 0.2, "#929994");
+        break;
+      case "Herd":
+        box(0, h - 1, 0, w, 3, d, "#313633");
+        for (const x of [-1, 1])
+          for (const y of [-1, 1])
+            ball(
+              x * w * 0.23,
+              h + 2,
+              y * d * 0.23,
+              w * 0.15,
+              1,
+              d * 0.15,
+              "#505350",
+            );
+        break;
+      default: {
+        box(0, 1, 0, w, h - 2, d, k === "Waschmaschine" ? white : wood);
+        const n = Math.max(1, Math.round(w / 60));
+        for (let i = 0; i < n; i++)
+          box(
+            ((i + 0.5) * w) / n - w / 2,
+            6,
+            d / 2,
+            w / n - 1,
+            h - 8,
+            2,
+            k === "Schrank" ? linen : white,
+          );
+        if (k === "Waschmaschine")
+          ball(0, h * 0.46, d / 2, w * 0.33, w * 0.33, 4, "#596161");
+        box(0, h - 3, 0, w + 1, 3, d + 1, k === "Küchenzeile" ? linen : wood);
+      }
+    }
+  }
+  origin();
+  if (walk || roof) box(W / 2, p.height + 1, H / 2, W + 35, 12, H + 35, white);
+  if (roof) {
+    const a = -55,
+      b = W + 55,
+      c = -55,
+      d = H + 55,
+      y = p.height + 13;
+    const pts = [
+      [a, y, c],
+      [b, y, c],
+      [b, y, d],
+      [a, y, d],
+      [H / 2, y + 205, H / 2],
+      [W - H / 2, y + 205, H / 2],
+    ];
+    const g = new T.BufferGeometry();
+    g.setAttribute(
+      "position",
+      new T.Float32BufferAttribute(
+        [0, 4, 5, 0, 5, 1, 1, 5, 2, 2, 5, 4, 2, 4, 3, 3, 4, 0].flatMap(
+          (i) => pts[i],
+        ),
+        3,
+      ),
+    );
+    g.computeVertexNormals();
+    add(g, "#565956", 0, 0, 0);
+  }
+  if (site || walk) {
+    const l = ((p.area ?? 800) * 100) / p.plot,
+      d = p.plot * 100;
+    origin(W / 2 - p.offset * 100, H / 2 - p.side * 100);
+    box(0, -37, 0, 30000, 10, 30000, "#96ac77");
+    box(0, -27, 0, l, 8, d, "#aec28b");
+    box(l / 2 + 360, -26, 0, 610, 8, 28000, "#99988c");
+    for (const s of [-1, 1]) {
+      box(0, -21, (s * d) / 2, l, 40, 18, "#798c59");
+      for (let j = 0; j < 12; j++) {
+        const x = (j - 5.5) * 375,
+          z = s * (d / 2 + 230 + Math.sin(j * 31) * 145),
+          h = 420 + 150 * Math.sin(j * 45 + s);
+        box(x, -30, z, 29, h, 29, "#79614a");
+        for (let i = 0; i < 6; i++)
+          ball(
+            x + 100 * Math.cos(i * 5),
+            h + i * 26,
+            z + 100 * Math.sin(i * 5),
+            160,
+            180,
+            158,
+            ["#65814b", "#779451", "#97aa61"][i % 3],
+            true,
+          );
+      }
+      for (let j = 0; j < 3; j++) {
+        box(
+          j * 1530 - 1580,
+          -28,
+          s * (d / 2 + 1200),
+          1050,
+          390,
+          780,
+          "#e1d6be",
+        );
+        box(j * 1530 - 1580, 360, s * (d / 2 + 1200), 1110, 90, 850, "#756359");
+      }
+    }
+  } else box(W / 2, -34, H / 2, 18000, 11, 18000, "#e2e7df");
+  const mesh = new T.Mesh(
+    mergeGeometries(parts),
+    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide }),
+  );
+  mesh.castShadow = mesh.receiveShadow = true;
+  scene.add(mesh);
+  return scene;
+}

@@ -1,0 +1,210 @@
+import type { Item } from "./model";
+export function Furniture({ f }: { f: Item }) {
+  const { kind: k, w, d } = f;
+  const box = (x = 0, y = 0, a = w, b = d, color = "#fffdf6", r = 3) => (
+    <rect x={x} y={y} width={a} height={b} rx={r} fill={color} />
+  );
+  const circle = (x: number, y: number, r: number, color = "#faf9f2") => (
+    <circle cx={x} cy={y} r={r} fill={color} />
+  );
+  const wood = "url(#wood)",
+    linen = "#ebe9df";
+  function draw() {
+    switch (k) {
+      case "Pflanze":
+        return (
+          <g strokeWidth=".55" stroke="#5d7852">
+            {circle(w / 2, d / 2, w * 0.28, "#a38565")}
+            {Array.from({ length: 15 }, (_, i) => (
+              <g
+                key={i}
+                transform={
+                  "translate(" +
+                  w / 2 +
+                  " " +
+                  d / 2 +
+                  ") rotate(" +
+                  i * 137 +
+                  ") scale(" +
+                  (w * (1 - i * 0.035)) / 100 +
+                  ")"
+                }
+              >
+                <path
+                  d="M0 0Q-25 -22 0 -54Q23 -23 0 0"
+                  fill={["#67835c", "#849869", "#506e49", "#95a97c"][i % 4]}
+                />
+                <path d="M0 0L0 -47" stroke="#d7dfbd" />
+              </g>
+            ))}
+          </g>
+        );
+      case "Teppich":
+        return (
+          <>
+            {box(0, 0, w, d, "url(#rug)", 6)}
+            <rect
+              x={6}
+              y={6}
+              width={w - 12}
+              height={d - 12}
+              fill="none"
+              stroke="#fff9ed"
+              strokeWidth="4"
+            />
+          </>
+        );
+      case "Sofa":
+      case "Sessel":
+        return (
+          <>
+            {box(0, 0, w, d, "#9caa98", 10)}
+            {Array.from({ length: k === "Sofa" ? 3 : 1 }, (_, i) => {
+              const a = (w - 30) / (k === "Sofa" ? 3 : 1);
+              return (
+                <g key={i}>
+                  {box(15 + a * i, 19, a, d - 21, "#c1cbb9", 6)}
+                  {box(15 + a * i, 3, a, 21, "#d1d9ca", 6)}
+                </g>
+              );
+            })}
+            {box(1, 1, 14, d - 2, "#acbba8", 6)}
+            {box(w - 15, 1, 14, d - 2, "#acbba8", 6)}
+            <g transform="translate(30 12) rotate(23)">
+              {box(0, 0, 29, 30, "#f8f2e5", 5)}
+            </g>
+            {k === "Sofa" && (
+              <g transform={"translate(" + (w - 61) + " 26) rotate(-18)"}>
+                {box(0, 0, 34, 32, "#d5af84", 6)}
+              </g>
+            )}
+          </>
+        );
+      case "Bett":
+      case "Doppelbett":
+        return (
+          <>
+            {box(0, 0, w, d, wood, 5)}
+            {box(3, 8, w - 6, d - 10, "#faf9f4", 5)}
+            {box(10, 14, k === "Bett" ? w - 20 : w / 2 - 14, 38, "white", 8)}
+            {k !== "Bett" && box(w / 2 + 4, 14, w / 2 - 14, 38, "white", 8)}
+            {box(2, 61, w - 4, d - 64, linen, 6)}
+            {box(1, 55, w - 2, 20, "#fffdf9", 5)}
+            {box(1, d - 59, w - 2, 41, "#b1beaf", 3)}
+            <path
+              d={"M3 " + (d - 25) + "h" + (w - 6)}
+              stroke="white"
+              strokeDasharray="3 2"
+            />
+          </>
+        );
+      case "Stuhl":
+        return (
+          <>
+            {box(0, 0, w, d, wood, 10)}
+            {box(3, 6, w - 6, d - 8, linen, 8)}
+            {box(0, 0, w, 7, wood, 4)}
+          </>
+        );
+      case "Couchtisch":
+        return (
+          <>
+            {circle(w / 2, d / 2, w / 2, wood)}
+            {box(w * 0.24, d * 0.26, w * 0.27, d * 0.32)}
+            {circle(w * 0.65, d * 0.6, w * 0.11, "#89997a")}
+          </>
+        );
+      case "Esstisch":
+        return (
+          <>
+            {box(0, 0, w, d, wood, 10)}
+            {circle(w / 2, d / 2, 14, "#f9f4e3")}
+            {circle(w / 2, d / 2, 10, "#859672")}
+          </>
+        );
+      case "Nachttisch":
+        return (
+          <>
+            {box(0, 0, w, d, wood)}
+            {circle(w / 2, d / 2, 12)}
+          </>
+        );
+      case "WC":
+        return (
+          <>
+            {box(1, 0, w - 2, d, "white", w / 2)}
+            {box(0, 0, w, 14)}
+            {box(6, 19, w - 12, d - 26, linen, 15)}
+          </>
+        );
+      case "Badewanne":
+      case "Spüle":
+      case "Waschbecken":
+        return (
+          <>
+            {box()}
+            {box(6, 6, w - 12, d - 12, "#e7ece9", d / 3)}
+            {circle(w * 0.5, 14, 3, "#9caaa8")}
+            {box(w / 2 - 3, 0, 6, 11)}
+          </>
+        );
+      case "Dusche":
+        return (
+          <>
+            {box()}
+            {box(4, 4, w - 8, d - 8, "#e5e9e7")}
+            {circle(w / 2, d / 2, 5)}
+          </>
+        );
+      case "Herd":
+        return (
+          <>
+            {box(3, 3, w - 6, d - 6, "#535756")}
+            {[0.32, 0.68].map((x) => (
+              <g key={x} stroke="#dad8ce">
+                {circle(x * w, d * 0.32, 9, "none")}
+                {circle(x * w, d * 0.68, 8, "none")}
+              </g>
+            ))}
+          </>
+        );
+      case "Schreibtisch":
+        return (
+          <>
+            {box(0, 0, w, d, wood)}
+            {box(w * 0.25, 7, w * 0.5, 6, "#464d49")}
+            {box(w * 0.32, 24, w * 0.36, 15)}
+          </>
+        );
+      default:
+        return (
+          <>
+            {box(0, 0, w, d, k === "Küchenzeile" ? "#f6f3eb" : wood, 1)}
+            {Array.from({ length: Math.round(w / 60) }, (_, i) => (
+              <g key={i}>
+                {box(
+                  (i * w) / Math.round(w / 60),
+                  0,
+                  w / Math.round(w / 60),
+                  d,
+                  "none",
+                  1,
+                )}
+              </g>
+            ))}
+            <path d={"M0 " + (d - 5) + "h" + w} />
+          </>
+        );
+    }
+  }
+  return (
+    <g
+      transform={"translate(" + -w / 2 + " " + -d / 2 + ")"}
+      stroke="#756c5c"
+      strokeWidth="1.25"
+      strokeLinejoin="round"
+    >
+      {draw()}
+    </g>
+  );
+}

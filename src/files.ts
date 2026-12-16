@@ -1,0 +1,271 @@
+import { z } from "zod";
+import { catalog, original, fits, fmt, len, along, type Plan } from "./model";
+import { rooms, type Room } from "./rooms";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Drawing } from "./Drawing";
+const number = (min = 0, max = 2000) => z.number().min(min).max(max);
+const point = { x: number(0, 1608), y: number(0, 832) };
+const name = z.string().min(1).max(80);
+const schema = z.object({
+  name,
+  height: number(200, 500),
+  north: number(0, 360),
+  plot: number(10, 32),
+  area: number(100, 5000).optional(),
+  latitude: number(-89, 89).optional(),
+  longitude: number(-180, 180).optional(),
+  offset: number(-15, 15),
+  side: number(-10, 10),
+  date: z.iso.date(),
+  time: number(0, 23),
+  walls: z
+    .array(
+      z.object({
+        ...point,
+        end: z.object(point),
+        t: number(0, 60),
+        zone: z.boolean().optional(),
+      }),
+    )
+    .min(4)
+    .max(200),
+  items: z
+    .array(
+      z.object({
+        ...point,
+        kind: z.string().refine((k) => Object.hasOwn(catalog, k)),
+        w: number(1, 1000),
+        d: number(1, 1000),
+        h: number(1, 500),
+        r: number(-360, 360),
+      }),
+    )
+    .max(500),
+  openings: z
+    .array(
+      z.object({
+        wall: z.int().nonnegative(),
+        at: number(),
+        w: number(20),
+        s: number(),
+        h: number(20, 500),
+        door: z.boolean(),
+        flip: z.boolean().optional(),
+      }),
+    )
+    .max(300),
+  labels: z
+    .array(z.object({ ...point, name, floor: z.int().min(0).max(6) }))
+    .max(500),
+});
+export async function parse(file: File) {
+  if (file.size > 1000000) throw Error();
+  const { version, plan } = JSON.parse(await file.text());
+  const p = schema.parse(plan);
+  if (
+    version !== 1 ||
+    JSON.stringify(p.walls.slice(0, 4)) !==
+      JSON.stringify(original.walls.slice(0, 4)) ||
+    p.walls.some((v) => !v.zone && v.t < 4) ||
+    p.openings.some((o) => !p.walls[o.wall] || p.walls[o.wall].zone) ||
+    !fits(p)
+  )
+    throw Error();
+  rooms(p);
+  return p;
+}
+export function json(p: Plan) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify({ version: 1, plan: p }, null, 2)], {
+      type: "application/json",
+    }),
+  );
+  a.download = p.name + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+export async function pdf(p: Plan, rs: Room[]) {
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF("l", "mm", "a3");
+  const svg = renderToStaticMarkup(
+    h(
+      "svg",
+      {
+        xmlns: "http://www.w3.org/2000/svg",
+        width: 3808,
+        height: 2316,
+        viewBox: "-148 -163 1904 1158",
+      },
+      h(Drawing, { p, rs, print: true }),
+    ),
+  );
+  const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  await img.decode();
+  const c = document.createElement("canvas");
+  c.width = 3808;
+  c.height = 2316;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, 0, 0);
+  const title = (s: string) => {
+    doc
+      .setTextColor("#244a35")
+      .setFontSize(19)
+      .text(p.name.slice(0, 36) + "   /   " + s, 19, 18);
+    doc
+      .setFontSize(11)
+      .text(
+        "SH 105 B XXL    •    Grundrissentwurf    /    " +
+          new Date().toLocaleDateString("de-DE"),
+        400,
+        18,
+        { align: "right" },
+      );
+    doc.setDrawColor("#b2bfb2").line(19, 24, 401, 24).line(19, 269, 401, 269);
+    doc
+      .setFontSize(10)
+      .text(
+        "Planungsentwurf nach Fotovorlage. Innenmaße, Öffnungen und Höhen geschätzt. Keine Ausführungsplanung.",
+        19,
+        280,
+      );
+    doc.text("Tini Haus     /     " + doc.getNumberOfPages(), 400, 280, {
+      align: "right",
+    });
+  };
+  title("Grundriss");
+  doc.addImage(c.toDataURL("image/jpeg", 0.97), "JPEG", 19.6, 28, 380.8, 231.6);
+  doc.text(
+    "A3 quer    /    1:50 bei 100 % Druckgröße    /    Maßketten in m bis Wandachse bzw. Außenkante    /    Raumhöhe " +
+      fmt(p.height / 100) +
+      " m",
+    19,
+    264,
+  );
+  doc.text("1 m", 369, 264);
+  doc
+    .setDrawColor("#244a35")
+    .line(380, 263, 400, 263)
+    .line(380, 261, 380, 265)
+    .line(400, 261, 400, 265);
+  doc.addPage();
+  title("Wandplan");
+  doc
+    .setFontSize(11)
+    .text(
+      "1:50 auf A3 bei 100 % Druckgröße. Die Punkte markieren den Wandanfang. Gestrichelte Linien sind Raumgrenzen ohne Wand.",
+      19,
+      37,
+    );
+  const scale = 0.2,
+    left = 49.2,
+    top = 62;
+  for (const [i, v] of p.walls.entries()) {
+    const line = (a: number, b: number, t: number, c: string) => {
+      const m = along(v, a),
+        n = along(v, b);
+      doc
+        .setDrawColor(c)
+        .setLineWidth(t * scale)
+        .line(
+          left + m.x * scale,
+          top + m.y * scale,
+          left + n.x * scale,
+          top + n.y * scale,
+        );
+    };
+    if (v.zone) {
+      doc.setLineDashPattern([1, 1], 0);
+      line(0, len(v), 1, "#93a694");
+      doc.setLineDashPattern([], 0);
+      continue;
+    }
+    line(0, len(v), v.t, "#68776d");
+    for (const o of p.openings.filter((o) => o.wall === i)) {
+      line(o.at - o.w / 2, o.at + o.w / 2, v.t + 0.1, "#ffffff");
+      if (!o.door) line(o.at - o.w / 2, o.at + o.w / 2, 4, "#91bac6");
+    }
+  }
+  for (const r of rs)
+    doc
+      .setFontSize(9)
+      .setTextColor("#657164")
+      .text(r.name, left + r.x * scale, top + r.y * scale, { align: "center" });
+  for (const [i, v] of p.walls.entries()) {
+    if (v.zone) continue;
+    const m = along(v, len(v) * 0.5);
+    doc
+      .setFillColor("#254a35")
+      .circle(left + v.x * scale, top + v.y * scale, 1.3, "F");
+    const x = left + m.x * scale,
+      y = top + m.y * scale;
+    doc.roundedRect(x - 5, y - 3.1, 10, 6.2, 1, 1, "F");
+    doc
+      .setFontSize(9)
+      .setTextColor("#ffffff")
+      .text("W" + (i + 1), x, y + 1, { align: "center" });
+  }
+  doc.setLineWidth(0.25);
+  const rows: string[][] = [];
+  p.walls.forEach((v, i) => {
+    if (v.zone) return;
+    rows.push([
+      "W" + (i + 1),
+      i < 4 ? "Außenwand" : "Innenwand",
+      v.x + " / " + v.y,
+      v.end.x + " / " + v.end.y,
+      fmt(len(v)),
+      String(v.t),
+      "–",
+      "–",
+    ]);
+    p.openings
+      .filter((o) => o.wall === i)
+      .forEach((o) =>
+        rows.push([
+          "W" + (i + 1),
+          o.door ? "Tür" : "Fenster",
+          "–",
+          "–",
+          String(o.w),
+          String(o.h),
+          String(o.at),
+          String(o.s),
+        ]),
+      );
+  });
+  for (let i = 0; i < rows.length; i += 29) {
+    doc.addPage();
+    title("Wände und Öffnungen");
+    doc
+      .setFontSize(11)
+      .text(
+        "Alle Maße in cm ab der oberen linken Plattenecke. X nach rechts, Y nach unten. Öffnungsmitte ab Wandanfang entlang der Wandachse.",
+        19,
+        35,
+      );
+    const heads = [
+      "Wand",
+      "Bauteil",
+      "Start X / Y",
+      "Ende X / Y",
+      "Länge / Breite",
+      "Stärke / Höhe",
+      "Mitte",
+      "Brüstung",
+    ];
+    [heads, ...rows.slice(i, i + 29)].forEach((row, j) => {
+      const y = 46 + j * 7.3;
+      if (j % 2 === 0)
+        doc.setFillColor("#edf2ed").rect(19, y - 5, 382, 7.3, "F");
+      row.forEach((s, k) =>
+        doc.text(s, 22 + [0, 30, 87, 140, 196, 250, 310, 350][k], y),
+      );
+    });
+  }
+  doc.save(p.name + ".pdf");
+}

@@ -1,0 +1,384 @@
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { Drawing, Dim, green, type Sel } from "./Drawing";
+import {
+  W,
+  H,
+  clamp,
+  dist,
+  item,
+  len,
+  project,
+  type Plan,
+  type Point,
+} from "./model";
+import { contains, type Room } from "./rooms";
+import { Minus, Plus, Maximize, Layers, Magnet } from "lucide-react";
+export type Props = {
+  p: Plan;
+  rs: Room[];
+  sel?: Sel;
+  select: (s?: Sel) => void;
+  save: (p: Plan) => void;
+  tool: string;
+  setTool: (s: string) => void;
+  notify: (s: string) => void;
+};
+type Drag = { start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
+export function Canvas({
+  p,
+  rs,
+  sel,
+  select,
+  save,
+  tool,
+  setTool,
+  notify,
+}: Props) {
+  const svg = useRef<SVGSVGElement>(null),
+    drag = useRef<Drag | null>(null),
+    touch = useRef(new Map<number, Point>());
+  const [zoom, Z] = useState(1),
+    [pan, P] = useState({ x: 0, y: 0 }),
+    [preview, V] = useState<Plan>(),
+    [a, A] = useState<Point>(),
+    [b, B] = useState<Point>(),
+    [snap, S] = useState(true),
+    [layers, L] = useState(false),
+    [show, T] = useState([true, true, true]);
+  useEffect(() => {
+    A(undefined);
+    B(undefined);
+  }, [tool]);
+  const line = ["Wand", "Messen", "Zone"].includes(tool);
+  const round = (n: number) => Math.round(n / (snap ? 5 : 1)) * (snap ? 5 : 1);
+  function pos(e: PointerEvent) {
+    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+      svg.current!.getScreenCTM()!.inverse(),
+    );
+    return { x: q.x, y: q.y };
+  }
+  function fit(q: Point, from?: Point) {
+    let x = round(q.x),
+      y = round(q.y);
+    if (snap) {
+      if (from && Math.abs(q.x - from.x) < 14) x = from.x;
+      if (from && Math.abs(q.y - from.y) < 14) y = from.y;
+      const near = p.walls
+        .map((v) => project(v, { x, y }))
+        .sort((a, b) => a.d - b.d)[0];
+      if (near.d < 20) return { x: Math.round(near.x), y: Math.round(near.y) };
+    }
+    return { x: clamp(x, 16, W - 16), y: clamp(y, 16, H - 16) };
+  }
+  const screen = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
+  function place(kind: string, q: Point) {
+    const f = item(kind, round(q.x), round(q.y));
+    save({ ...p, items: [...p.items, f] });
+    select({ type: "items", i: p.items.length });
+  }
+  function down(e: PointerEvent<SVGSVGElement>) {
+    const el = e.target as Element;
+    svg.current!.setPointerCapture(e.pointerId);
+    touch.current.set(e.pointerId, screen(e));
+    if (touch.current.size > 1) {
+      drag.current = null;
+      V(undefined);
+      return;
+    }
+    const q = pos(e),
+      hit = el.closest("[data-hit]")?.getAttribute("data-hit")?.split(" "),
+      end = el.getAttribute("data-end") ?? undefined;
+    const s = end
+      ? sel
+      : hit
+        ? { type: hit[0] as Sel["type"], i: +hit[1] }
+        : undefined;
+    if (line) {
+      if (!a || (tool === "Messen" && b && dist(a, b) > 2)) {
+        A(fit(q));
+        B(fit(q));
+      }
+    } else if (tool === "Tür" || tool === "Fenster") {
+      const near = p.walls
+        .map((v, wall) => ({ ...project(v, q), wall }))
+        .filter((n) => !p.walls[n.wall].zone)
+        .sort((a, b) => a.d - b.d)[0];
+      if (near.d > 45) return notify("Bitte direkt auf eine Wand tippen.");
+      const door = tool === "Tür",
+        w = door ? 90 : 110;
+      save({
+        ...p,
+        openings: [
+          ...p.openings,
+          {
+            wall: near.wall,
+            at: round(near.at),
+            door,
+            w,
+            h: door ? 211 : 125,
+            s: door ? 0 : 90,
+          },
+        ],
+      });
+      setTool("Auswahl");
+      return;
+    } else if (tool.startsWith("+")) {
+      place(tool.slice(1), q);
+      return;
+    } else if (tool !== "Hand" && innerWidth > 1050) select(s);
+    drag.current = { start: q, screen: screen(e), s, end, pan };
+  }
+  function move(e: PointerEvent) {
+    const ts = touch.current;
+    if (ts.has(e.pointerId)) {
+      const old = [...ts.values()];
+      ts.set(e.pointerId, screen(e));
+      if (old.length === 2) {
+        const n = [...ts.values()];
+        Z((z) =>
+          clamp(
+            (z * dist(n[0], n[1])) / Math.max(1, dist(old[0], old[1])),
+            0.45,
+            5,
+          ),
+        );
+        return;
+      }
+    }
+    const q = pos(e),
+      d = drag.current;
+    if (!d) return;
+    if (line) {
+      B(fit(q, a));
+      return;
+    }
+    const { s, start, end } = d;
+    if (
+      !s ||
+      tool === "Hand" ||
+      (s.type === "rooms" && !(show[2] && dist(rs[s.i], start) < 60))
+    ) {
+      const k = svg.current!.getScreenCTM()!.a;
+      P({
+        x: d.pan.x + (e.clientX - d.screen.x) / k,
+        y: d.pan.y + (e.clientY - d.screen.y) / k,
+      });
+      return;
+    }
+    if (dist(d.screen, screen(e)) < 4) return;
+    const n = structuredClone(p),
+      i = s.i;
+    const shift = (v: Point) => ({
+      x: clamp(round(v.x + q.x - start.x), 16, W - 16),
+      y: clamp(round(v.y + q.y - start.y), 16, H - 16),
+    });
+    if (s.type === "items") Object.assign(n.items[i], shift(p.items[i]));
+    if (s.type === "rooms") {
+      const r = rs[i];
+      const pt = shift(r);
+      if (contains(r.poly, pt)) {
+        if (r.id >= 0) Object.assign(n.labels[r.id], pt);
+        else n.labels.push({ ...pt, name: r.name, floor: r.floor });
+      }
+    }
+    if (s.type === "openings") {
+      const o = n.openings[i];
+      o.at = clamp(
+        round(project(n.walls[o.wall], q).at),
+        o.w / 2,
+        len(n.walls[o.wall]) - o.w / 2,
+      );
+    }
+    if (s.type === "walls" && i >= 4) {
+      const v = p.walls[i],
+        u = n.walls[i];
+      if (end === "1") u.end = fit(q, v);
+      else if (end === "0") Object.assign(u, fit(q, v.end));
+      else {
+        const dx =
+          v.x === v.end.x
+            ? round(q.x - start.x)
+            : v.y === v.end.y
+              ? 0
+              : round(q.x - start.x);
+        const dy =
+          v.y === v.end.y
+            ? round(q.y - start.y)
+            : v.x === v.end.x
+              ? 0
+              : round(q.y - start.y);
+        for (const [j, m] of p.walls.entries())
+          if (j >= 4) {
+            for (const [x, y] of [
+              [m, n.walls[j]],
+              [m.end, n.walls[j].end],
+            ])
+              if (j === i || project(v, x).d < 1) {
+                y.x = clamp(x.x + dx, 16, W - 16);
+                y.y = clamp(x.y + dy, 16, H - 16);
+              }
+          }
+      }
+    }
+    V(n);
+  }
+  function up(e: PointerEvent) {
+    touch.current.delete(e.pointerId);
+    if (!drag.current) return;
+    if (
+      innerWidth <= 1050 &&
+      !line &&
+      tool !== "Hand" &&
+      dist(drag.current.screen, screen(e)) < 4
+    )
+      select(drag.current.s);
+    drag.current = null;
+    if (line && a) {
+      const end = fit(pos(e), a);
+      B(end);
+      if (dist(a, end) >= 10 && tool !== "Messen") {
+        save({
+          ...p,
+          walls: [...p.walls, { ...a, end, t: 12, zone: tool === "Zone" }],
+        });
+        A(undefined);
+        B(undefined);
+        setTool("Auswahl");
+      }
+    } else if (preview) {
+      save(preview);
+      V(undefined);
+    }
+  }
+  return (
+    <div
+      className="canvas"
+      onWheel={(e) => Z(clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.45, 5))}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        const kind = e.dataTransfer.getData("tini");
+        if (kind) place(kind, pos(e as unknown as PointerEvent));
+      }}
+    >
+      <svg
+        ref={svg}
+        className={"plan " + (line ? "cross" : "")}
+        viewBox={`${W / 2 - 952 / zoom - pan.x} ${H / 2 - 579 / zoom - pan.y} ${1904 / zoom} ${1158 / zoom}`}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={(e) => {
+          touch.current.delete(e.pointerId);
+          drag.current = null;
+          V(undefined);
+        }}
+      >
+        <Drawing
+          p={preview ?? p}
+          rs={
+            preview
+              ? rs.map((r) =>
+                  r.id >= 0 ? { ...r, ...preview.labels[r.id] } : r,
+                )
+              : rs
+          }
+          sel={sel}
+          dims={show[0]}
+          names={show[2]}
+          furn={show[1]}
+        />
+        {line && a && b && (
+          <g stroke={green}>
+            <circle cx={a.x} cy={a.y} r="9" fill={green} />
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth="8" />
+            <Dim a={a} b={b} />
+          </g>
+        )}
+      </svg>
+      <div
+        className="north"
+        style={{ transform: "rotate(" + p.north + "deg)" }}
+      >
+        N
+        <svg width="26" height="31" viewBox="0 0 26 31">
+          <path
+            d="M13 1L24 29L13 23L2 29Z"
+            fill="white"
+            stroke="currentColor"
+          />
+          <path d="M13 1L13 23L2 29Z" fill="currentColor" />
+        </svg>
+      </div>
+      <div className="zoom float">
+        <button
+          title="Verkleinern"
+          onClick={() => Z(Math.max(0.45, zoom / 1.2))}
+        >
+          <Minus />
+        </button>
+        {Math.round(zoom * 100)} %
+        <button title="Vergrößern" onClick={() => Z(Math.min(5, zoom * 1.2))}>
+          <Plus />
+        </button>
+        <i />
+        <button
+          title="Einpassen"
+          onClick={() => {
+            Z(1);
+            P({ x: 0, y: 0 });
+          }}
+        >
+          <Maximize />
+        </button>
+      </div>
+      <div className="layer float">
+        <button
+          className={snap ? "tint" : ""}
+          onClick={() => S(!snap)}
+          title="Einrasten"
+          aria-pressed={snap}
+        >
+          <Magnet />
+        </button>
+        <button onClick={() => L(!layers)} title="Darstellung">
+          <Layers />
+        </button>
+      </div>
+      {layers && (
+        <div className="layers float">
+          {["Maße", "Raumnamen", "Möbel"].map((s, i) => (
+            <label key={s}>
+              <input
+                type="checkbox"
+                checked={show[i]}
+                onChange={() => T(show.map((v, j) => (i === j ? !v : v)))}
+              />
+              {s}
+            </label>
+          ))}
+        </div>
+      )}
+      {tool !== "Auswahl" &&
+        tool !== "Hand" &&
+        tool !== "Haus" &&
+        tool !== "Möbel" && (
+          <button
+            className="hint"
+            onClick={() => {
+              setTool("Auswahl");
+              A(undefined);
+            }}
+          >
+            {line
+              ? tool === "Zone"
+                ? "Raumgrenze ohne Wand zeichnen"
+                : "Start- und Endpunkt setzen"
+              : tool.startsWith("+")
+                ? tool.slice(1) + " platzieren"
+                : "Wand auswählen"}
+            　×
+          </button>
+        )}
+    </div>
+  );
+}

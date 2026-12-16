@@ -1,0 +1,109 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { preview } from "vite";
+const server = await preview({
+  base: "./",
+  preview: { host: "127.0.0.1", port: 4183 },
+});
+const url = server.resolvedUrls.local[0];
+const dir = await mkdtemp(join(tmpdir(), "tini-test-"));
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME,
+  args: ["--enable-unsafe-swiftshader"],
+});
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 910 },
+  });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(7500);
+  await page.goto(url);
+  const click = (label) =>
+    page.getByText(label, { exact: true }).first().click();
+  const plans = () => page.evaluate(() => JSON.parse(localStorage["tini-1"]));
+  const pt = async (x, y) =>
+    page.locator(".plan").evaluate(
+      (el, [x, y]) => {
+        const p = new DOMPoint(x, y).matrixTransform(el.getScreenCTM());
+        return [p.x, p.y];
+      },
+      [x, y],
+    );
+  await page.locator(".plan").waitFor();
+  const [base] = await plans();
+  await click("Wand");
+  await page.mouse.click(...(await pt(159, 16)));
+  await page.mouse.click(...(await pt(159, 450)));
+  assert.equal((await plans())[0].walls.length, base.walls.length + 1);
+  await page.getByTitle("Rückgängig").click();
+  assert.deepEqual((await plans())[0], base);
+  await click("Möbel");
+  await page.locator("button.list").filter({ hasText: "Sofa" }).click();
+  await page.mouse.click(...(await pt(240, 360)));
+  assert.equal((await plans())[0].items.length, base.items.length + 1);
+  await click("Löschen");
+  await click("Fenster");
+  await page.mouse.click(...(await pt(16, 310)));
+  assert.equal((await plans())[0].openings.length, base.openings.length + 1);
+  await page.locator(".roomlist button").first().click();
+  await click("Nussbaum");
+  assert.equal((await plans())[0].labels[0].floor, 2);
+  const [edited] = await plans();
+  for (const [button, file] of [
+    ["Grundriss als PDF · A3", "plan.pdf"],
+    ["Projekt exportieren", "tini.json"],
+  ]) {
+    await click("Exportieren");
+    const dl = page.waitForEvent("download", { timeout: 15000 });
+    await click(button);
+    await (await dl).saveAs(join(dir, file));
+  }
+  assert.equal(
+    (await readFile(join(dir, "plan.pdf"))).subarray(0, 5).toString(),
+    "%PDF-",
+  );
+  await click("Exportieren");
+  await page.locator("input[type=file]").setInputFiles(join(dir, "tini.json"));
+  await page.waitForFunction(
+    () => JSON.parse(localStorage["tini-1"]).length === 2,
+  );
+  assert.deepEqual((await plans())[1], edited);
+  await page.reload();
+  await click("3D-Ansicht");
+  await page.locator("canvas").waitFor();
+  await click("Grundstück");
+  await click("Dach");
+  await click("Rundgang");
+  await page.locator(".scene select").selectOption("0");
+  await page.keyboard.down("w");
+  await page.waitForTimeout(300);
+  await page.keyboard.up("w");
+  await click("Grundriss");
+  const tablet = await browser.newPage({
+    viewport: { width: 1024, height: 768 },
+    hasTouch: true,
+  });
+  tablet.on("pageerror", (e) => errors.push(e.message));
+  await tablet.goto(url);
+  await tablet.getByText("Wand", { exact: true }).tap();
+  const [x, y] = await tablet.locator(".plan").evaluate((el) => {
+    const p = new DOMPoint(210, 130).matrixTransform(el.getScreenCTM());
+    return [p.x, p.y];
+  });
+  await tablet.touchscreen.tap(x, y);
+  await tablet.touchscreen.tap(x, y + 100);
+  await tablet.waitForFunction(
+    (n) => JSON.parse(localStorage["tini-1"])[0].walls.length === n,
+    base.walls.length + 1,
+  );
+  assert.deepEqual(errors, []);
+  console.log("Production smoke checks passed");
+} finally {
+  await browser.close();
+  await server.close();
+  await rm(dir, { recursive: true, force: true });
+}

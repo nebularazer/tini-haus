@@ -1,0 +1,858 @@
+import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  CloudCheck,
+  Undo2,
+  Redo2,
+  Download,
+  ChevronDown,
+  Box,
+  Footprints,
+  MousePointer2,
+  Hand,
+  BrickWall,
+  DoorOpen,
+  PanelsTopLeft,
+  Sofa,
+  Ruler,
+  LayoutDashboard,
+  ChevronRight,
+  Plus,
+  Trash2,
+  X,
+  Copy,
+  FileUp,
+  FileJson,
+  FileText,
+  PanelRight,
+  RotateCw,
+  BedDouble,
+  BedSingle,
+  CookingPot,
+  Bath,
+  Toilet,
+  WashingMachine,
+  Shirt,
+  MapPin,
+  MoveRight,
+  Settings2,
+  SquareDashed,
+  Check,
+  Sun,
+  TriangleAlert,
+} from "lucide-react";
+import "@fontsource-variable/dm-sans";
+import "./style.css";
+import {
+  original,
+  colors,
+  floors,
+  catalog,
+  fmt,
+  len,
+  fits,
+  type Plan,
+} from "./model";
+import { rooms, contains } from "./rooms";
+import { Canvas, type Props } from "./Canvas";
+import type { Sel } from "./Drawing";
+const Scene = lazy(() => import("./Scene"));
+const modes = ["Grundriss", "3D-Ansicht", "Rundgang"];
+const tools = [
+  "Auswahl",
+  "Hand",
+  "Wand",
+  "Tür",
+  "Fenster",
+  "Möbel",
+  "Messen",
+  "Zone",
+];
+const icons = [
+  MousePointer2,
+  Hand,
+  BrickWall,
+  DoorOpen,
+  PanelsTopLeft,
+  Sofa,
+  Ruler,
+  SquareDashed,
+];
+const roomIcons: Record<string, typeof Sofa> = {
+  Wohnen: Sofa,
+  Küche: CookingPot,
+  Schlafen: BedDouble,
+  Bad: Bath,
+  WC: Toilet,
+  HWR: WashingMachine,
+  Garderobe: Shirt,
+  Flur: MoveRight,
+};
+const key = "tini-1";
+function localStorageSafe() {
+  try {
+    return localStorage.getItem("tini-active");
+  } catch {
+    return null;
+  }
+}
+function read(): Plan[] {
+  try {
+    return JSON.parse(localStorage.getItem(key)!) || [original];
+  } catch {
+    return [original];
+  }
+}
+function Num({
+  name,
+  v,
+  set,
+  min = 0,
+  max = 2000,
+}: {
+  name: string;
+  v: number;
+  set: (n: number) => void;
+  min?: number;
+  max?: number;
+}) {
+  return (
+    <label className="field">
+      {name}
+      <input
+        key={v}
+        type="number"
+        step="any"
+        min={min}
+        max={max}
+        defaultValue={v}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+        onBlur={(e) => {
+          const n = e.target.valueAsNumber;
+          e.target.value = String(v);
+          if (n !== v && n >= min && n <= max) set(n);
+        }}
+      />
+    </label>
+  );
+}
+function Side({
+  p,
+  rs,
+  sel,
+  select,
+  tool,
+  setTool,
+  save,
+  mode,
+  close,
+}: { mode: number; close: () => void } & Props) {
+  const i = sel?.i ?? 0,
+    t = sel?.type,
+    r = rs[i],
+    o = p.openings[i],
+    f = p.items[i],
+    v = p.walls[i];
+  const change = (fields: object) => {
+    const n = structuredClone(p);
+    if (t === "rooms") {
+      const l = { name: r.name, x: r.x, y: r.y, floor: r.floor, ...fields };
+      if (r.id < 0) n.labels.push(l);
+      else n.labels[r.id] = l;
+    } else if (t) Object.assign(n[t][i], fields);
+    save(n);
+  };
+  const remove = () => {
+    if (!t || t === "rooms") return;
+    const n = structuredClone(p);
+    n[t].splice(i, 1);
+    if (t === "walls")
+      n.openings = n.openings
+        .filter((o) => o.wall !== i)
+        .map((o) => ({ ...o, wall: o.wall > i ? o.wall - 1 : o.wall }));
+    select();
+    save(n);
+  };
+  const heading = (name: string) => (
+    <div className="row">
+      <h2>{name}</h2>
+      <button
+        title="Zurück"
+        onClick={() => {
+          select();
+          setTool("Auswahl");
+        }}
+      >
+        <X />
+      </button>
+    </div>
+  );
+  const settings = tool === "Haus" || mode !== 0;
+  const furniture = tool === "Möbel" || tool.startsWith("+");
+  return (
+    <aside key={t ?? tool}>
+      <button className="hideSide" onClick={close}>
+        <X />
+      </button>
+      {settings ? (
+        <section>
+          {mode ? <h2>Haus & Grundstück</h2> : heading("Haus & Grundstück")}
+          <Num
+            name="Raumhöhe (cm)"
+            v={p.height}
+            set={(height) => save({ ...p, height })}
+            min={200}
+            max={500}
+          />
+          <h3>
+            <MapPin /> Grundstück · {p.area ?? 800} m²
+          </h3>
+          <Num
+            name="Fläche (m²)"
+            v={p.area ?? 800}
+            min={100}
+            max={5000}
+            set={(area) => save({ ...p, area })}
+          />
+          <Num
+            name="Breite (m)"
+            v={p.plot}
+            min={10}
+            max={32}
+            set={(plot) => save({ ...p, plot })}
+          />
+          <Num
+            name="Hausversatz längs (m)"
+            min={-15}
+            max={15}
+            v={p.offset}
+            set={(offset) => save({ ...p, offset })}
+          />
+          <Num
+            name="Quer (m)"
+            min={-10}
+            max={10}
+            v={p.side}
+            set={(side) => save({ ...p, side })}
+          />
+          <label>
+            Norden im Plan · {p.north}°
+            <input
+              type="range"
+              min="0"
+              max="359"
+              value={p.north}
+              onChange={(e) => save({ ...p, north: +e.target.value })}
+            />
+          </label>
+          <h3>
+            <Sun /> Sonnenstand
+          </h3>
+          <Num
+            name="Breitengrad (°)"
+            v={p.latitude ?? 50}
+            min={-89}
+            max={89}
+            set={(latitude) => save({ ...p, latitude })}
+          />
+          <Num
+            name="Längengrad (°)"
+            v={p.longitude ?? 10}
+            min={-180}
+            max={180}
+            set={(longitude) => save({ ...p, longitude })}
+          />
+          <input
+            type="date"
+            value={p.date}
+            onChange={(e) =>
+              e.target.value && save({ ...p, date: e.target.value })
+            }
+          />
+          <label>
+            {p.time} Uhr · Ortszeit
+            <input
+              type="range"
+              min="0"
+              max="23"
+              value={p.time}
+              onChange={(e) => save({ ...p, time: +e.target.value })}
+            />
+          </label>
+          <p>
+            Fiktive Umgebung. Die Sonnenvorschau nutzt mitteleuropäische Zeit.
+            Eigene Koordinaten bleiben im Browser und in exportierten Projektdateien.
+          </p>
+          <p>Raumhöhe, Wandstärken und Öffnungen mit ScanHaus abstimmen.</p>
+        </section>
+      ) : furniture ? (
+        <section>
+          {heading("Möbel")}
+          <p>Auf den Plan ziehen oder auswählen und zum Platzieren tippen.</p>
+          {Object.entries(catalog).map(([k, [w, d]]) => (
+            <button
+              draggable
+              onDragStart={(e) => e.dataTransfer.setData("tini", k)}
+              className={"list " + (tool === "+" + k ? "tint" : "")}
+              key={k}
+              onClick={() => setTool("+" + k)}
+            >
+              {k}
+              <small>
+                {w} × {d}
+              </small>
+              <Plus />
+            </button>
+          ))}
+        </section>
+      ) : sel ? (
+        <section>
+          {heading(
+            t === "rooms"
+              ? r.name
+              : t === "items"
+                ? f.kind
+                : t === "walls"
+                  ? i < 4
+                    ? "Außenwand"
+                    : v.zone
+                      ? "Raumgrenze"
+                      : "Innenwand"
+                  : o.door
+                    ? "Tür"
+                    : "Fenster",
+          )}
+          {t === "rooms" ? (
+            <>
+              <input
+                aria-label="Raumname"
+                key={r.name}
+                maxLength={24}
+                defaultValue={r.name}
+                onBlur={(e) =>
+                  e.target.value.trim() &&
+                  change({ name: e.target.value.trim() })
+                }
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              />
+              <h3>{fmt(r.area)} m²</h3>
+              <h3>Bodenbelag</h3>
+              {floors.map((name, j) => (
+                <button
+                  className="list"
+                  key={name}
+                  onClick={() => change({ floor: j })}
+                >
+                  <span
+                    className="sample"
+                    style={{ backgroundColor: colors[j] }}
+                  />
+                  {name}
+                  {j === r.floor && <Check />}
+                </button>
+              ))}
+              <p>Ziehe den Raumnamen, um die Beschriftung zu verschieben.</p>
+            </>
+          ) : (
+            <>
+              <p>Alle Maße in Zentimetern</p>
+              {t === "items" ? (
+                <>
+                  {(["w", "d", "h", "x", "y", "r"] as const).map((k, j) => (
+                    <Num
+                      key={k}
+                      name={
+                        [
+                          "Breite",
+                          "Tiefe",
+                          "Höhe",
+                          "Mitte X",
+                          "Mitte Y",
+                          "Drehung (°)",
+                        ][j]
+                      }
+                      v={f[k]}
+                      min={j < 3 ? 1 : j === 5 ? -360 : 0}
+                      max={[1000, 1000, 500, 1608, 832, 360][j]}
+                      set={(n) => change({ [k]: n })}
+                    />
+                  ))}
+                  <button
+                    className="list"
+                    onClick={() => change({ r: (f.r + 90) % 360 })}
+                  >
+                    <RotateCw /> 90° drehen
+                  </button>
+                  <button
+                    className="list"
+                    onClick={() => {
+                      save({
+                        ...p,
+                        items: [
+                          ...p.items,
+                          { ...f, x: Math.min(1608, f.x + 45) },
+                        ],
+                      });
+                      select({ type: "items", i: p.items.length });
+                    }}
+                  >
+                    <Copy /> Duplizieren
+                  </button>
+                </>
+              ) : t === "openings" ? (
+                <>
+                  <Num
+                    name="Breite"
+                    v={o.w}
+                    min={20}
+                    set={(w) => change({ w })}
+                  />
+                  <Num
+                    name="Höhe"
+                    min={20}
+                    v={o.h}
+                    set={(h) => change({ h })}
+                  />
+                  <Num
+                    name="Mitte ab Wandanfang"
+                    v={o.at}
+                    set={(at) => change({ at })}
+                  />
+                  {o.door ? (
+                    <button
+                      className="list"
+                      onClick={() => change({ flip: !o.flip })}
+                    >
+                      <RotateCw /> Öffnungsseite wechseln
+                    </button>
+                  ) : (
+                    <Num name="Brüstung" v={o.s} set={(s) => change({ s })} />
+                  )}
+                </>
+              ) : i < 4 ? (
+                <p>
+                  Die Bodenplatte ist auf 16,08 × 8,32 m festgelegt.
+                  Außenwandstärke ca. 32 cm.
+                </p>
+              ) : (
+                <>
+                  <p>Länge {fmt(len(v) / 100)} m · Endpunkte im Plan ziehen</p>
+                  {!v.zone && (
+                    <Num
+                      name="Stärke"
+                      v={v.t}
+                      min={4}
+                      max={60}
+                      set={(t) => change({ t })}
+                    />
+                  )}
+                  {(["x", "y"] as const).map((k) => (
+                    <React.Fragment key={k}>
+                      <Num
+                        name={"Start " + k.toUpperCase()}
+                        v={v[k]}
+                        max={k === "x" ? 1608 : 832}
+                        set={(n) => change({ [k]: n })}
+                      />
+                      <Num
+                        name={"Ende " + k.toUpperCase()}
+                        v={v.end[k]}
+                        max={k === "x" ? 1608 : 832}
+                        set={(n) => change({ end: { ...v.end, [k]: n } })}
+                      />
+                    </React.Fragment>
+                  ))}
+                </>
+              )}
+              {(t !== "walls" || i >= 4) && (
+                <button className="list danger" onClick={remove}>
+                  <Trash2 /> Löschen
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      ) : (
+        <>
+          <img
+            className="banner"
+            src="./haus.webp"
+            alt="Bungalow · Illustration"
+          />
+          <section className="intro">
+            <div className="row">
+              <h2>SH 105 B XXL</h2>
+              <button title="Haus & Grundstück" onClick={() => setTool("Haus")}>
+                <Settings2 />
+              </button>
+            </div>
+            <div className="muted">
+              <MapPin /> Bungalow · Erdgeschoss
+            </div>
+            <div className="facts">
+              <div>
+                <small>Grundfläche</small>
+                <strong>133,79 m²</strong>
+              </div>
+              <div>
+                <small>Raumhöhe</small>
+                <strong>{fmt(p.height / 100)} m</strong>
+              </div>
+            </div>
+          </section>
+          <section className="roomlist">
+            <div className="row">
+              <h3>Räume</h3>
+              <small>{rs.length}</small>
+            </div>
+            {rs.map(({ name, area }, j) => {
+              const Icon = roomIcons[name] ?? BedSingle;
+              return (
+                <button
+                  key={j}
+                  className="list"
+                  onClick={() => select({ type: "rooms", i: j })}
+                >
+                  <Icon />
+                  {name}
+                  <small>{fmt(area)} m²</small>
+                  <ChevronRight />
+                </button>
+              );
+            })}
+            <div className="row sum">
+              Gesamtfläche <b>{fmt(rs.reduce((a, r) => a + r.area, 0))} m²</b>
+            </div>
+            <p>
+              Entwurfsmaße nach Vorlage. Innenmaße und Höhen sind geschätzt.
+              Fensterpositionen und Änderungen mit ScanHaus abstimmen.
+            </p>
+          </section>
+        </>
+      )}
+    </aside>
+  );
+}
+function App() {
+  const [all, setAll] = useState(read),
+    [idx, I] = useState(() =>
+      Math.min(all.length - 1, Number(localStorageSafe()) || 0),
+    ),
+    p = all[idx];
+  const [past, U] = useState<Plan[]>([]),
+    [future, F] = useState<Plan[]>([]),
+    [mode, M] = useState(0),
+    [tool, T] = useState("Auswahl"),
+    [sel, Q] = useState<Sel>(),
+    [menu, G] = useState(""),
+    [msg, N] = useState(""),
+    [side, D] = useState(innerWidth > 1050),
+    [ok, O] = useState(true);
+  const rs = useMemo(() => rooms(p), [p.walls, p.labels]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(all));
+      localStorage.setItem("tini-active", String(idx));
+      O(true);
+    } catch {
+      O(false);
+    }
+  }, [all, idx]);
+  useEffect(() => {
+    const id = setTimeout(() => N(""), 3400);
+    return () => clearTimeout(id);
+  }, [msg]);
+  function select(s?: Sel) {
+    Q(s);
+    T("Auswahl");
+    if (s) D(true);
+  }
+  function setTool(t: string) {
+    Q(undefined);
+    T(t);
+    if (["Möbel", "Haus"].includes(t)) D(true);
+    else if (innerWidth <= 1050) D(false);
+  }
+  function update(n: Plan) {
+    setAll(all.map((v, i) => (i === idx ? n : v)));
+  }
+  function save(n: Plan) {
+    if (
+      n.walls.length > 200 ||
+      n.items.length > 500 ||
+      n.labels.length > 500 ||
+      n.openings.length > 300
+    )
+      return N("Maximale Projektgröße erreicht.");
+    if (!fits(n))
+      return N("Öffnung passt nicht. Höhe, Abstand und Breite prüfen.");
+    if (sel?.type === "rooms" && rs[sel.i] && n.labels !== p.labels) {
+      const r = rs[sel.i];
+      if (r.id >= 0 && !contains(r.poly, n.labels[r.id]))
+        return N("Beschriftung im Raum platzieren.");
+    }
+    U([...past.slice(-79), p]);
+    F([]);
+    update(n);
+  }
+  function history(back: boolean) {
+    const list = back ? past : future;
+    if (!list.length) return;
+    update(list.at(-1)!);
+    U(back ? past.slice(0, -1) : [...past, p]);
+    F(back ? [...future, p] : future.slice(0, -1));
+    select();
+  }
+  function switchTo(i: number, n?: Plan) {
+    if (n) setAll([...all, n]);
+    I(i);
+    select();
+    G("");
+    U([]);
+    F([]);
+    M(0);
+  }
+  useEffect(() => {
+    function keydown(e: KeyboardEvent) {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === "Escape") {
+        G("");
+        setTool("Auswahl");
+        M(0);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        history(!e.shiftKey);
+      }
+      if (e.key === "Delete" || e.key === "Backspace")
+        document.querySelector<HTMLButtonElement>(".danger")?.click();
+    }
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  });
+  useEffect(() => {
+    const q = matchMedia("(max-width: 1050px)");
+    const resize = () => D(!q.matches);
+    q.addEventListener("change", resize);
+    return () => q.removeEventListener("change", resize);
+  }, []);
+  const props = { p, rs, sel, select, save, tool, setTool, notify: N };
+  return (
+    <>
+      <header>
+        <div className="left">
+          <div className="logo">
+            <svg
+              width="37"
+              height="38"
+              viewBox="0 0 38 38"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            >
+              <path d="M3 33V16L18 4L34 16V33H24V19L13 11M12 33V21L20 15" />
+            </svg>
+            Tini Haus
+          </div>
+          <i />
+          <button className="project" onClick={() => G("projects")}>
+            {p.name}
+            <ChevronDown />
+          </button>
+          {ok ? (
+            <CloudCheck className="cloud" aria-label="Lokal gespeichert" />
+          ) : (
+            <TriangleAlert />
+          )}
+        </div>
+        <nav>
+          {[LayoutDashboard, Box, Footprints].map((Icon, j) => (
+            <button
+              key={j}
+              className={j === mode ? "active" : ""}
+              onClick={() => {
+                M(j);
+                setTool("Auswahl");
+                D(innerWidth > 1050);
+              }}
+            >
+              <Icon />
+              {modes[j]}
+            </button>
+          ))}
+        </nav>
+        <div className="actions">
+          <button
+            title="Rückgängig"
+            disabled={!past.length}
+            onClick={() => history(true)}
+          >
+            <Undo2 />
+          </button>
+          <button
+            title="Wiederholen"
+            disabled={!future.length}
+            onClick={() => history(false)}
+          >
+            <Redo2 />
+          </button>
+          <i />
+          <button className="export" onClick={() => G("export")}>
+            <Download /> <span>Exportieren</span>
+            <ChevronDown />
+          </button>
+          <button
+            className="toggle"
+            title="Seitenleiste"
+            onClick={() => D(!side)}
+          >
+            <PanelRight />
+          </button>
+        </div>
+      </header>
+      {menu && (
+        <>
+          <div className="back" onClick={() => G("")} />
+          <div className={"menu float " + menu}>
+            {menu === "projects" ? (
+              <>
+                <input
+                  aria-label="Entwurfsname"
+                  defaultValue={p.name}
+                  maxLength={28}
+                  onBlur={(e) =>
+                    e.target.value.trim() &&
+                    save({ ...p, name: e.target.value.trim() })
+                  }
+                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                />
+                {all.map((v, i) => (
+                  <button key={i} onClick={() => switchTo(i)}>
+                    {v.name}
+                    {idx === i && <Check />}
+                  </button>
+                ))}
+                <button
+                  onClick={() =>
+                    switchTo(all.length, {
+                      ...p,
+                      name: p.name.slice(0, 22) + " Kopie",
+                    })
+                  }
+                >
+                  <Copy />
+                  Entwurf kopieren
+                </button>
+                <button
+                  onClick={() =>
+                    switchTo(all.length, {
+                      ...original,
+                      name: "Entwurf " + (all.length + 1),
+                    })
+                  }
+                >
+                  <Plus />
+                  Neue Originalvorlage
+                </button>
+                {all.length > 1 && (
+                  <button
+                    onClick={() => {
+                      if (confirm("Diesen Entwurf löschen?")) {
+                        setAll(all.filter((_, i) => idx !== i));
+                        switchTo(0);
+                      }
+                    }}
+                  >
+                    <Trash2 />
+                    Entwurf löschen
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={async () => {
+                    G("");
+                    try {
+                      await (await import("./files")).pdf(p, rs);
+                    } catch (err) {
+                      console.error(err);
+                      N("PDF konnte nicht erstellt werden.");
+                    }
+                  }}
+                >
+                  <FileText />
+                  Grundriss als PDF · A3
+                </button>
+                <button
+                  onClick={async () => {
+                    G("");
+                    (await import("./files")).json(p);
+                  }}
+                >
+                  <FileJson />
+                  Projekt exportieren
+                </button>
+              </>
+            )}
+            <label className="upload">
+              <FileUp />
+              Projekt importieren
+              <input
+                hidden
+                type="file"
+                accept=".json"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    switchTo(
+                      all.length,
+                      await (await import("./files")).parse(file),
+                    );
+                  } catch {
+                    N("Ungültige Projektdatei. Bitte Tini-Haus-JSON wählen.");
+                  }
+                  G("");
+                }}
+              />
+            </label>
+          </div>
+        </>
+      )}
+      <main>
+        {mode === 0 ? (
+          <>
+            <div className="rail float">
+              {tools.map((t, i) => {
+                const Icon = icons[i];
+                return (
+                  <button
+                    title={t === "Zone" ? "Raumgrenze ohne Wand" : t}
+                    key={t}
+                    className={tool === t ? "active" : ""}
+                    onClick={() => setTool(t)}
+                  >
+                    <Icon />
+                    {t}
+                  </button>
+                );
+              })}
+            </div>
+            <Canvas {...props} />
+          </>
+        ) : (
+          <Suspense fallback={<p>3D wird geladen …</p>}>
+            <Scene p={p} rs={rs} walk={mode === 2} />
+          </Suspense>
+        )}
+        {side && <Side {...props} mode={mode} close={() => D(false)} />}
+      </main>
+      {msg && <div className="toast">{msg}</div>}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
