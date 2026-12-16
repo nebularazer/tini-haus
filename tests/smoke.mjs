@@ -134,6 +134,12 @@ try {
     await page.getByLabel("Notiz").fill("Büro");
     await page.getByLabel("Notiz").press("Enter");
   }
+  await click("Weitere platzieren");
+  await page.mouse.click(...(await pt(32, 335)));
+  const repeated = (await plans())[0].electrical.at(-1);
+  assert.equal(repeated.height, 115);
+  assert.equal(repeated.x, 32);
+  await page.getByTitle("Rückgängig").click();
   const points = page.locator('[data-hit^="electrical "]');
   assert.equal(await points.count(), 2);
   await page.getByTitle("Darstellung").click();

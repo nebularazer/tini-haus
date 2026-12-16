@@ -65,12 +65,12 @@ export function MountHeight({ point, ceiling, set }: {
   return <div className="mountHeight">
     <label className="field">Höhe (cm)
       <input type="number" key={point.height + "/" + center} min={min} max={max} step="any"
-        defaultValue={center} onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
+        defaultValue={center} onInput={e => { e.currentTarget.dataset.edited = "1"; }} onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
         onBlur={e => {
           const value = e.currentTarget.valueAsNumber;
           e.currentTarget.value = String(center);
           if (!Number.isFinite(value)) set(undefined);
-          else if (value !== center) set(Math.min(max, Math.max(min, value)));
+          else if (value !== center || e.currentTarget.dataset.edited) set(Math.min(max, Math.max(min, value)));
         }}/>
     </label>
     <small>Mitte ab Fußboden{point.height == null ? " · Vorschauwert" : ""}</small>

@@ -20,6 +20,7 @@ import { contains, type Room } from "./rooms";
 import { Minus, Plus, Maximize, Layers, Magnet } from "lucide-react";
 export type Props = {
   frameConfig: Frame;
+  placementHeight?: number;
   configure: (frame: Frame) => void;
   warnings: Warning[];
   p: Plan;
@@ -28,12 +29,13 @@ export type Props = {
   select: (s?: Sel) => void;
   save: (p: Plan) => void;
   tool: string;
-  setTool: (s: string) => void;
+  setTool: (s: string, placementHeight?: number) => void;
   notify: (s: string) => void;
 };
 type Drag = { deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
 export function Canvas({
   frameConfig,
+  placementHeight,
   warnings,
   p,
   rs,
@@ -115,7 +117,7 @@ export function Canvas({
       if (q.x < 0 || q.x > W || q.y < 0 || q.y > H) return notify("Bitte innerhalb des Hauses platzieren.");
       const points = p.electrical ?? [];
       if (points.length >= 500) return notify("Maximale Anzahl erreicht.");
-      const point = { kind: tool.slice(1) as ElectricalKind,
+      const point = { kind: tool.slice(1) as ElectricalKind, height: placementHeight,
         frame: tool === "@Kombirahmen" ? frameConfig : undefined, x: clamp(round(q.x), 0, W), y: clamp(round(q.y), 0, H), note: "" };
       if (snap) snapDevice(p, point);
       save({ ...p, electrical: [...points, point] });

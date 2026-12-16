@@ -1,3 +1,4 @@
+import { mountSize } from "./mounting";
 import { bounds, deckFor, span } from "./deck";
 import { z } from "zod";
 import { hasBlind, electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
@@ -333,13 +334,14 @@ export async function pdf(p: Plan, rs: Room[]) {
     title("Elektroplan");
     await renderPlan(true);
     doc.text("1:" + ratio + " auf A3. Nummern siehe Anschlussliste. Positionen und Höhen mit der Elektrofachplanung abstimmen.", 19, 264);
-    schedule("Anschlussliste", "Positionen in cm ab der oberen linken Plattenecke. X nach rechts, Y nach unten. Höhen ab Fertigfußboden.",
+    schedule("Anschlussliste", "Positionen in cm ab der oberen linken Plattenecke. X nach rechts, Y nach unten. Höhen bis zur Mitte ab Fertigfußboden. Auto = Vorschauwert.",
       [22, 43, 107, 141, 174, 215], [
         ["Nr.", "Typ", "X", "Y", "Höhe", "Notiz"],
         ...p.electrical.flatMap((pt, i) => {
           const id = String(i + 1);
+          const { center } = mountSize(pt, p.height);
           const lines = [[id, pt.kind, fmt(pt.x), fmt(pt.y),
-            pt.height == null ? "offen" : fmt(pt.height), pt.note]];
+            pt.height == null ? "Auto (" + fmt(center) + ")" : fmt(center), pt.note]];
           if (pt.frame) {
             const { vertical, modules } = pt.frame;
             for (let j = 0; j < modules.length; j += 5)

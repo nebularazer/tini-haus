@@ -505,7 +505,7 @@ function Side({
           <Num name="Y ab oben (cm)" v={point.y} max={832} set={y => change({ y })}/>
           <button className="list" onClick={() => {
             if (point.frame) configure(point.frame);
-            setTool("@" + point.kind);
+            setTool("@" + point.kind, point.height);
           }}><Plus/>Weitere platzieren</button>
           <button className="list" onClick={() => setTool("Elektro")}><Plug/>Alle Typen</button>
           <button className="list danger" onClick={remove}><Trash2/>Löschen</button>
@@ -795,6 +795,7 @@ function ShareMenu({ p }: { p: Plan }) {
   );
 }
 function App() {
+  const [placementHeight, setPlacementHeight] = useState<number>();
   const [frameConfig, configure] = useState(defaultFrame);
   const [initial] = useState(read),
     [all, setAll] = useState(initial.plans),
@@ -836,7 +837,8 @@ function App() {
     T("Auswahl");
     if (s) D(true);
   }
-  function setTool(t: string) {
+  function setTool(t: string, height?: number) {
+    setPlacementHeight(height);
     Q(undefined);
     T(t);
     if (t.startsWith("Prüfen") || ["Möbel", "Haus", "Terrasse", "Elektro", "Rahmen"].includes(t)) D(true);
@@ -937,7 +939,7 @@ function App() {
     q.addEventListener("change", resize);
     return () => q.removeEventListener("change", resize);
   }, []);
-  const props = { p, rs, frameConfig, configure, warnings, sel, select, save, tool, setTool, notify: N };
+  const props = { p, rs, frameConfig, placementHeight, configure, warnings, sel, select, save, tool, setTool, notify: N };
   return (
     <>
       <header>
