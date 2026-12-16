@@ -45,6 +45,7 @@ import "@fontsource-variable/dm-sans";
 import "./style.css";
 import {
   original,
+  garden,
   colors,
   floors,
   catalog,
@@ -80,6 +81,13 @@ const icons = [
 ];
 const roomIcons: Record<string, typeof Sofa> = {
   Wohnen: Sofa,
+  "Wohnen & Essen": Sofa,
+  Schlafzimmer: BedDouble,
+  Ankleide: Shirt,
+  "Gäste-WC": Toilet,
+  Speisekammer: CookingPot,
+  Eingang: MoveRight,
+  Büro: PanelsTopLeft,
   Küche: CookingPot,
   Schlafen: BedDouble,
   Bad: Bath,
@@ -89,18 +97,24 @@ const roomIcons: Record<string, typeof Sofa> = {
   Flur: MoveRight,
 };
 const key = "tini-1";
-function localStorageSafe() {
+const templates = [garden, original];
+const templateVersion = "tini-garden-v3";
+function read() {
   try {
-    return localStorage.getItem("tini-active");
+    const saved: Plan[] = JSON.parse(localStorage.getItem(key)!) ?? [];
+    if (!saved.length) return { plans: [garden], active: 0 };
+    if (!localStorage.getItem(templateVersion)) {
+      // Only replace an untouched legacy default, never an edited draft.
+      const legacy = JSON.stringify({ ...original, name: "Entwurf 1" });
+      return {
+        plans: [garden, ...saved.filter((draft) => JSON.stringify(draft) !== legacy)],
+        active: 0,
+      };
+    }
+    const index = Number(localStorage.getItem("tini-active"));
+    return { plans: saved, active: saved[index] ? index : 0 };
   } catch {
-    return null;
-  }
-}
-function read(): Plan[] {
-  try {
-    return JSON.parse(localStorage.getItem(key)!) || [original];
-  } catch {
-    return [original];
+    return { plans: [garden], active: 0 };
   }
 }
 function Num({
@@ -320,9 +334,7 @@ function Side({
                     : v.zone
                       ? "Raumgrenze"
                       : "Innenwand"
-                  : o.door
-                    ? "Tür"
-                    : "Fenster",
+                  : o.style ?? (o.door ? "Tür" : "Fenster"),
           )}
           {t === "rooms" ? (
             <>
@@ -421,12 +433,25 @@ function Side({
                     set={(at) => change({ at })}
                   />
                   {o.door ? (
-                    <button
-                      className="list"
-                      onClick={() => change({ flip: !o.flip })}
-                    >
-                      <RotateCw /> Öffnungsseite wechseln
-                    </button>
+                    <>
+                      <label className="field">Türart
+                        <select value={o.style ?? "Tür"} onChange={(e) =>
+                          change({ style: e.target.value === "Tür" ? undefined : e.target.value })}>
+                          {["Tür", "Doppeltür", "Schiebetür", "Durchgang"].map((kind) =>
+                            <option key={kind}>{kind}</option>)}
+                        </select>
+                      </label>
+                      {o.style !== "Durchgang" && (
+                        <button className="list" onClick={() => change({ flip: !o.flip })}>
+                          <RotateCw /> Öffnungsseite wechseln
+                        </button>
+                      )}
+                      {!o.style && (
+                        <button className="list" onClick={() => change({ hingeRight: !o.hingeRight })}>
+                          <MoveRight /> Anschlag wechseln
+                        </button>
+                      )}
+                    </>
                   ) : (
                     <Num name="Brüstung" v={o.s} set={(s) => change({ s })} />
                   )}
@@ -536,10 +561,9 @@ function Side({
   );
 }
 function App() {
-  const [all, setAll] = useState(read),
-    [idx, I] = useState(() =>
-      Math.min(all.length - 1, Number(localStorageSafe()) || 0),
-    ),
+  const [initial] = useState(read),
+    [all, setAll] = useState(initial.plans),
+    [idx, I] = useState(initial.active),
     p = all[idx];
   const [past, U] = useState<Plan[]>([]),
     [future, F] = useState<Plan[]>([]),
@@ -555,6 +579,7 @@ function App() {
     try {
       localStorage.setItem(key, JSON.stringify(all));
       localStorage.setItem("tini-active", String(idx));
+      localStorage.setItem(templateVersion, "1");
       O(true);
     } catch {
       O(false);
@@ -746,17 +771,17 @@ function App() {
                   <Copy />
                   Entwurf kopieren
                 </button>
-                <button
-                  onClick={() =>
-                    switchTo(all.length, {
-                      ...original,
-                      name: "Entwurf " + (all.length + 1),
-                    })
-                  }
-                >
-                  <Plus />
-                  Neue Originalvorlage
-                </button>
+                <small className="templateTitle">Neu aus Vorlage</small>
+                {templates.map((template) => (
+                  <button key={template.name} onClick={() => {
+                    let name = template.name;
+                    for (let n = 2; all.some((draft) => draft.name === name); n++)
+                      name = template.name + " " + n;
+                    switchTo(all.length, { ...template, name });
+                  }}>
+                    <Plus />{template.name}
+                  </button>
+                ))}
                 {all.length > 1 && (
                   <button
                     onClick={() => {

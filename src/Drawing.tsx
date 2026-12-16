@@ -154,9 +154,10 @@ export function Drawing({
           />
         </g>
       ))}
-      {p.openings.map(({ wall, at, w, door, flip }, i) => {
+      {p.openings.map(({ wall, at, w, door, flip, style, hingeRight }, i) => {
         const v = p.walls[wall],
-          t = v.t;
+          t = v.t,
+          leaf = style === "Doppeltür" ? w / 2 : w;
         return (
           <g
             key={i}
@@ -171,14 +172,18 @@ export function Drawing({
               y={-t / 2 - 0.5}
               fill={door ? "#f2e7d5" : "#f9fcfb"}
             />
-            {door ? (
-              <>
-                <path
-                  d={`M0 ${t / 2 + w}a${w} ${w} 0 0 0 ${w} ${-w}`}
-                  fill="none"
-                />
-                <rect y={t / 2} width={5} height={w} fill="white" />
-              </>
+            {style === "Durchgang" ? null : style === "Schiebetür" ? (
+              <path d={`M0 ${t / 2 + 4}h${w * 2}m-8 -5l8 5-8 5`} fill="none" />
+            ) : door ? (
+              (style === "Doppeltür" ? [false, true] : [hingeRight]).map((right, j) => (
+                <g key={j} transform={right ? `translate(${w} 0) scale(-1 1)` : undefined}>
+                  <path
+                    d={`M0 ${t / 2 + leaf}a${leaf} ${leaf} 0 0 0 ${leaf} ${-leaf}`}
+                    fill="none"
+                  />
+                  <rect y={t / 2} width={5} height={leaf} fill="white" />
+                </g>
+              ))
             ) : (
               <>
                 <rect y="-6" width={w} height="12" fill="#dfefef" />

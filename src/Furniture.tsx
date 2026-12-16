@@ -176,6 +176,15 @@ export function Furniture({ f }: { f: Item }) {
             {box(w * 0.32, 24, w * 0.36, 15)}
           </>
         );
+      case "Speicher":
+        return <ellipse cx={w / 2} cy={d / 2} rx={w / 2} ry={d / 2} fill="#dce8e7" />;
+      case "Wäscheständer":
+        return <>{box(0, 0, w, d, "none")}{Array.from({ length: 8 }, (_, j) =>
+          <path key={j} d={`M0 ${d * (j + 1) / 9}h${w}`} />)}</>;
+      case "Wärmepumpe":
+      case "Trockner":
+      case "Waschmaschine":
+        return <>{box(0, 0, w, d, "#e5eeec")}<path d={`M4 ${d - 6}h${w - 8}`} /></>;
       default:
         return (
           <>

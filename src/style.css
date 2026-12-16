@@ -625,3 +625,15 @@ input[type="checkbox"] {
     display: none;
   }
 }
+.templateTitle {
+  border-top: 1px solid var(--line);
+  padding: 12px 10px 4px;
+}
+.field select {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px;
+}

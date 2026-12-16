@@ -138,7 +138,9 @@ export default function Scene({
           .add(direction.normalize().multiplyScalar(d * (roof && !site ? 1.16 : 1)));
         orbit.update();
       } else {
-        camera.position.set(668, 160, 343);
+        // Find an open starting point in the living area for both templates.
+        const living = rs.find((r) => r.name === "Wohnen & Essen");
+        camera.position.set(living?.x ?? 668, 160, living?.y ?? 343);
         yaw = 1.09;
         pitch = -0.2;
       }

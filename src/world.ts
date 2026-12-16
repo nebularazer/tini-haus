@@ -287,6 +287,16 @@ export function world(
               "#505350",
             );
         break;
+      case "Speicher":
+        add(new T.CylinderGeometry(w / 2, w / 2, h, 24).scale(1, 1, d / w), white, 0, h / 2, 0);
+        break;
+      case "Wäscheständer":
+        legs(h);
+        for (let i = 0; i <= 9; i++)
+          box(0, h, d * (i / 9 - 0.5), w, 1, 1, white);
+        for (const x of [-1, 1])
+          box(x * w * 0.41, h, 0, 2, 2, d, white);
+        break;
       default: {
         box(0, 1, 0, w, h - 2, d, k === "Waschmaschine" ? white : wood);
         const n = Math.max(1, Math.round(w / 60));
@@ -300,7 +310,7 @@ export function world(
             2,
             k === "Schrank" ? linen : white,
           );
-        if (k === "Waschmaschine")
+        if (k === "Waschmaschine" || k === "Trockner")
           ball(0, h * 0.46, d / 2, w * 0.33, w * 0.33, 4, "#596161");
         box(0, h - 3, 0, w + 1, 3, d + 1, k === "Küchenzeile" ? linen : wood);
       }

@@ -22,6 +22,12 @@ Nach einem frischen Git-Checkout fehlt das generierte Verzeichnis `dist`. Den ZI
 
 Der Workflow veröffentlicht nur den Inhalt von `dist`. Relative URLs unterstützen Unterverzeichnisse. Persönliche Entwürfe und Projektdateien gehören nicht ins Repository.
 
+## Startvorlagen
+
+**Garten V3** startet mit einem offenen Wohnbereich, separater Speisekammer und gegenüberliegenden Türen zu Schlafzimmer und Bad. Der Garten liegt im Querformat links. Der Entwurf wurde von 16,02 × 8,20 m auf die feste Bodenplatte von 16,08 × 8,32 m übertragen. Möbel, Fenster und Sanitärobjekte sind Näherungen.
+
+**Standard** enthält den ursprünglichen Grundriss. Im Menü unter dem Entwurfsnamen legt **Neu aus Vorlage** für beide Varianten eine eigene bearbeitbare Kopie an. Nach dem ersten Start öffnet der Planer den zuletzt gewählten Entwurf.
+
 ## Entwerfen und teilen
 
 - Über den Entwurfsnamen umbenennen, kopieren oder mit einer frischen Vorlage beginnen. Änderungen werden im Browser auf diesem Gerät gespeichert. Vor dem Löschen von Browserdaten eine Projektdatei sichern.

@@ -35,6 +35,13 @@ try {
     );
   await page.locator(".plan").waitFor();
   const [base] = await plans();
+  assert.equal(base.name, "Garten V3");
+  assert.equal(await page.locator(".plan [data-hit^='rooms '] text").count(), 20);
+  const passage = base.openings.filter(o => o.door && o.w === 90 &&
+    base.walls[o.wall].x + o.at === 1115);
+  assert.deepEqual(passage.map(o => base.walls[o.wall].y), [344, 494]);
+  assert.equal(base.labels.find(l => l.name === "Ankleide").x <
+    base.labels.find(l => l.name === "Schlafzimmer").x, true);
   await page.getByTitle("Darstellung").click();
   const names = page.locator(".plan text").filter({ hasText: "Wohnen" });
   const furniture = page.locator('.plan [data-hit^="items "]');
@@ -59,7 +66,7 @@ try {
   assert.equal((await plans())[0].items.length, base.items.length + 1);
   await click("Löschen");
   await click("Fenster");
-  await page.mouse.click(...(await pt(16, 310)));
+  await page.mouse.click(...(await pt(16, 650)));
   assert.equal((await plans())[0].openings.length, base.openings.length + 1);
   await page.locator(".roomlist button").first().click();
   await click("Nussbaum");
@@ -99,6 +106,21 @@ try {
   await page.waitForTimeout(300);
   await page.keyboard.up("w");
   await click("Grundriss");
+  await page.locator(".project").click();
+  await click("Standard");
+  const standard = (await plans()).at(-1);
+  assert.equal(standard.name, "Standard");
+  assert.ok(standard.labels.some(l => l.name === "Zimmer 1"));
+  await page.reload();
+  await page.locator(".project").waitFor();
+  assert.equal(await page.locator(".project").innerText(), "Standard");
+  await page.evaluate((draft) => {
+    localStorage.removeItem("tini-garden-v3");
+    localStorage.setItem("tini-1", JSON.stringify([draft]));
+  }, edited);
+  await page.reload();
+  await page.waitForFunction(() => localStorage.getItem("tini-garden-v3") === "1");
+  assert.deepEqual(await plans(), [base, edited]);
   const tablet = await browser.newPage({
     viewport: { width: 1024, height: 768 },
     hasTouch: true,

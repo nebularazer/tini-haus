@@ -8,6 +8,8 @@ export type Opening = {
   s: number;
   door: boolean;
   flip?: boolean;
+  style?: "Doppeltür" | "Schiebetür" | "Durchgang";
+  hingeRight?: boolean;
 };
 export type Item = Point & {
   kind: string;
@@ -76,6 +78,10 @@ export const catalog: Record<string, number[]> = {
   Badewanne: [170, 75, 60],
   Dusche: [90, 90, 6],
   Waschmaschine: [60, 60, 87],
+  Trockner: [60, 65, 87],
+  Wärmepumpe: [60, 60, 180],
+  Speicher: [70, 70, 175],
+  Wäscheständer: [120, 55, 100],
   Pflanze: [60, 60, 95],
 };
 export const item = (
@@ -114,7 +120,7 @@ const label = (name: string, x: number, y: number, floor = 0) => ({
   floor,
 });
 export const original: Plan = {
-  name: "Entwurf 1",
+  name: "Standard",
   height: 250,
   north: 0,
   plot: 20,
@@ -263,3 +269,109 @@ export function fits(p: Plan) {
     )
   );
 }
+
+// Garden at left. The extra space within the fixed slab goes to the living
+// area and the corridor, keeping the bedroom and dressing room clear sizes.
+export const garden: Plan = {
+  ...original,
+  name: "Garten V3",
+  north: 90,
+  walls: [
+    ...original.walls.slice(0, 4),
+    wall(554, 16, 554, 344),    // 4 living / dressing
+    wall(554, 344, 1592, 344),  // 5 corridor
+    wall(796, 16, 796, 344),    // 6 dressing / bedroom
+    wall(1180, 16, 1180, 344),  // 7 bedroom / office
+    wall(471, 494, 471, 816),   // 8 pantry
+    wall(471, 494, 683, 494),
+    wall(683, 494, 683, 816),
+    wall(864, 644, 864, 816),   // 11 guest WC
+    wall(864, 644, 1032, 644),
+    wall(864, 494, 1344, 494),  // 13 wardrobe and bath
+    wall(1032, 494, 1032, 816),
+    wall(1344, 344, 1344, 816), // 15 utility
+    wall(548, 344, 548, 494, 0, true),
+    wall(683, 494, 864, 494, 0, true),
+  ],
+  openings: [
+    { ...door(3, 433, 160, true), style: "Doppeltür" },
+    win(3, 188, 245),
+    { ...door(0, 310, 150), style: "Doppeltür" },
+    win(0, 676, 83), win(0, 1100, 130), win(0, 1405, 168),
+    win(1, 165, 135), win(1, 754, 53),
+    win(2, 193, 135), win(2, 562, 90),
+    door(2, 760, 100, true),
+    win(2, 947, 75), win(2, 1206, 105),
+    { ...door(8, 63, 88), style: "Schiebetür" },
+    door(11, 94, 84, true),
+    // Both openings are centred at x = 1115 cm, with a clear path between.
+    door(5, 1115 - 554, 90, true),
+    { ...door(13, 1115 - 864), hingeRight: true },
+    { ...door(6, 261, 90), style: "Durchgang" },
+    { ...door(5, 1253 - 554, 90, true), hingeRight: true },
+    { ...door(15, 63, 90, true), hingeRight: true },
+  ],
+  labels: [
+    label("Wohnen & Essen", 374, 382),
+    label("Speisekammer", 576, 650, 3),
+    label("Eingang", 782, 577, 3),
+    label("Gäste-WC", 944, 708, 4),
+    label("Flur", 993, 420),
+    label("Bad", 1225, 657, 4),
+    label("Schlafzimmer", 938, 282, 1),
+    label("Ankleide", 675, 181, 1),
+    label("Büro", 1368, 217, 1),
+    label("HWR", 1454, 551, 3),
+  ],
+  items: [
+    // Open kitchen, six seats, corner sofa and terrace.
+    item("Küchenzeile", 62, 673, -90, 254, 60),
+    item("Küchenzeile", 279, 770, 180, 372, 60),
+    item("Küchenzeile", 435, 708, 90, 63, 60),
+    item("Herd", 62, 643, -90),
+    item("Spüle", 193, 770, 180, 84),
+    item("Kühlschrank", 435, 644, 90, 64, 60),
+    item("Esstisch", 236, 486),
+    ...[174, 236, 298].flatMap(x => [
+      item("Stuhl", x, 415), item("Stuhl", x, 557, 180),
+    ]),
+    item("Teppich", 245, 193, 0, 310, 236),
+    item("Sofa", 134, 192, -90, 229, 86),
+    item("Sessel", 224, 263, 180, 94, 88),
+    item("Couchtisch", 298, 173, 0, 74),
+    item("Sideboard", 527, 169, 90, 196, 40),
+    item("Pflanze", 64, 66, 0, 44, 44),
+    item("Pflanze", 467, 64, 0, 46, 46),
+    // 35 cm shelves and a 60 cm worktop leave a 105 cm aisle.
+    item("Schrank", 494.5, 705, -90, 190, 35),
+    item("Küchenzeile", 647, 650, 90, 300, 60),
+    item("Schrank", 993, 569, 90, 137, 60),
+    item("Sideboard", 915, 519, 0, 88, 36),
+    item("WC", 987, 758, 90),
+    item("Waschbecken", 955, 669, 0, 46, 36),
+    item("Dusche", 1088, 750, 0, 100, 100),
+    item("Badewanne", 1247, 762, 180),
+    item("Waschbecken", 1308, 598, 90, 120, 60),
+    item("WC", 1070, 624, -90),
+    // Walk-in dressing room with an open connection at the foot of the bed.
+    item("Schrank", 590, 185, -90, 306, 60),
+    item("Schrank", 760, 122, 90, 180, 60),
+    item("Doppelbett", 932, 132, 0, 180, 200),
+    item("Nachttisch", 822, 55, 0, 38, 42),
+    item("Nachttisch", 1043, 55, 0, 38, 42),
+    item("Schrank", 1207, 125, -90, 184, 40),
+    item("Schreibtisch", 1418, 70, 0, 168, 74),
+    item("Stuhl", 1418, 134, 180),
+    item("Sofa", 1450, 291, 180, 202, 90),
+    item("Pflanze", 1542, 64),
+    // Utility appliances and storage.
+    item("Wärmepumpe", 1380, 770, -90, 60, 60),
+    item("Speicher", 1385, 699, -90, 70, 70),
+    item("Schrank", 1370, 610, -90, 94, 40),
+    item("Schrank", 1370, 512, -90, 100, 40),
+    item("Waschmaschine", 1544, 629, 90, 60, 64),
+    item("Trockner", 1544, 568, 90, 60, 64),
+    item("Sideboard", 1544, 507, 90, 60, 64),
+    item("Wäscheständer", 1548, 411, 90, 120, 55),
+  ],
+};
