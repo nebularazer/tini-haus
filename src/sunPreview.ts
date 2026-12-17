@@ -43,7 +43,7 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
       if (!mat.transparent) opaque++;
       else if (!mat.map) glazing++;
     }
-    if (mat.transparent && !mat.map) return;
+    if (mat.transparent && !mat.map && !obj.userData.frosted) return;
     const emitting = mat.emissive?.r > 0;
     if (emitting) lamps.push(obj.getWorldPosition(new T.Vector3()).add(new T.Vector3(0,-6,0)));
     const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
@@ -57,7 +57,7 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
       data[4*i] = color ? color.getX(i) : mat.color.r;
       data[4*i+1] = color ? color.getY(i) : mat.color.g;
       data[4*i+2] = color ? color.getZ(i) : mat.color.b;
-      data[4*i+3] = emitting ? -2 : obj.userData.zip ? -1 : isFloor && mat.map === floor ? 1 : 0;
+      data[4*i+3] = obj.userData.frosted ? -3 : emitting ? -2 : obj.userData.zip ? -1 : isFloor && mat.map === floor ? 1 : 0;
     }
     for (const key of Object.keys(g.attributes)) if (key !== "position") g.deleteAttribute(key);
     g.setAttribute("albedo", new T.BufferAttribute(data, 4));
@@ -152,6 +152,13 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
           break;
         }
         vec4 paint = texelFetch1D(colors, ids.x);
+        if (paint.a == -3.) {
+          // Diffuse transmission through a thin privacy pane.
+          pos += dir*(dist+.05);
+          dir = normalize(sphere()-normal);
+          weight *= .8;
+          continue;
+        }
         if (paint.a == -1.) {
           pos += dir*(dist+.05);
           weight *= .32;

@@ -262,7 +262,7 @@ export function Drawing({
               ))
             ) : (
               <>
-                <rect y="-6" width={w} height="12" fill="#dfefef" />
+                <rect y="-6" width={w} height="12" fill={o.frosted ? "#a3bbc4" : "#dfefef"} />
                 <path
                   d={"M0 0H" + w + (doubleLeaf(o) ? " M" + w / 2 + " -7v14" : "")}
                 />

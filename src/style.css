@@ -750,3 +750,8 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .windowMode select {font:inherit; background:white; color:inherit; border:0; padding:9px 0}
 .walktools {max-width:calc(100% - 24px); overflow-x:auto}
 .walktools select {flex-shrink:0}
+
+.shadeMenu summary { display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; list-style:none }
+.shadeMenu summary::-webkit-details-marker {display:none}
+.shadeMenu[open] summary svg:last-child {transform:rotate(90deg)}
+.shadeMenu summary:hover {background:#f1f5ef}

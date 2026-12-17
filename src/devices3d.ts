@@ -59,7 +59,11 @@ function deviceGeometry(pt: Electrical, ceiling: number) {
       y = pt.frame?.vertical ? -offset : 0;
       frame.holes.push(rounded(5.82, 5.82, 0.18, x, y));
       // The recess, rim and two pin openings are lit by the scene itself.
-      if (kind === "Steckdose" || kind === "Starkstrom") {
+      if (pt.kind === "Außensteckdose") {
+        add(rounded(6.6, 6.6, .35), .08, 1.4, "#626d73", .1);
+        add(rounded(6.5, .65, .2, 0, 3), 1.35, 1.9, metal, .06);
+        add(rounded(3, .45, .15, 0, -2.7), 1.35, 1.9, port, .05);
+      } else if (kind === "Steckdose" || kind === "Starkstrom") {
         const insert = rounded(5.4, 5.4, 0.12);
         insert.holes.push(circle(2.03));
         add(insert, 0.06, 0.79, white, 0.06, 16);

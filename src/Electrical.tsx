@@ -7,13 +7,14 @@ import { mountSize } from "./mounting";
 import { moduleKinds, type Electrical, type ElectricalKind, type Frame, type ModuleKind } from "./model";
 
 export const symbols: Record<ElectricalKind, typeof Plug> = {
-  Steckdose: Plug, Doppelsteckdose: Cable, Netzwerkdose: EthernetPort,
+  Außensteckdose: Plug, Steckdose: Plug, Doppelsteckdose: Cable, Netzwerkdose: EthernetPort,
   Lichtschalter: Power, Deckenleuchte: Lightbulb, Wandleuchte: LampWallUp,
   "TV-Dose": Tv, "USB-Steckdose": Usb, Starkstrom: Zap, "WLAN-Access-Point": Wifi,
   Kombirahmen: Columns3, Doppelschalter: ToggleLeft, Jalousieschalter: ArrowUpDown,
   Markisenschalter: ChevronsUpDown, Dimmer: Sun, Taster: CircleDot,
 };
 export function ink(kind: ElectricalKind) {
+  if (kind === "Außensteckdose") return "#287154";
   if (["Netzwerkdose", "TV-Dose", "WLAN-Access-Point"].includes(kind)) return "#6545a0";
   if (kind.endsWith("schalter") || ["Deckenleuchte", "Wandleuchte", "Dimmer", "Taster"].includes(kind)) return "#a7520a";
   return "#115d9c";

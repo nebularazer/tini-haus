@@ -1,4 +1,4 @@
-import { gardenSocketsV1, type Plan } from "./model";
+import { gardenSocketsV1, gardenSocketsV2, type Plan } from "./model";
 
 export const maxLength = 65536;
 const prefix = "#plan=1.";
@@ -7,7 +7,7 @@ const prefix = "#plan=1.";
 const columns = {
   walls: ["x", "y", "end", "t", "zone"],
   items: ["kind", "x", "y", "w", "d", "h", "r", "hood"],
-  openings: ["wall", "at", "w", "h", "s", "door", "flip", "style", "hingeRight", "sash", "blind", "blindClosed", "finish"],
+  openings: ["wall", "at", "w", "h", "s", "door", "flip", "style", "hingeRight", "sash", "blind", "blindClosed", "finish", "frosted"],
   labels: ["name", "x", "y", "floor"],
 } as const;
 
@@ -35,10 +35,10 @@ export async function shareLink(p: Plan) {
     const rows = p.electrical.map(pt =>
       pt.kind === "Deckenleuchte" && !pt.note && pt.on === false && pt.height === undefined ?
         [pt.x,pt.y] : pt);
-    const start = rows.length - gardenSocketsV1.length;
-    if (start >= 0 && JSON.stringify(rows.slice(start)) === JSON.stringify(gardenSocketsV1)) {
+    const start = rows.length - gardenSocketsV2.length;
+    if (start >= 0 && JSON.stringify(rows.slice(start)) === JSON.stringify(gardenSocketsV2)) {
       rows.length = start;
-      compact.socketsV1 = true;
+      compact.socketsV2 = true;
     }
     compact.electrical = rows;
   }
@@ -79,13 +79,14 @@ export async function readLink(hash: string) {
     plan.electrical = plan.electrical.map((pt: unknown) => Array.isArray(pt) ?
       {kind:"Deckenleuchte", x:pt[0], y:pt[1], note:"", on:false} : pt);
   }
-  if (plan.socketsV1 === true) plan.electrical.push(...structuredClone(gardenSocketsV1));
+  if (plan.socketsV2 === true) plan.electrical.push(...structuredClone(gardenSocketsV2));
+  else if (plan.socketsV1 === true) plan.electrical.push(...structuredClone(gardenSocketsV1));
   for (const [key, fields] of Object.entries(columns)) {
     if (!Array.isArray(plan[key]) || plan[key].length > 500) throw Error();
     plan[key] = plan[key].map((row: unknown) => {
       // Earlier links predate blinds and the extractor hood.
       if (!Array.isArray(row) || (row.length !== fields.length &&
-          !(key === "openings" && [10, 12].includes(row.length)) && !(key === "items" && row.length === 7))) throw Error();
+          !(key === "openings" && [10, 12, 13].includes(row.length)) && !(key === "items" && row.length === 7))) throw Error();
       if (key === "items" && typeof row[0] === "number") row[0] = itemNames[row[0]];
       return Object.fromEntries(fields.map((field, i) => [field, row[i] ?? undefined]));
     });

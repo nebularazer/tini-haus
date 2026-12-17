@@ -66,7 +66,7 @@ import {
 } from "./model";
 import { BlindSettings, BlindControls } from "./Blinds";
 import { inspectPlan } from "./checks";
-import { mounting, mountSize } from "./mounting";
+import { snapDevice, mounting, mountSize } from "./mounting";
 import { FrameEditor, MountHeight, ink, symbols } from "./Electrical";
 import { rooms, contains, roomSize, roomCenter } from "./rooms";
 import { Canvas, type Props } from "./Canvas";
@@ -203,6 +203,11 @@ function OpeningControls({ o, wall, change }: {
     ) : (
       <>
         <Num name="Brüstung" v={o.s} set={s => change({ s })} />
+        <label className="field">Verglasung
+          <select value={o.frosted ? "Milchglas" : "Klarglas"} onChange={e => change({frosted:e.target.value === "Milchglas"})}>
+            <option>Klarglas</option><option>Milchglas</option>
+          </select>
+        </label>
         <label className="field">Fensterart
           <select value={sashType(o)} onChange={e => change({ sash: e.target.value as Opening["sash"] })}>
             {["Einflügelig", "Zweiflügelig", "Fest"].map(kind => <option key={kind}>{kind}</option>)}
@@ -335,6 +340,8 @@ function Side({
       else n.labels[r.id] = l;
     } else if (t) {
       Object.assign(n[t]![i], fields);
+      if (t === "electrical" && n.electrical![i].kind === "Außensteckdose")
+        snapDevice(n, n.electrical![i]);
       if (t === "items" && f.kind === "Sideboard") p.items.forEach((item,j)=>{
         if (tvStand(p.items,item)===f) {
           const {x,y,r}=n.items[i];
@@ -416,19 +423,9 @@ function Side({
             min={200}
             max={500}
           />
-          <details className="deckDetails">
-            <summary>Wärmepumpe außen</summary>
-            <UnitControls p={p} save={save}/>
-          </details>
-          <BlindSettings p={p} save={save}/>
-          <details className="deckDetails">
-            <summary>Holzterrasse</summary>
-            <DeckControls p={p} save={save}/>
-          </details>
           <h3>
             <MapPin /> Grundstück · {p.area ?? 800} m²
           </h3>
-          <PlotButton p={p} save={save}/>
           {p.boundary ? <button className="list" onClick={()=>save({...p,boundary:undefined,area:Math.max(100,Math.min(5000,p.area??800))})}>Rechteck verwenden</button> : <>
           <Num
             name="Fläche (m²)"
@@ -541,7 +538,7 @@ function Side({
         <section>
           {heading("Elektroplan")}
           <button className="list" onClick={() => setTool("Deckenlicht")}><Lightbulb/>Deckenlicht</button>
-          <p>Nahe der gewünschten Wandseite platzieren. Die Zahl am Kombirahmen zeigt die Anzahl der Einsätze.</p>
+          <p>Nahe der gewünschten Wandseite platzieren. Die Außensteckdose sitzt als Doppeldose an der nächsten Fassade. Die Zahl am Kombirahmen zeigt die Anzahl der Einsätze.</p>
           {electricalKinds.map(kind => {
             const Icon = symbols[kind];
             return <button key={kind} className={"list device " + (tool === "@" + kind ? "tint" : "")}

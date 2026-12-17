@@ -46,7 +46,9 @@ try {
   assert.equal(lights.length, 18);
   assert.equal(lights.filter(pt => pt.x < 471 && pt.y > 580).length, 3);
   assert.equal(lights.filter(pt => pt.x > 471 && pt.x < 683 && pt.y > 494).length, 2);
-  assert.equal(base.electrical.filter(pt => pt.kind === "Kombirahmen").length, 23);
+  assert.equal(base.electrical.filter(pt => pt.kind === "Kombirahmen").length, 26);
+  assert.equal(base.electrical.filter(pt => pt.kind === "Außensteckdose" && pt.x === 0).length, 2);
+  assert.deepEqual(base.openings.filter(o => o.frosted).map(o=>o.at), [947,1206]);
   assert.ok(base.electrical.some(pt => pt.frame?.modules.includes("TV-Dose")));
   assert.equal(base.items.find(tv => tv.kind === "Flachbildfernseher").x, 527);
   assert.equal(base.deck.width, 832);
@@ -128,6 +130,9 @@ try {
   await click("Sonnenschutz schließen");
   const shade = (await plans())[0].openings.find(o => o.at === 676);
   assert.ok(shade.blindClosed && shade.blind === "ZIP-Screen");
+  assert.equal(await page.getByLabel("Verglasung").inputValue(), "Klarglas");
+  await page.getByLabel("Verglasung").selectOption("Milchglas");
+  assert.ok((await plans())[0].openings.find(o => o.at === 676).frosted);
   await page.getByLabel("Fensterart").selectOption("Einflügelig");
   await page.getByLabel("Öffnungsrichtung").selectOption("1");
   await page.getByLabel("Anschlag").selectOption("1");

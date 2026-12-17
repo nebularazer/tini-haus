@@ -8,6 +8,7 @@ export const isEntrance = (o: Opening) => o.door && o.wall < 4 && !o.style;
 export const doorFinish = (o: Opening) =>
   o.finish ?? (isEntrance(o) ? "Anthrazit" : hasBlind(o) ? "Weiß" : "Eiche");
 export type Opening = {
+  frosted?: boolean;
   finish?: typeof doorFinishes[number];
   wall: number;
   at: number;
@@ -41,7 +42,7 @@ export const defaultFrame: Frame = {
   modules: ["Steckdose", "Steckdose", "Steckdose", "Netzwerkdose"], vertical: false,
 };
 export const electricalKinds = [
-  "Kombirahmen", ...moduleKinds, "Deckenleuchte", "Wandleuchte", "Starkstrom", "WLAN-Access-Point",
+  "Kombirahmen", "Außensteckdose", ...moduleKinds, "Deckenleuchte", "Wandleuchte", "Starkstrom", "WLAN-Access-Point",
 ] as const;
 export type ElectricalKind = typeof electricalKinds[number];
 export type Electrical = Point & { kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
@@ -206,14 +207,14 @@ export const original: Plan = {
     win(0, 365),
     win(0, 485),
     door(0, 596, 90),
-    win(0, 915, 110, 110, 105),
+    { ...win(0, 915, 110, 110, 105), frosted: true },
     win(0, 1220),
     door(1, 106, 88),
     win(2, 270, 148, 0, 215),
     win(2, 546, 145, 0, 215),
     win(2, 793, 56),
     door(2, 909, 100, true),
-    win(2, 1035, 56, 120, 95),
+    { ...win(2, 1035, 56, 120, 95), frosted: true },
     win(2, 1300, 100, 0, 215),
     win(2, 1418, 100, 0, 215),
     door(4, 310),
@@ -342,6 +343,13 @@ export const gardenSocketsV1 = [
   sockets(1338, 514, 115),
 ];
 
+export const gardenSocketsV2: Electrical[] = [
+    sockets(620, 350), sockets(910, 350), sockets(1195, 488),
+    {kind: "Außensteckdose", x: 0, y: 45, height: 55, note: ""},
+    {kind: "Außensteckdose", x: 0, y: 738, height: 55, note: ""},
+    ...gardenSocketsV1,
+];
+
 // Garden at left. The extra space within the fixed slab goes to the living
 // area and the corridor, keeping the bedroom and dressing room clear sizes.
 export const garden: Plan = {
@@ -356,7 +364,7 @@ export const garden: Plan = {
     [945, 735], [951, 581], [1190, 647], [988, 180], [675, 191],
     [1382, 185], [1463, 558], [680, 419], [946, 419], [1212, 419],
     ].map(([x, y]): Electrical => ({ kind: "Deckenleuchte", x, y, note: "", on: false })),
-    ...structuredClone(gardenSocketsV1),
+    ...structuredClone(gardenSocketsV2),
   ],
   walls: [
     ...original.walls.slice(0, 4),
@@ -384,7 +392,7 @@ export const garden: Plan = {
     win(1, 165, 135), win(1, 754, 53),
     win(2, 193, 135), win(2, 562, 90),
     door(2, 760, 100, true),
-    win(2, 947, 75), win(2, 1206, 105),
+    { ...win(2, 947, 75), frosted: true }, { ...win(2, 1206, 105), frosted: true },
     { ...door(8, 63, 88), style: "Schiebetür" },
     door(11, 94, 84, true),
     // Both openings are centred at x = 1115 cm, with a clear path between.

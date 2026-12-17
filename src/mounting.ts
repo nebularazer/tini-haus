@@ -1,7 +1,7 @@
 import { along, angle, clamp, dist, len, project, type Electrical, type Plan } from "./model";
 
 export function modulesFor(pt: Electrical) {
-  return pt.frame?.modules ?? (pt.kind === "Doppelsteckdose" ? ["Steckdose", "Steckdose"] : [pt.kind]);
+  return pt.frame?.modules ?? (pt.kind === "Doppelsteckdose" || pt.kind === "Außensteckdose" ? ["Steckdose", "Steckdose"] : [pt.kind]);
 }
 
 export function mountSize(pt: Electrical, ceiling: number) {
@@ -25,12 +25,13 @@ export function mountSize(pt: Electrical, ceiling: number) {
 export function mounting(p: Plan, pt: Electrical) {
   const size = mountSize(pt, p.height);
   if (size.overhead) return undefined;
+  const outside = pt.kind === "Außensteckdose";
   const half = size.width / 2 + 1;
   let closest: { x: number; y: number; wall: number; rotation: number; distance: number } | undefined;
   p.walls.forEach((v, wall) => {
-    if (v.zone || len(v) < 2 * half) return;
+    if ((outside && wall >= 4) || v.zone || len(v) < 2 * half) return;
     const a = angle(v), center = project(v, pt);
-    const side = wall < 4 ? (wall < 2 ? 1 : -1) :
+    const side = wall < 4 ? (wall < 2 ? 1 : -1) * (outside ? -1 : 1) :
       (pt.y - center.y) * Math.cos(a) - (pt.x - center.x) * Math.sin(a) >= 0 ? 1 : -1;
     const rotation = a + (side < 0 ? Math.PI : 0);
     const inset = half + (wall < 4 ? 16 : 0);
@@ -59,7 +60,7 @@ export function mounting(p: Plan, pt: Electrical) {
 
 export function snapDevice(p: Plan, pt: Electrical) {
   const face = mounting(p, pt);
-  if (face && face.distance <= 35) {
+  if (face && (pt.kind === "Außensteckdose" || face.distance <= 35)) {
     pt.x = Math.round(face.x * 10) / 10;
     pt.y = Math.round(face.y * 10) / 10;
   }

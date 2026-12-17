@@ -1,3 +1,4 @@
+import { basin } from "./basin";
 import { parcel, housePoint } from "./parcel";
 import { blindMesh } from "./blindMesh";
 import { deckFurniture, deckFor, deckRect, unitPosition } from "./deck";
@@ -98,13 +99,14 @@ export function world(
     }
     origin();
   }
-  function pane(parent: T.Object3D, x: number, y: number, w: number, h: number) {
+  function pane(parent: T.Object3D, x: number, y: number, w: number, h: number, frosted = false) {
     const glass = new T.Mesh(
-      new T.BoxGeometry(w, h, 1),
+      frosted ? new T.PlaneGeometry(w,h) : new T.BoxGeometry(w, h, 1),
       new T.MeshStandardMaterial({
-        transparent: true, opacity: 0.22, color: "#9ecfe6", depthWrite: false,
+        side: frosted ? T.DoubleSide : T.FrontSide, transparent: true, opacity: frosted ? .97 : .22, color: frosted ? "#dae8e9" : "#9ecfe6", depthWrite: false,
       }),
     );
+    glass.userData.frosted = frosted;
     glass.position.set(x, y, 0).applyMatrix4(transform);
     glass.quaternion.setFromRotationMatrix(transform);
     parent.add(glass);
@@ -209,7 +211,7 @@ export function world(
         } else {
           box(o.at, 0, 0, o.w, 1, v.t, wood);
         }
-        const glass = pane(shut, o.at, o.s + o.h / 2, o.w, o.h);
+        const glass = pane(shut, o.at, o.s + o.h / 2, o.w, o.h, o.frosted);
         glass.userData.windowIndex = index;
         // Keep the passage selectable even when the door leaves are hidden.
         if (o.door) {
@@ -253,7 +255,7 @@ export function world(
                 box(k * (width - rim) / 2, base, 0, rim, height, 5, o.door ? finish : white);
                 box(0, base + (k === 1 ? height - rim : 0), 0, width, rim, 5, o.door ? finish : white);
               }
-              const glass = pane(pose, 0, base + height / 2, width, height);
+              const glass = pane(pose, 0, base + height / 2, width, height, o.frosted);
               glass.userData.windowIndex = index;
             } else if (isEntrance(o)) {
               const outside = i === 2 || i === 3 ? 1 : -1;
@@ -299,8 +301,17 @@ export function world(
     }
     wall(start, len(v) + cap);
   });
+  const counters = p.items.filter(f => f.kind === "Küchenzeile");
+  const sinks = p.items.filter(f => f.kind === "Spüle");
   for (const f of [...p.items,...deckFurniture(deck)]) {
-    const { kind: k, w, d, h } = f;
+    const { kind: k, w, d } = f;
+    const axis = f.r*Math.PI/180;
+    const offset = (x: number,y: number) => (x-f.x)*Math.cos(axis)+(y-f.y)*Math.sin(axis);
+    const aligned = (c: typeof f) => (c.r-f.r)%180 === 0 &&
+      Math.abs((c.y-f.y)*Math.cos(axis)-(c.x-f.x)*Math.sin(axis)) < 3 &&
+      Math.abs(offset(c.x,c.y)) <= (w+c.w)/2+1;
+    const counter = ["Spüle","Geschirrspüler","Herd"].includes(k) ? counters.find(aligned) : undefined;
+    const h = counter?.h ?? f.h;
     origin(f.x, f.y, (f.r * Math.PI) / 180);
     const legs = (top: number, inset = 0.41) => {
       for (const x of [-1, 1])
@@ -395,12 +406,11 @@ export function world(
           );
         break;
       case "WC":
-        ball(0, h*.54, d*.07, w*.46, h*.39, d*.41, white);
-        box(0, h*.45, -d*.36, w*.94, h*1.35, d*.25, white, 3);
-        box(0, h*1.8, -d*.36, 10, .8, 5, "#a2aaac", .35);
-        ball(0, h-4, d*.08, w*.49, 4, d*.41, white);
-        ball(0, h-2, d*.08, w*.34, 2.2, d*.31, "#97aead");
-        ball(0, h-1, d*.08, w*.28, 1.5, d*.26, "#d4e5e2");
+        add(basin(w,d*.8,h*.56,true),white,0,h,d*.09);
+        box(0, 1, 0, w*.52, h*.37, d*.48, white, 4);
+        box(0, h*.45, -d*.4, w*.94, h*1.35, d*.19, white, 3);
+        box(0, h*1.8, -d*.4, 10, .8, 5, "#a2aaac", .35);
+        ball(0,h*.45,d*.09,w*.22,.8,d*.17,"#bbd5d9");
         break;
       case "Dusche": {
         const rail = "#556266", top = Math.min(209, p.height-3), back = -d/2+5;
@@ -424,32 +434,35 @@ export function world(
         break;
       }
       case "Badewanne":
+      case "Spüle":
       case "Waschbecken": {
-        const bath = k === "Badewanne", chrome = "#838e91";
-        box(0, bath ? 1 : 18, 0, w-3, h-(bath ? 5 : 22), d-3, bath ? white : "#c5a583", 3);
-        box(0, h-5, 0, w, 5, d, white, 2);
-        const basins = !bath && w >= 110 ? 2 : 1;
-        for (let j=0; j<basins; j++) {
-          const x = (j-(basins-1)/2)*w/basins;
-          box(x, h, d*.04, w/basins*.84, .6, d*.7, "#b0c5c6", .25);
-          box(x, h+.6, d*.05, w/basins*.76, .4, d*.6, "#d9e7e5");
-          ball(x, h+1, -d*.12, 2, .4, 2, chrome);
-          box(x, h, -d*.4, 4, 16, 4, chrome, 1);
-          box(x, h+13, -d*.29, 4, 3, d*.25, chrome, 1);
-          if (!bath) {
-            box(x, h+29, -d*.47, w/basins*.9, 75, 2, "#a6bbc0", 1);
-            box(x, h+104, -d*.47, w/basins*.9, 2, 4, white);
-            for (const y of [.48,.87]) box(x, h*y, d/2, w/basins*.42, 1.6, 3, chrome);
+        const bath = k === "Badewanne", kitchen = k === "Spüle", chrome = "#838e91";
+        const drop = Math.min(h*.75, bath ? 44 : kitchen ? 19 : 14);
+        const base = bath || kitchen ? 1 : 18;
+        const finish = bath ? white : kitchen ? linen : "#c5a583";
+        if (kitchen && counter) box(0,h-3,d/2,w,3,1,linen);
+        if (!kitchen || !counter) {
+          box(0,base,0,w-2,h-drop-base-1,d-2,finish,1);
+          for (const side of [-1,1]) {
+            box(side*(w/2-1.6),h-drop-1,0,1.4,drop-2,d-2,finish);
+            box(0,h-drop-1,side*(d/2-1.6),w-2,drop-2,1.4,finish);
+          }
+        }
+        const count = k === "Waschbecken" && w >= 110 ? 2 : 1;
+        for (let j=0; j<count; j++) {
+          const x = (j-(count-1)/2)*w/count;
+          add(basin(w/count,d,drop),kitchen ? "#b9c3c4" : white,x,h,0);
+          ball(x,h-drop,-d*.06,2,.4,2,chrome);
+          box(x,h,-d*.4,4,16,4,chrome,1);
+          box(x,h+13,-d*.29,4,3,d*.25,chrome,1);
+          if (k === "Waschbecken") {
+            box(x, h+29, -d*.47, w/count*.9, 75, 2, "#a6bbc0", 1);
+            box(x, h+104, -d*.47, w/count*.9, 2, 4, white);
+            for (const y of [.48,.87]) box(x, h*y, d/2, w/count*.42, 1.6, 3, chrome);
           }
         }
         break;
       }
-      case "Spüle":
-        box(0, 1, 0, w, h, d, white, 3);
-        box(0, h, 0, w * 0.83, 2, d * 0.73, "#c7d6d5", 1);
-        box(0, h, -d * 0.42, 4, 16, 5, "#929994");
-        box(0, h + 14, -d * 0.32, 4, 3, d * 0.2, "#929994");
-        break;
       case "Herd":
         if (f.hood !== false && h + 18 < p.height) {
           const base = Math.min(p.height - 14, h + 72);
@@ -463,12 +476,12 @@ export function world(
             box(j*w*.07, base-.6, back+depth*.46, 1.5, .4, depth*.62, "#909999");
           box(0, base-.5, back + depth*.9, w*.76, 1, 2, "#fff5d5");
         }
-        box(0, h - 1, 0, w, 3, d, "#313633");
+        box(0, h, 0, w, .5, d, "#313633");
         for (const x of [-1, 1])
           for (const y of [-1, 1])
             ball(
               x * w * 0.23,
-              h + 2,
+              h + .5,
               y * d * 0.23,
               w * 0.15,
               1,
@@ -492,8 +505,10 @@ export function world(
       case "Backofen":
       case "Geschirrspüler": {
         const front = d/2;
-        box(0, 1, 0, w, h-1, d, "#e7ebe9", 1.4);
-        box(0, 3, front, w-2, h-5, 1, white, .4);
+        const dishwasher = k === "Geschirrspüler";
+        if (dishwasher) box(0,h-3,0,w,3,d+1,linen);
+        box(0, 1, 0, w, h-(dishwasher ? 4 : 1), d, "#e7ebe9", 1.4);
+        box(0, 3, front, w-2, h-(dishwasher ? 6 : 5), 1, white, .4);
         if (k === "Kühlschrank" || k === "Gefrierschrank") {
           box(-w*.38, h*.45, front+2, 2, 39, 3, "#747d81", .7);
           box(0, h*.32, front+1, w-1, 1, .2, "#7b8182");
@@ -522,7 +537,19 @@ export function world(
           box(x * w * 0.41, h, 0, 2, 2, d, white);
         break;
       default: {
-        box(0, 1, 0, w, h - 2, d, wood);
+        const kitchen = k === "Küchenzeile";
+        const cuts = kitchen ? sinks.filter(aligned).map(sink => ({
+          left: offset(sink.x,sink.y)-sink.w*.47, right: offset(sink.x,sink.y)+sink.w*.47,
+        })).sort((a,b)=>a.left-b.left) : [];
+        box(0, 1, 0, w, h - (kitchen ? 23 : 2), d, wood);
+        if (kitchen) {
+          let start = -w/2;
+          for (const cut of [...cuts,{left:w/2,right:w/2}]) {
+            const end = Math.min(w/2,cut.left);
+            if (end > start) box((start+end)/2,h-22,0,end-start,22,d+1,linen);
+            start = Math.max(start,cut.right);
+          }
+        }
         const n = Math.max(1, Math.round(w / 60));
         for (let i = 0; i < n; i++)
           box(
@@ -535,7 +562,7 @@ export function world(
             k === "Schrank" ? linen : white,
           );
 
-        box(0, h - 3, 0, w + 1, 3, d + 1, k === "Küchenzeile" ? linen : wood);
+        if (!kitchen) box(0, h - 3, 0, w + 1, 3, d + 1, wood);
       }
     }
   }
@@ -626,6 +653,63 @@ export function world(
     }
     hips.forEach((point, i) => cap(point, ridge[i]));
     cap(ridge[0], ridge[1]);
+
+    // Clad flue just below the ridge, with flashing, cap and terminal.
+    const slate = "#323b43", zinc = "#a8afb1";
+    const flue = H/2+65, peak = eave+rise;
+    box(flue, peak-32, H/2, 45, 99, 50, slate);
+    for (let y=3; y<66; y+=12) box(flue,peak+y,H/2,46,1,51,"#47515b");
+    box(flue, peak+67, H/2, 52, 5, 57, zinc);
+    add(new T.CylinderGeometry(11,11,19,16),zinc,flue,peak+81,H/2);
+    add(new T.CylinderGeometry(7,18,6,16),slate,flue,peak+93,H/2);
+
+    function pipe(a: T.Vector3, b: T.Vector3, radius: number) {
+      const v = b.clone().sub(a);
+      if (v.length() < .1) return;
+      const g = new T.CylinderGeometry(radius,radius,v.length()+1,12);
+      g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),v.normalize()));
+      add(g,zinc,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);
+    }
+    for (const [i,wall] of p.walls.slice(0,4).entries()) {
+      origin(wall.x,wall.y,angle(wall));
+      const sign = i < 2 ? -1 : 1;
+      const edge = sign*(overhang+wall.t/2+3);
+      const gutter = (x:number) => new T.Vector3(x,eave-4,edge);
+      const end = len(wall)+overhang+3;
+      let start = -overhang-3;
+      for (const o of p.openings.filter(o=>o.wall===i && isEntrance(o)).sort((a,b)=>a.at-b.at)) {
+        const half = Math.max(108,o.w/2+46);
+        const left = Math.max(start,o.at-half), right = Math.min(end,o.at+half);
+        if (right <= left) continue;
+        const span = right-left, mid = (right+left)/2;
+        const extension = Math.min(60, Math.max(12,(eave-o.h-14)*run/rise));
+        const fall = extension*rise/run;
+        // Continue the hip slope above the door with a white boxed soffit.
+        const panel = (y:number, thickness:number, color:string) => {
+          const g = new T.BoxGeometry(span, thickness, Math.hypot(extension,fall)+4);
+          g.rotateX(sign*Math.atan2(fall,extension));
+          add(g,color,mid,eave-fall/2+y,edge+sign*extension/2);
+        };
+        panel(-6,11,white);
+        panel(1,3,slate);
+        const outer = (x:number) => new T.Vector3(x,eave-fall-4,edge+sign*extension);
+        pipe(gutter(start),gutter(left),5);
+        pipe(gutter(left),outer(left),4);
+        pipe(outer(left),outer(right),5);
+        pipe(outer(right),gutter(right),4);
+        start = right;
+      }
+      pipe(gutter(start),gutter(end),5);
+      if (i===0 || i===2) for (const x of [18,W-18]) {
+        const elbow = new T.Vector3(x,eave-18,edge);
+        const top = new T.Vector3(x,eave-48,sign*23);
+        pipe(gutter(x),elbow,4.5);
+        pipe(elbow,top,4.5);
+        pipe(top,new T.Vector3(x,-21,sign*23),4.5);
+        for (const y of [22, top.y-15]) box(x,y,sign*21,10,3,13,"#80888a");
+      }
+    }
+    origin();
   }
   if (site || walk) {
     const outline = parcel(p);

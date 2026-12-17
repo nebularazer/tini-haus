@@ -167,6 +167,7 @@ export default function Scene({
     }
     fovChange.current = value => {
       camera.fov = value;
+      contact?.invalidate();
       camera.updateProjectionMatrix();
       render();
     };

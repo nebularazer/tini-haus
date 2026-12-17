@@ -1,4 +1,4 @@
-import { Blinds } from "lucide-react";
+import { Blinds, ChevronRight } from "lucide-react";
 import { hasBlind, type Opening, type Plan } from "./model";
 
 export function BlindControls({ opening, change }: {
@@ -32,8 +32,9 @@ export function AllBlinds({ p, save }: { p: Plan; save: (p: Plan) => void }) {
 export function BlindSettings({ p, save }: { p: Plan; save: (p: Plan) => void }) {
   const types = new Set(p.openings.filter(hasBlind).map(o => o.blind ?? "Rollladen"));
   const type = types.size === 1 ? [...types][0] : "";
-  return <details className="deckDetails">
-    <summary>Sonnenschutz</summary>
+  return <details className="shadeMenu">
+    <summary className="deckLink"><Blinds/>Sonnenschutz<ChevronRight/></summary>
+    <section>
     <p>Für Fenster und Terrassentüren. Einzelne Elemente im Grundriss oder in 3D auswählen.</p>
     <AllBlinds p={p} save={save}/>
     <label className="field">Typ für alle
@@ -45,5 +46,6 @@ export function BlindSettings({ p, save }: { p: Plan; save: (p: Plan) => void })
       </select>
     </label>
     <p>Die Vorschau schätzt den Tageslichteinfall. Rollläden verdunkeln, ZIP-Screens lassen gedämpftes Licht durch.</p>
+    </section>
   </details>;
 }

@@ -124,12 +124,13 @@ export function Canvas({
         ? { type: hit[0] as Sel["type"], i: +hit[1] }
         : undefined;
     if (placing) {
-      if (q.x < 0 || q.x > W || q.y < 0 || q.y > H) return notify("Bitte innerhalb des Hauses platzieren.");
+      const outside = tool === "@Außensteckdose";
+      if (!outside && (q.x < 0 || q.x > W || q.y < 0 || q.y > H)) return notify("Bitte innerhalb des Hauses platzieren.");
       const points = p.electrical ?? [];
       if (points.length >= 500) return notify("Maximale Anzahl erreicht.");
       const point = { kind: tool.slice(1) as ElectricalKind, height: placementHeight,
         frame: tool === "@Kombirahmen" ? frameConfig : undefined, x: clamp(round(q.x), 0, W), y: clamp(round(q.y), 0, H), note: "" };
-      if (snap) snapDevice(p, point);
+      if (outside || snap) snapDevice(p, point);
       save({ ...p, electrical: [...points, point] });
       select({ type: "electrical", i: points.length });
       return;
@@ -236,7 +237,7 @@ export function Canvas({
       const pt = n.electrical![i];
       pt.x = clamp(round(pt.x + q.x - start.x), 0, W);
       pt.y = clamp(round(pt.y + q.y - start.y), 0, H);
-      if (snap) snapDevice(p, pt);
+      if (snap || pt.kind === "Außensteckdose") snapDevice(p, pt);
     }
     if (s.type === "items") {
       const moved=n.items[i];
