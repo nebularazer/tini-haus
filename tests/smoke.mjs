@@ -257,7 +257,13 @@ try {
   assert.deepEqual((await plans())[1], edited);
   await page.reload();
   await click("3D-Ansicht");
-  await page.locator("canvas").waitFor();
+  // Cold WebGL startup uses software rendering on the hosted Chrome runner.
+  try {
+    await page.locator(".scene canvas").waitFor({ timeout: 30000 });
+  } catch (error) {
+    console.error("3D startup", errors, await page.locator("main").innerText());
+    throw error;
+  }
   const lighting = page.getByRole("button", { name: "Licht", exact: true });
   await lighting.click();
   assert.equal(await lighting.getAttribute("aria-pressed"), "true");
