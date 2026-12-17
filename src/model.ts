@@ -334,7 +334,7 @@ export const gardenSocketsV1 = [
   sockets(677, 570, 115, 3), sockets(677, 735, 115),
   // Bedside, dressing, hall and home office.
   sockets(821, 32, 65, 2, "USB-Steckdose"), sockets(1019, 32, 65, 2, "USB-Steckdose"),
-  sockets(1140, 338), sockets(675, 32), sockets(689, 695), sockets(1270, 488),
+  sockets(1140, 338), sockets(675, 338), sockets(689, 695), sockets(1270, 488),
   sockets(1308, 32, 30, 3, "Netzwerkdose"), sockets(1518, 32, 30, 3),
   sockets(1576, 235), sockets(1186, 250),
   // Laundry, utility worktop and vanity.
