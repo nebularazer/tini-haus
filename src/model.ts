@@ -47,6 +47,7 @@ export const electricalKinds = [
 export type ElectricalKind = typeof electricalKinds[number];
 export type Electrical = Point & { kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
 export type Plan = {
+  solar?: boolean;
   boundary?: Point[];
   turn?: number;
   outdoor?: import("./deck").OutdoorUnit;
@@ -394,19 +395,19 @@ export const garden: Plan = {
     door(2, 760, 100, true),
     { ...win(2, 947, 75), frosted: true }, { ...win(2, 1206, 105), frosted: true },
     { ...door(8, 63, 88), style: "Schiebetür" },
-    door(11, 94, 84, true),
+    { ...door(11, 108, 84, true), hingeRight: true },
     // Both openings are centred at x = 1115 cm, with a clear path between.
-    door(5, 1115 - 554, 90, true),
-    { ...door(13, 1115 - 864), hingeRight: true },
+    { ...door(5, 1115 - 554, 90, true), hingeRight: true },
+    door(13, 1115 - 864),
     { ...door(6, 261, 90), style: "Durchgang" },
-    { ...door(5, 1253 - 554, 90, true), hingeRight: true },
-    { ...door(15, 63, 90, true), hingeRight: true },
+    door(5, 1253 - 554, 90, true),
+    door(15, 63, 90, true),
   ],
   labels: [
     label("Wohnen & Essen", 407, 375),
     label("Speisekammer", 576, 587, 3),
     label("Eingang", 782, 577, 3),
-    label("Gäste-WC", 944, 681, 4),
+    label("Gäste-WC", 944, 704, 4),
     label("Garderobe", 940, 534, 3),
     label("Flur", 1052, 420),
     label("Bad", 1207, 586, 4),
@@ -442,8 +443,8 @@ export const garden: Plan = {
     item("Küchenzeile", 647, 650, 90, 300, 60),
     item("Schrank", 993, 569, 90, 137, 60),
     item("Sideboard", 915, 519, 0, 88, 36),
-    item("WC", 987, 758, 90),
-    item("Waschbecken", 955, 669, 0, 46, 36),
+    item("WC", 995, 708, 90),
+    item("Waschbecken", 914, 668, 0, 46, 36),
     item("Dusche", 1088, 750, 180, 100, 100),
     item("Badewanne", 1247, 762, 180),
     item("Waschbecken", 1308, 598, 90, 120, 60),

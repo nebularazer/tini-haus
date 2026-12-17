@@ -11,6 +11,7 @@ const number = (min = 0, max = 2000) => z.number().min(min).max(max);
 const point = { x: number(0, 1608), y: number(0, 832) };
 const name = z.string().min(1).max(80);
 const schema = z.object({
+  solar: z.boolean().optional(),
   name,
   clearance: number(20, 200).optional(),
   electrical: z.array(z.object({

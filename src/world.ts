@@ -589,6 +589,9 @@ export function world(
     origin();
   }
 
+  const solar = new T.Group();
+  solar.visible = !!p.solar;
+  scene.add(solar);
   if (!roof) {
     // The cutaway hides the roof from the viewer, but the eaves still block sun.
     const cover = new T.Mesh(new T.BoxGeometry(W+110, 8, H+110),
@@ -663,6 +666,49 @@ export function world(
     add(new T.CylinderGeometry(11,11,19,16),zinc,flue,peak+81,H/2);
     add(new T.CylinderGeometry(7,18,6,16),slate,flue,peak+93,H/2);
 
+    // Two staggered rows on each long slope, clear of the hips and flue.
+    const pitch = Math.atan2(rise,run);
+    batch = [];
+    for (const sign of [-1,1]) {
+      transform.makeRotationX(sign*pitch).setPosition(W/2,peak,H/2);
+      for (const [distance,count] of [[145,6],[325,9]]) {
+        for (let j=0; j<count; j++) {
+          const x = (j-(count-1)/2)*114, z = sign*distance;
+          box(x,8,z,111,4,176,"#68727b");
+          box(x,12,z,108,.5,173,"#142c45");
+          for (let col=-2; col<=2; col++)
+            box(x+col*18,12.5,z,.5,.15,173,"#415873");
+          for (let row=-4; row<=4; row++)
+            box(x,12.5,z+row*17.3,108,.15,.45,"#415873");
+        }
+      }
+    }
+    addLeaves(solar,batch);
+    batch = parts;
+
+    // Open zinc channel with a folded back, rounded trough and rolled lip.
+    function channel(a: T.Vector3, b: T.Vector3, side: number) {
+      const along = b.clone().sub(a);
+      const length = along.length();
+      if (length < .1) return;
+      const out = along.normalize().cross(new T.Vector3(0,1,0)).normalize().multiplyScalar(side);
+      const profile = [[-7,4],[-7,-1],[-6,-4],[-4,-6],[0,-7],[4,-6],[6,-4],[7,-1],[7,2],[8,3],[9,2],[9,1]];
+      const vertices: number[] = [];
+      const point = (v: T.Vector3, [x,y]: number[]) => v.clone().addScaledVector(out,x).add(new T.Vector3(0,y,0));
+      for (let i=1;i<profile.length;i++) {
+        const lo = profile[i-1], hi = profile[i];
+        const u=point(a,lo), v=point(b,lo), w=point(a,hi), t=point(b,hi);
+        for (const q of [u,v,w,w,v,t]) vertices.push(q.x,q.y,q.z);
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
+      g.computeVertexNormals();
+      add(g,zinc,0,0,0);
+      if (length>90) for (let x=40;x<length;x+=85) {
+        const bracket = a.clone().lerp(b,x/length).addScaledVector(out,6.8);
+        box(bracket.x,bracket.y-5,bracket.z,3,7,3,"#798589");
+      }
+    }
     function pipe(a: T.Vector3, b: T.Vector3, radius: number) {
       const v = b.clone().sub(a);
       if (v.length() < .1) return;
@@ -676,6 +722,17 @@ export function world(
       const edge = sign*(overhang+wall.t/2+3);
       const gutter = (x:number) => new T.Vector3(x,eave-4,edge);
       const end = len(wall)+overhang+3;
+      function drain(inlet: T.Vector3) {
+        const bend = inlet.clone();
+        bend.y -= 17;
+        const top = new T.Vector3(inlet.x,bend.y-25,sign*23);
+        add(new T.CylinderGeometry(8,4.6,9,12),zinc,inlet.x,inlet.y-8,inlet.z);
+        pipe(inlet,bend,4.5);
+        pipe(bend,top,4.5);
+        pipe(top,new T.Vector3(top.x,-21,top.z),4.5);
+        for (const joint of [bend,top]) ball(joint.x,joint.y,joint.z,4.7,4.7,4.7,zinc);
+        for (const y of [22, top.y-15]) box(top.x,y,sign*21,10,3,13,"#80888a");
+      }
       let start = -overhang-3;
       for (const o of p.openings.filter(o=>o.wall===i && isEntrance(o)).sort((a,b)=>a.at-b.at)) {
         const half = Math.max(108,o.w/2+46);
@@ -693,21 +750,18 @@ export function world(
         panel(-6,11,white);
         panel(1,3,slate);
         const outer = (x:number) => new T.Vector3(x,eave-fall-4,edge+sign*extension);
-        pipe(gutter(start),gutter(left),5);
-        pipe(gutter(left),outer(left),4);
-        pipe(outer(left),outer(right),5);
-        pipe(outer(right),gutter(right),4);
+        channel(gutter(start),gutter(left),sign);
+        channel(gutter(left),outer(left),sign);
+        channel(outer(left),outer(right),sign);
+        channel(outer(right),gutter(right),sign);
+        const outlet = [right-14,left+14,o.at+o.w/2+17,o.at-o.w/2-17].find(x =>
+          x > 10 && x < len(wall)-10 && x>left && x<right &&
+          !p.openings.some(other=>other.wall===i && Math.abs(other.at-x)<other.w/2+9));
+        if (outlet !== undefined) drain(outer(outlet));
         start = right;
       }
-      pipe(gutter(start),gutter(end),5);
-      if (i===0 || i===2) for (const x of [18,W-18]) {
-        const elbow = new T.Vector3(x,eave-18,edge);
-        const top = new T.Vector3(x,eave-48,sign*23);
-        pipe(gutter(x),elbow,4.5);
-        pipe(elbow,top,4.5);
-        pipe(top,new T.Vector3(x,-21,sign*23),4.5);
-        for (const y of [22, top.y-15]) box(x,y,sign*21,10,3,13,"#80888a");
-      }
+      channel(gutter(start),gutter(end),sign);
+      if (i===0 || i===2) for (const x of [18,W-18]) drain(gutter(x));
     }
     origin();
   }
@@ -816,5 +870,5 @@ export function world(
       if (open.visible && o.door) openDoors.add(index);
     }
   }
-  return { scene, openDoors, setWindows };
+  return { scene, openDoors, setWindows, solar };
 }

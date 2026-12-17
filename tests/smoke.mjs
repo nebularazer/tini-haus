@@ -74,6 +74,13 @@ try {
   const passage = base.openings.filter(o => o.door && o.w === 90 &&
     base.walls[o.wall].x + o.at === 1115);
   assert.deepEqual(passage.map(o => base.walls[o.wall].y), [344, 494]);
+  assert.deepEqual(passage.map(o => !!o.hingeRight), [true, false]);
+  assert.ok(base.openings.some(o => o.wall === 5 && o.at === 699 && !o.hingeRight));
+  assert.ok(base.openings.some(o => o.wall === 15 && !o.hingeRight));
+  assert.ok(base.openings.some(o => o.wall === 11 && o.flip && o.hingeRight && o.w === 84));
+  await click("Prüfen");
+  assert.equal(await page.locator(".finding").filter({hasText:"Tür blockiert"}).count(), 0);
+  await click("Auswahl");
   assert.equal(base.labels.find(l => l.name === "Ankleide").x <
     base.labels.find(l => l.name === "Schlafzimmer").x, true);
   await page.getByTitle("Darstellung").click();
@@ -295,8 +302,15 @@ try {
   const roof = page.getByRole("button", { name: "Dach", exact: true });
   assert.equal(await roof.getAttribute("aria-pressed"), "false");
   await click("Dach");
+  const solar = page.getByRole("button", { name: "Solarmodule", exact: true });
+  assert.equal(await solar.getAttribute("aria-pressed"), "false");
+  await solar.click();
+  assert.equal((await plans())[1].solar, true);
   await click("Grundstück");
   assert.equal(await roof.getAttribute("aria-pressed"), "true");
+  assert.equal(await solar.getAttribute("aria-pressed"), "true");
+  await solar.click();
+  assert.equal((await plans())[1].solar, false);
   await click("Rundgang");
   await page.getByLabel("Sichtfeld").selectOption("85");
   assert.equal(await page.getByLabel("Sichtfeld").inputValue(), "85");
@@ -389,7 +403,7 @@ try {
       x: 100 + (i * 197) % 1400, y: 80 + (i * 113) % 670, r: i % 360,
     })),
   };
-  for (const draft of [base, shaped, standard, blank, large]) {
+  for (const draft of [base, {...base, solar:true}, shaped, standard, blank, large]) {
     await page.evaluate(draft => {
       localStorage["tini-1"] = JSON.stringify([draft]);
       localStorage["tini-active"] = "0";

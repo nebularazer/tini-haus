@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   ArrowRight,
   House,
+  Grid3X3,
   DoorOpen,
   Lightbulb,
   Sun,
@@ -61,6 +62,7 @@ export default function Scene({
     moveDevices = useRef<(p: Plan) => void>(() => {}),
     light = useRef<(p: Plan) => void>(() => {}),
     shadows = useRef((_: boolean) => {}),
+    solarChange = useRef((_: boolean) => {}),
     fovChange = useRef((_: number) => {}),
     visibility = useRef((_: boolean, __: string, ___: Plan["openings"]) => {}),
     reset = useRef(() => {}),
@@ -95,7 +97,7 @@ export default function Scene({
       E(true);
       return;
     }
-    const { scene, openDoors, setWindows } = world(p, rs, walk, site, roof);
+    const { scene, openDoors, setWindows, solar: panels } = world(p, rs, walk, site, roof);
     trace.current = async () => {
       const start = performance.now();
       const { preview } = await import("./sunPreview");
@@ -165,6 +167,12 @@ export default function Scene({
     function render() {
       dirty = true;
     }
+    solarChange.current = enabled => {
+      panels.visible = enabled;
+      renderer.shadowMap.needsUpdate = true;
+      contact?.invalidate();
+      render();
+    };
     fovChange.current = value => {
       camera.fov = value;
       contact?.invalidate();
@@ -431,6 +439,7 @@ export default function Scene({
     p.side,
     rs,
   ]);
+  useEffect(() => solarChange.current(!!p.solar), [p.solar]);
   useEffect(() => { if (walk) fovChange.current(fov); }, [walk, fov]);
   useEffect(() => moveDevices.current(p), [p.electrical]);
   useEffect(() => light.current(p), [p]);
@@ -541,6 +550,10 @@ export default function Scene({
                   <House />
                   Dach
                 </button>
+                {roof && <button className={p.solar ? "active" : ""} aria-pressed={!!p.solar}
+                  onClick={() => save({...p, solar: !p.solar})}>
+                  <Grid3X3/>Solarmodule
+                </button>}
               </>
             )}
             <button
