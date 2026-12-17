@@ -430,7 +430,7 @@ export function Canvas({
         <button
           className={snap ? "tint" : ""}
           onClick={() => S(!snap)}
-          title="Einrasten"
+          aria-label="Einrasten" title="Einrasten · 5-cm-Raster, Wandenden, Elektrogeräte an Wänden und TV auf Sideboard"
           aria-pressed={snap}
         >
           <Magnet />

@@ -314,9 +314,8 @@ function Side({
   tool,
   setTool,
   save,
-  mode,
   close,
-}: { mode: number; close: () => void } & Props) {
+}: { close: () => void } & Props) {
   const i = sel?.i ?? 0,
     t = sel?.type,
     point = p.electrical?.[i],
@@ -372,19 +371,19 @@ function Side({
   );
   const checking = tool.startsWith("Prüfen");
   const focus = Number(tool.split(":")[1]);
-  const settings = tool === "Haus" || mode !== 0;
+  const settings = tool === "Haus";
   const furniture = tool === "Möbel" || tool.startsWith("+");
   return (
     <aside className={checking ? "checkPanel" : undefined} key={checking ? "checks" : t ?? tool}>
       <button className="hideSide" onClick={close}>
         <X />
       </button>
-      {tool === "Außengerät" && !mode ? (
+      {tool === "Außengerät" ? (
         <section>
           {heading("Wärmepumpe außen")}
           <UnitControls p={p} save={save}/>
         </section>
-      ) : tool === "Deckenlicht" && !mode ? (
+      ) : tool === "Deckenlicht" ? (
         <section>
           {heading("Deckenlicht")}
           <button className="list" onClick={() => setTool("@Deckenleuchte")}><Plus/>Frei platzieren</button>
@@ -402,14 +401,14 @@ function Side({
               select({ type: "electrical", i: points.length });
             }}><Plus/>{room.name}<small>{fmt(room.area)} m²</small></button>)}
         </section>
-      ) : tool === "Terrasse" && !mode ? (
+      ) : tool === "Terrasse" ? (
         <section>
           {heading("Terrasse")}
           <DeckControls p={p} save={save}/>
         </section>
       ) : settings ? (
         <section>
-          {mode ? <h2>Haus & Grundstück</h2> : heading("Haus & Grundstück")}
+          {heading("Haus & Grundstück")}
           <Num
             name="Raumhöhe (cm)"
             v={p.height}
@@ -816,6 +815,7 @@ function Side({
             </div>
           </section>
           <PlotButton p={p} save={save}/>
+          <BlindSettings p={p} save={save}/>
           <button className="deckLink" onClick={() => setTool("Terrasse")}>
             <PanelsTopLeft />Terrasse<ChevronRight />
           </button>
@@ -942,6 +942,7 @@ function App() {
     if (s) D(true);
   }
   function setTool(t: string, height?: number) {
+    if (t.startsWith("@")) M(0);
     setPlacementHeight(height);
     Q(undefined);
     T(t);
@@ -1081,8 +1082,7 @@ function App() {
               className={j === mode ? "active" : ""}
               onClick={() => {
                 M(j);
-                setTool("Auswahl");
-                D(innerWidth > 1050);
+                if (!["Haus","Terrasse","Deckenlicht","Außengerät"].includes(tool)) setTool("Auswahl");
               }}
             >
               <Icon />
@@ -1258,7 +1258,7 @@ function App() {
             <Scene p={p} rs={rs} save={save} walk={mode === 2} />
           </Suspense>
         )}
-        {side && <Side {...props} mode={mode} close={() => D(false)} />}
+        {side && <Side {...props} close={() => D(false)} />}
       </main>
       {msg && <div className="toast">{msg}</div>}
     </>

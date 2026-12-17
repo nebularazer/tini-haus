@@ -32,12 +32,20 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
     return;
   }
   const parts: T.BufferGeometry[] = [];
+  const lamps: T.Vector3[] = [];
+  let opaque = 0, glazing = 0;
   let floor: T.Texture | undefined;
   source.updateMatrixWorld(true);
   source.traverseVisible(obj => {
     if (!(obj instanceof T.Mesh)) return;
     const mat = obj.material;
+    if (obj.userData.windowIndex !== undefined) {
+      if (!mat.transparent) opaque++;
+      else if (!mat.map) glazing++;
+    }
     if (mat.transparent && !mat.map) return;
+    const emitting = mat.emissive?.r > 0;
+    if (emitting) lamps.push(obj.getWorldPosition(new T.Vector3()).add(new T.Vector3(0,-6,0)));
     const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
     g.applyMatrix4(obj.matrixWorld);
     const color = g.attributes.color;
@@ -49,12 +57,17 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
       data[4*i] = color ? color.getX(i) : mat.color.r;
       data[4*i+1] = color ? color.getY(i) : mat.color.g;
       data[4*i+2] = color ? color.getZ(i) : mat.color.b;
-      data[4*i+3] = isFloor && mat.map === floor ? 1 : 0;
+      data[4*i+3] = emitting ? -2 : obj.userData.zip ? -1 : isFloor && mat.map === floor ? 1 : 0;
     }
     for (const key of Object.keys(g.attributes)) if (key !== "position") g.deleteAttribute(key);
     g.setAttribute("albedo", new T.BufferAttribute(data, 4));
     parts.push(g);
   });
+  if (!lamps.length && opaque && opaque >= glazing) {
+    const hint = document.createElement("small");
+    hint.textContent = "Kein Deckenlicht aktiv. Bei geschlossenen Rollläden kann es vollständig dunkel sein.";
+    panel.append(hint);
+  }
   const geometry = mergeGeometries(parts);
   const bvh = new MeshBVHUniformStruct();
   bvh.updateFrom(new MeshBVH(geometry, { strategy: SAH, maxLeafSize: 5 }));
@@ -68,7 +81,13 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
   }));
   // Keep the solar beam, diffuse irradiance and surface colour separate.
   const buffers = targets(3), filtered = targets(1);
+  const lampData = new Float32Array(Math.max(1, lamps.length)*4);
+  const lampMap = new T.DataTexture(lampData,
+    Math.max(1, lamps.length), 1, T.RGBAFormat, T.FloatType);
+  lamps.forEach((v, i) => v.toArray(lampData, i*4));
+  lampMap.needsUpdate = true;
   const uniforms = {
+    lampMap: {value: lampMap}, lampCount: {value: lamps.length},
     directPrev: { value: buffers[0].textures[1] }, paintPrev: { value: buffers[0].textures[2] },
     tree: { value: bvh }, colors: { value: colors }, wood: { value: floor },
     rayMatrix: { value: view.matrixWorld.clone().multiply(view.projectionMatrixInverse) },
@@ -92,7 +111,8 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
     uniform float sky;
     uniform vec2 size;
     uniform sampler2D previous, colors, wood;
-    uniform int sampleNo;
+    uniform int sampleNo, lampCount;
+    uniform sampler2D lampMap;
 
     uint state;
     float rand01() {
@@ -103,6 +123,15 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
     vec3 sphere() {
       float z = rand01()*2.-1., a = rand01()*6.2831853;
       return vec3(sqrt(1.-z*z)*vec2(cos(a),sin(a)),z);
+    }
+    // A screen transmits a fraction of daylight in both shadow and camera rays.
+    float visibility(vec3 p, vec3 d, float limit) {
+      uvec4 ids; vec3 n, b; float side, t;
+      if (!bvhIntersectFirstHit(tree,p,d,ids,n,b,side,t) || t >= limit) return 1.;
+      if (texelFetch1D(colors,ids.x).a != -1.) return 0.;
+      float stepDist = t+.05;
+      if (bvhIntersectFirstHit(tree,p+d*stepDist,d,ids,n,b,side,t) && t+stepDist < limit) return 0.;
+      return .32;
     }
     void main() {
       state = uint(gl_FragCoord.x) + uint(gl_FragCoord.y)*uint(size.x) + uint(sampleNo)*1037819u;
@@ -122,8 +151,17 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
           else rgb += weight * sky * daylight;
           break;
         }
-        pos += dir*dist + normal*.025;
         vec4 paint = texelFetch1D(colors, ids.x);
+        if (paint.a == -1.) {
+          pos += dir*(dist+.05);
+          weight *= .32;
+          continue;
+        }
+        pos += dir*dist + normal*.025;
+        if (paint.a == -2.) {
+          if (bounce == 0) direct = vec3(3.,2.55,1.9);
+          break;
+        }
         vec3 tint = paint.a > .5 ? textureLod(wood,vec2(pos.x,-pos.z)/288.,1.).rgb : paint.rgb;
         if (bounce == 0) {
           albedo = tint;
@@ -134,10 +172,27 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
         vec3 light = normalize(toSun + sphere()*.00465);
         float cosine = dot(normal,light);
         vec3 scatter = normalize(normal + sphere());
-        if (cosine > 0. && !bvhIntersectFirstHit(tree,pos,light,ids,normal,bary,side,dist))
-        {
-          if (bounce == 0) direct = albedo*power*cosine;
-          else rgb += weight*power*cosine;
+        if (cosine > 0.) {
+          float trans = visibility(pos,light,1.e6);
+          if (bounce == 0) direct = albedo*power*cosine*trans;
+          else rgb += weight*power*cosine*trans;
+        }
+        // Importance sample one ceiling source at this hit. Only the chosen
+        // source needs a shadow ray, even when the plan has many lights.
+        if (lampCount > 0 && bounce < 3) {
+          float sum = 0.;
+          vec3 chosen = vec3(0.);
+          for (int i=0; i<lampCount; ++i) {
+            vec3 delta = texelFetch(lampMap,ivec2(i,0),0).xyz-pos;
+            float d2 = max(dot(delta,delta),1.);
+            float flux = max(0.,dot(normal,delta))*max(0.,delta.y)/(d2*(d2+1600.));
+            sum += flux;
+            if (rand01()*sum < flux) chosen = delta;
+          }
+          if (sum > 0.) {
+            chosen += sphere()*4.;
+            rgb += weight*vec3(1.,.79,.52)*12000.*sum*visibility(pos,normalize(chosen),length(chosen));
+          }
         }
         dir = scatter;
       }
@@ -195,7 +250,7 @@ export function preview(source: T.Scene, view: T.PerspectiveCamera, sun: T.Direc
   let frame = 0;
   panel.onclose = () => {
     cancelAnimationFrame(frame);
-    for (const item of [bvh, colors, geometry, ...buffers, ...filtered, path, denoise, display, quad, renderer]) item.dispose();
+    for (const item of [lampMap, bvh, colors, geometry, ...buffers, ...filtered, path, denoise, display, quad, renderer]) item.dispose();
     panel.remove();
   };
   function step() {

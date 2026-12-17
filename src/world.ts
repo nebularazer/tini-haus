@@ -17,16 +17,11 @@ export function world(
   scene.background = new T.Color(walk || site ? "#c5deea" : "#e9ede6");
   scene.fog = new T.FogExp2(scene.background, walk ? 0.0002 : 0.000032);
   const parts: T.BufferGeometry[] = [];
-  const doors = new T.Group();
-  const closedEntries = new T.Group();
-  const entryParts: T.BufferGeometry[] = [];
-  scene.add(doors, closedEntries);
-  const windows: Array<{
-    index: number; open: T.Group; shut: T.Group; outward: boolean;
-    blind: ReturnType<typeof blindMesh>;
-  }> = [];
+  const leaves = new Map<number, {
+    open: T.Group; shut: T.Group; tilt: T.Group; outward: boolean;
+    blind?: ReturnType<typeof blindMesh>;
+  }>();
   let batch = parts;
-  const doorParts: T.BufferGeometry[] = [];
 
   let transform = new T.Matrix4();
   function origin(x = 0, z = 0, a = 0) {
@@ -196,16 +191,16 @@ export function world(
       box(o.at, o.s + o.h - 4, 0, o.w, 4, d, trim);
       const fixed = !o.door && sashType(o) === "Fest";
       const index = p.openings.indexOf(o);
-      const open = new T.Group(), shut = new T.Group();
-      const windowParts: T.BufferGeometry[] = [];
+      const open = new T.Group(), shut = new T.Group(), tilt = new T.Group();
       const glazed = hasBlind(o);
-      if (glazed) {
-        const exterior = i === 2 || i === 3 ? 1 : -1;
-        const z = exterior * Math.max(8, v.t / 2 - 2);
-        const blind = blindMesh(o, index, z, transform);
-        const outward = (flipped(o) ? -1 : 1) === exterior;
-        windows.push({ index, open, shut, outward, blind });
-        scene.add(open, shut, blind.group);
+      const exterior = i === 2 || i === 3 ? 1 : -1;
+      const z = exterior * Math.max(8, v.t / 2 - 2);
+      const blind = glazed ? blindMesh(o, index, z, transform) : undefined;
+      const outward = flipped(o) ? -1 : 1;
+      leaves.set(index, { open, shut, tilt, outward: outward === exterior, blind });
+      scene.add(open, shut, tilt);
+      if (blind) {
+        scene.add(blind.group);
         for (const x of [l + 1.6, u - 1.6]) box(x, o.s, z, 3.2, o.h, 3, o.door ? finish : "#545d60");
         box(o.at, o.s + o.h - 4, z, o.w, 4, 3.2, o.door ? finish : "#545d60");
         if (!o.door) {
@@ -217,43 +212,51 @@ export function world(
         const glass = pane(shut, o.at, o.s + o.h / 2, o.w, o.h);
         glass.userData.windowIndex = index;
         // Keep the passage selectable even when the door leaves are hidden.
-        if (o.door) glass.material.opacity = 0;
+        if (o.door) {
+          glass.material.opacity = 0;
+          if (walk) glass.visible = false;
+        }
       } else {
         box(o.at, 0, 0, o.w, 1, v.t, wood);
       }
       if (!fixed && o.style !== "Durchgang") {
         const wallFrame = transform;
-        const outward = flipped(o) ? -1 : 1;
+
         const sliding = o.style === "Schiebetür";
         const count = doubleLeaf(o) ? 2 : 1;
         const width = (o.w - 8) / count, height = o.h - (o.door ? 6 : 9);
         const base = o.s + (o.door ? 2 : 5);
-        batch = glazed ? windowParts : doorParts;
-        for (let leaf = 0; leaf < count; leaf++) {
-          const right = count === 2 ? leaf === 1 : !!o.hingeRight;
-          const sign = right ? -1 : 1;
-          const hinge = right ? u - 4 : l + 4;
-          const radians = o.door ? Math.PI / 2 : Math.PI / 6;
-          const z = outward * (o.door ? v.t / 2 + 2 : 6);
-          transform = wallFrame.clone();
-          if (sliding) {
-            transform.multiply(new T.Matrix4().makeTranslation(o.at + sign * o.w, 0, z));
-          } else {
-            transform.multiply(new T.Matrix4().makeTranslation(hinge, 0, z))
-              .multiply(new T.Matrix4().makeRotationY(-outward * sign * radians))
-              .multiply(new T.Matrix4().makeTranslation(sign * width / 2, 0, 0));
-          }
-          if (glazed) {
-            const rim = Math.min(5, width / 4, height / 4);
-            for (const k of [-1, 1]) {
-              box(k * (width - rim) / 2, base, 0, rim, height, 5, o.door ? finish : white);
-              box(0, base + (k === 1 ? height - rim : 0), 0, width, rim, 5, o.door ? finish : white);
+        const poses = o.door ? (walk || (roof && isEntrance(o)) ? [open, shut] : [open]) : [open, tilt];
+        for (const pose of poses) {
+          batch = [];
+          for (let leaf = 0; leaf < count; leaf++) {
+            const right = count === 2 ? leaf === 1 : !!o.hingeRight;
+            const sign = right ? -1 : 1;
+            const hinge = right ? u - 4 : l + 4;
+            const radians = Math.PI / 2;
+            const z = outward * (o.door ? v.t / 2 + 2 : 6);
+            transform = wallFrame.clone();
+            if (pose !== open) {
+              transform.multiply(new T.Matrix4().makeTranslation(hinge + sign * width / 2, base, 0))
+                .multiply(new T.Matrix4().makeRotationX(pose === tilt ? outward * Math.atan(14 / height) : 0))
+                .multiply(new T.Matrix4().makeTranslation(0, -base, 0));
+            } else if (sliding) {
+              transform.multiply(new T.Matrix4().makeTranslation(o.at + sign * o.w, 0, z));
+            } else {
+              transform.multiply(new T.Matrix4().makeTranslation(hinge, 0, z))
+                .multiply(new T.Matrix4().makeRotationY(-outward * sign * radians))
+                .multiply(new T.Matrix4().makeTranslation(sign * width / 2, 0, 0));
             }
-            const glass = pane(open, 0, base + height / 2, width, height);
-            glass.userData.windowIndex = index;
-          } else if (isEntrance(o)) {
-            const outside = i === 2 || i === 3 ? 1 : -1;
-            const entry = () => {
+            if (glazed) {
+              const rim = Math.min(5, width / 4, height / 4);
+              for (const k of [-1, 1]) {
+                box(k * (width - rim) / 2, base, 0, rim, height, 5, o.door ? finish : white);
+                box(0, base + (k === 1 ? height - rim : 0), 0, width, rim, 5, o.door ? finish : white);
+              }
+              const glass = pane(pose, 0, base + height / 2, width, height);
+              glass.userData.windowIndex = index;
+            } else if (isEntrance(o)) {
+              const outside = i === 2 || i === 3 ? 1 : -1;
               const handle = sign * width * 0.37;
               const inset = -sign * width * 0.24;
               const metal = "#c2c7ca";
@@ -267,21 +270,29 @@ export function world(
               box(handle, base + height * .29, outside * 9, 3, height * .45, 3, metal, 1);
               box(handle, base + height * .5, -outside * 6, 3, 3, 6, metal);
               box(handle - sign * 5, base + height * .5, -outside * 9, 13, 2, 3, metal, .6);
-            };
-            entry();
-            if (roof && !walk) {
-              transform = wallFrame.clone().multiply(new T.Matrix4().makeTranslation(o.at, 0, 0));
-              batch = entryParts;
-              entry();
+            } else {
+              box(0, base, 0, width, height, 4, finish);
+              for (const k of [-1, 1])
+                box(sign * (width / 2 - 9), base + height / 2, k * 4, 12, 2, 4, "#514b41");
             }
-          } else {
-            box(0, base, 0, width, height, 4, finish);
-            for (const k of [-1, 1])
-              box(sign * (width / 2 - 9), base + height / 2, k * 4, 12, 2, 4, "#514b41");
+            if (o.door) {
+              const x = sign * (isEntrance(o) ? width * .37 : glazed ? width / 2 - 3 : width / 2 - 9);
+              if (glazed) for (const side of [-1, 1])
+                box(x, base + height / 2 - 7, side * 4, 2, 15, 4, "#596264", .7);
+              if (walk) {
+                // A larger invisible target makes handles usable on touch screens.
+                const target = new T.Mesh(new T.BoxGeometry(24, isEntrance(o) ? height * .54 : 26, 24),
+                  new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+                target.position.set(x, base + height / 2, 0).applyMatrix4(transform);
+                target.quaternion.setFromRotationMatrix(transform);
+                target.userData.handle = index;
+                pose.add(target);
+              }
+            }
           }
+          addLeaves(pose, batch);
         }
         transform = wallFrame;
-        if (windowParts.length) addLeaves(open, windowParts);
         batch = parts;
       }
       start = u;
@@ -384,13 +395,55 @@ export function world(
           );
         break;
       case "WC":
-        ball(0, h * 0.55, 0, w / 2, h * 0.45, d / 2, white);
-        box(0, h * 0.45, -d * 0.36, w, h, d * 0.25, white, 4);
-        ball(0, h, d * 0.05, w * 0.33, 2, d * 0.31, "#ccd5d4");
+        ball(0, h*.54, d*.07, w*.46, h*.39, d*.41, white);
+        box(0, h*.45, -d*.36, w*.94, h*1.35, d*.25, white, 3);
+        box(0, h*1.8, -d*.36, 10, .8, 5, "#a2aaac", .35);
+        ball(0, h-4, d*.08, w*.49, 4, d*.41, white);
+        ball(0, h-2, d*.08, w*.34, 2.2, d*.31, "#97aead");
+        ball(0, h-1, d*.08, w*.28, 1.5, d*.26, "#d4e5e2");
         break;
-      case "Dusche":
+      case "Dusche": {
+        const rail = "#556266", top = Math.min(209, p.height-3), back = -d/2+5;
+        box(0, 1, 0, w, h, d, white, 2);
+        box(0, h+1, 0, w*.92, .4, d*.92, "#e2e8e5");
+        box(0, h+1.5, back+7, w*.58, .5, 5, rail);
+        for (const side of [-1,1]) {
+          const x = side*(w/2-1);
+          transform.multiply(new T.Matrix4().makeTranslation(x,0,0))
+            .multiply(new T.Matrix4().makeRotationY(Math.PI/2));
+          pane(scene, 0, (top+h)/2, d, top-h);
+          origin(f.x, f.y, (f.r * Math.PI) / 180);
+          for (const z of [-1,1]) box(x, h, z*(d/2-1), 2, top-h, 2, rail);
+          box(x, top, 0, 2, 2, d, rail);
+        }
+        box(0, 100, back, 29, 4, 6, rail, 1);
+        box(0, 102, back, 2.5, top-107, 2.5, rail);
+        box(0, top-7, back+d*.17, 3, 3, d*.36, rail);
+        box(0, top-10, back+d*.34, 23, 3, 20, rail, 1);
+        box(0, top-10.5, back+d*.34, 21, .6, 18, "#c2cdcc");
+        break;
+      }
       case "Badewanne":
-      case "Waschbecken":
+      case "Waschbecken": {
+        const bath = k === "Badewanne", chrome = "#838e91";
+        box(0, bath ? 1 : 18, 0, w-3, h-(bath ? 5 : 22), d-3, bath ? white : "#c5a583", 3);
+        box(0, h-5, 0, w, 5, d, white, 2);
+        const basins = !bath && w >= 110 ? 2 : 1;
+        for (let j=0; j<basins; j++) {
+          const x = (j-(basins-1)/2)*w/basins;
+          box(x, h, d*.04, w/basins*.84, .6, d*.7, "#b0c5c6", .25);
+          box(x, h+.6, d*.05, w/basins*.76, .4, d*.6, "#d9e7e5");
+          ball(x, h+1, -d*.12, 2, .4, 2, chrome);
+          box(x, h, -d*.4, 4, 16, 4, chrome, 1);
+          box(x, h+13, -d*.29, 4, 3, d*.25, chrome, 1);
+          if (!bath) {
+            box(x, h+29, -d*.47, w/basins*.9, 75, 2, "#a6bbc0", 1);
+            box(x, h+104, -d*.47, w/basins*.9, 2, 4, white);
+            for (const y of [.48,.87]) box(x, h*y, d/2, w/basins*.42, 1.6, 3, chrome);
+          }
+        }
+        break;
+      }
       case "Spüle":
         box(0, 1, 0, w, h, d, white, 3);
         box(0, h, 0, w * 0.83, 2, d * 0.73, "#c7d6d5", 1);
@@ -661,20 +714,23 @@ export function world(
     leaves.castShadow = leaves.receiveShadow = true;
     group.add(leaves);
   }
-  if (doorParts.length) addLeaves(doors, doorParts);
-  if (entryParts.length) addLeaves(closedEntries, entryParts);
-  function setWindows(openings: Plan["openings"], opened: boolean) {
-    closedEntries.visible = !doors.visible;
-    for (const { index, open, shut, outward, blind } of windows) {
+  const openDoors = new Set<number>();
+  function setWindows(openings: Plan["openings"], mode: string, allOpen: boolean, exceptions: Set<number>) {
+    openDoors.clear();
+    for (const [index, { open, shut, tilt, outward, blind }] of leaves) {
       const o = openings[index];
-      const lowered = !!o.blindClosed;
-      blind.group.visible = lowered;
-      blind.solid.visible = o.blind !== "ZIP-Screen";
-      blind.screen.visible = !blind.solid.visible;
-      open.visible = o.door ? doors.visible && !lowered :
-        opened && sashType(o) !== "Fest" && !(outward && lowered);
-      shut.visible = !open.visible || o.door;
+      const lowered = !!blind && !!o.blindClosed;
+      if (blind) {
+        blind.group.visible = lowered;
+        blind.solid.visible = o.blind !== "ZIP-Screen";
+        blind.screen.visible = !blind.solid.visible;
+      }
+      const movable = sashType(o) !== "Fest" && !(outward && lowered);
+      open.visible = o.door ? (allOpen !== exceptions.has(index)) && !lowered : movable && mode === "offen";
+      tilt.visible = !o.door && movable && mode === "gekippt";
+      shut.visible = !open.visible && !tilt.visible;
+      if (open.visible && o.door) openDoors.add(index);
     }
   }
-  return { scene, doors, setWindows };
+  return { scene, openDoors, setWindows };
 }

@@ -139,9 +139,20 @@ export function Furniture({ f }: { f: Item }) {
             {box(6, 19, w - 12, d - 26, linen, 15)}
           </>
         );
+      case "Waschbecken":
+        return <>
+          {box()}
+          {(w >= 110 ? [.25,.75] : [.5]).map(center => {
+            const span = w >= 110 ? w/2 : w;
+            return <g key={center} transform={`translate(${w*center} 0)`}>
+              {box(-span*.41, d*.21, span*.82, d*.7, "#e1ecea", 7)}
+              {circle(0, d*.53, 2, "#81918e")}
+              {box(-2, 2, 4, d*.36, "#adbcba")}
+            </g>
+          })}
+        </>;
       case "Badewanne":
       case "Spüle":
-      case "Waschbecken":
         return (
           <>
             {box()}
@@ -155,7 +166,10 @@ export function Furniture({ f }: { f: Item }) {
           <>
             {box()}
             {box(4, 4, w - 8, d - 8, "#e5e9e7")}
-            {circle(w / 2, d / 2, 5)}
+            {box(w*.21, 9, w*.58, 4, "#768985")}
+            {box(w*.5-1, 0, 2, d*.4, "#697976")}
+            {box(w*.5-11, d*.39-9, 22, 18, "#b8cac9")}
+            <path d={`M2 0V${d} M${w-2} 0V${d}`} stroke="#516a70" strokeWidth="3" />
           </>
         );
       case "Herd":

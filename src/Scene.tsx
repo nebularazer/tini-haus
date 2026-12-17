@@ -61,14 +61,16 @@ export default function Scene({
     moveDevices = useRef<(p: Plan) => void>(() => {}),
     light = useRef<(p: Plan) => void>(() => {}),
     shadows = useRef((_: boolean) => {}),
-    visibility = useRef((_: boolean, __: boolean, ___: Plan["openings"]) => {}),
+    fovChange = useRef((_: number) => {}),
+    visibility = useRef((_: boolean, __: string, ___: Plan["openings"]) => {}),
     reset = useRef(() => {}),
     jump = useRef((_?: Room | "deck") => {});
   const [site, S] = useState(false),
     [roofEnabled, R] = useState(false),
     [showShadows, setShowShadows] = useState(true),
     [showDoors, setShowDoors] = useState(false),
-    [showWindows, setShowWindows] = useState(false),
+    [showWindows, setShowWindows] = useState("zu"),
+    [fov, setFov] = useState(73),
     [error, E] = useState(false);
   const [deviceIndex, pickDevice] = useState<number>();
   const device = deviceIndex == null ? undefined : p.electrical?.[deviceIndex];
@@ -93,7 +95,7 @@ export default function Scene({
       E(true);
       return;
     }
-    const { scene, doors, setWindows } = world(p, rs, walk, site, roof);
+    const { scene, openDoors, setWindows } = world(p, rs, walk, site, roof);
     trace.current = async () => {
       const start = performance.now();
       const { preview } = await import("./sunPreview");
@@ -109,17 +111,22 @@ export default function Scene({
       render();
     };
     daylightField.quick(fast && walk);
+    let currentMode = showWindows;
     let currentOpenings = p.openings;
+    const exceptions = new Set<number>();
+    let previousDoors = showDoors;
     visibility.current = (doorVisible, windowOpen, openings) => {
       currentOpenings = openings;
-      doors.visible = doorVisible;
-      setWindows(openings, windowOpen);
+      currentMode = windowOpen;
+      if (previousDoors !== doorVisible) exceptions.clear();
+      previousDoors = doorVisible;
+      setWindows(openings, windowOpen, doorVisible, exceptions);
       daylightField.update(openings);
       contact?.invalidate();
       renderer.shadowMap.needsUpdate = true;
       render();
     };
-    const camera = new T.PerspectiveCamera(walk ? 73 : 39, 1, 2, 35000);
+    const camera = new T.PerspectiveCamera(walk ? fov : 39, 1, 2, 35000);
     renderer.setPixelRatio(Math.min(1.7, devicePixelRatio));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
@@ -158,6 +165,11 @@ export default function Scene({
     function render() {
       dirty = true;
     }
+    fovChange.current = value => {
+      camera.fov = value;
+      camera.updateProjectionMatrix();
+      render();
+    };
     moveDevices.current = plan => {
       move(plan);
       daylightField.lamps(plan.electrical ?? []);
@@ -309,6 +321,14 @@ export default function Scene({
         const targets: T.Mesh[] = [];
         scene.traverseVisible(obj => { if (obj instanceof T.Mesh) targets.push(obj); });
         const hit = ray.intersectObjects(targets, false)[0]?.object.userData;
+        if (walk && hit?.handle !== undefined) {
+          const index = hit.handle;
+          if (!(hasBlind(currentOpenings[index]) && currentOpenings[index].blindClosed)) {
+            if (exceptions.has(index)) exceptions.delete(index);
+            else exceptions.add(index);
+            visibility.current(previousDoors, currentMode, currentOpenings);
+          }
+        }
         pick(hit?.windowIndex);
         pickDevice(hit?.deviceIndex);
       }
@@ -335,8 +355,8 @@ export default function Scene({
           return (
             q.d < v.t / 2 + 13 &&
             !currentOpenings.some(
-              (o) =>
-                o.wall === i && o.door && !(hasBlind(o) && o.blindClosed) && Math.abs(q.at - o.at) < o.w / 2 - 13,
+              (o, index) =>
+                o.wall === i && o.door && (o.style === "Durchgang" || openDoors.has(index)) && !(hasBlind(o) && o.blindClosed) && Math.abs(q.at - o.at) < o.w / 2 - 13,
             )
           );
         })
@@ -410,6 +430,7 @@ export default function Scene({
     p.side,
     rs,
   ]);
+  useEffect(() => { if (walk) fovChange.current(fov); }, [walk, fov]);
   useEffect(() => moveDevices.current(p), [p.electrical]);
   useEffect(() => light.current(p), [p]);
   useEffect(() => shadows.current(showShadows), [showShadows]);
@@ -427,8 +448,13 @@ export default function Scene({
               onClick={() => setShowShadows(!showShadows)}><Sun/>Schatten</button>
             <button aria-pressed={showDoors} className={showDoors ? "active" : ""}
               onClick={() => setShowDoors(!showDoors)}><DoorOpen/>Türen</button>
-            <button aria-pressed={showWindows} className={showWindows ? "active" : ""}
-              onClick={() => setShowWindows(!showWindows)}><PanelsTopLeft/>Fenster öffnen</button>
+            <label className="windowMode"><PanelsTopLeft/>
+              <select aria-label="Fensterstellung" value={showWindows} onChange={e => setShowWindows(e.target.value)}>
+                <option value="zu">Fenster zu</option>
+                <option value="gekippt">Gekippt</option>
+                <option value="offen">Offen · 90°</option>
+              </select>
+            </label>
             {walk && <button aria-pressed={fast} className={fast ? "active" : ""}
               onClick={() => { quick.current(!fast); setFast(!fast); }}>Schnelllicht</button>}
             {walk && <button onClick={() => trace.current()}>Lichtstudie</button>}
@@ -476,7 +502,10 @@ export default function Scene({
                     </option>
                   ))}
                 </select>
-                <span>Ziehen zum Umsehen · WASD</span>
+                <select aria-label="Sichtfeld" value={fov} onChange={e => setFov(+e.target.value)}>
+                  {[50, 60, 73, 85, 100].map(n => <option key={n} value={n}>Sichtfeld {n}°</option>)}
+                </select>
+                <span>Griff antippen · WASD</span>
                 {[ArrowLeft, ArrowUp, ArrowDown, ArrowRight].map((Icon, i) => {
                   const code = ["KeyA", "KeyW", "KeyS", "KeyD"][i];
                   return (
@@ -498,10 +527,7 @@ export default function Scene({
                 <button
                   className={site ? "active" : ""}
                   aria-pressed={site}
-                  onClick={() => {
-                    S(!site);
-                    R(!site);
-                  }}
+                  onClick={() => S(!site)}
                 >
                   <Trees />
                   Grundstück

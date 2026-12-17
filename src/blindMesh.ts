@@ -42,6 +42,7 @@ export function blindMesh(o: Opening, index: number, z: number, transform: T.Mat
   group.quaternion.setFromRotationMatrix(transform);
   const solid = surface(o.w, o.h, false), screen = surface(o.w, o.h, true);
   solid.userData.windowIndex = screen.userData.windowIndex = index;
+  screen.userData.zip = true;
   group.add(solid, screen);
   return { group, solid, screen };
 }

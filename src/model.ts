@@ -320,6 +320,28 @@ export function fits(p: Plan) {
   );
 }
 
+function sockets(x: number, y: number, height = 30, count = 2, ...extras: ModuleKind[]): Electrical {
+  return {x, y, height, note: "", kind: "Kombirahmen",
+    frame: {vertical: false, modules: [...Array<ModuleKind>(count).fill("Steckdose"), ...extras]}};
+}
+
+// Shared links reference this exact layout. Keep v1 stable when revising the template.
+export const gardenSocketsV1 = [
+  // Media, sofa, dining and kitchen worktops.
+  sockets(548, 174, 45, 3, "Netzwerkdose", "TV-Dose"),
+  sockets(109, 32), sockets(32, 292), sockets(465, 708, 115),
+  sockets(32, 570, 115), sockets(357, 800, 115, 3), sockets(465, 649, 30, 1),
+  sockets(677, 570, 115, 3), sockets(677, 735, 115),
+  // Bedside, dressing, hall and home office.
+  sockets(821, 32, 65, 2, "USB-Steckdose"), sockets(1019, 32, 65, 2, "USB-Steckdose"),
+  sockets(1140, 338), sockets(675, 32), sockets(689, 695), sockets(1270, 488),
+  sockets(1308, 32, 30, 3, "Netzwerkdose"), sockets(1518, 32, 30, 3),
+  sockets(1576, 235), sockets(1186, 250),
+  // Laundry, utility worktop and vanity.
+  sockets(1576, 597, 115), sockets(1576, 496, 115), sockets(1455, 800),
+  sockets(1338, 514, 115),
+];
+
 // Garden at left. The extra space within the fixed slab goes to the living
 // area and the corridor, keeping the bedroom and dressing room clear sizes.
 export const garden: Plan = {
@@ -330,10 +352,12 @@ export const garden: Plan = {
   deck: { enabled: true, furnished: true, side: 3, width: H, depth: 400, offset: 0 },
   outdoor: { side: 1, offset: 666, gap: 35, width: 110, depth: 45, height: 95 },
   electrical: [
-    [168, 663], [240, 486], [282, 181], [577, 650], [776, 650],
+    ...[[123, 635], [235, 699], [362, 640], [240, 486], [282, 181], [570, 566], [570, 729], [776, 650],
     [945, 735], [951, 581], [1190, 647], [988, 180], [675, 191],
     [1382, 185], [1463, 558], [680, 419], [946, 419], [1212, 419],
-  ].map(([x, y]) => ({ kind: "Deckenleuchte", x, y, note: "", on: false })),
+    ].map(([x, y]): Electrical => ({ kind: "Deckenleuchte", x, y, note: "", on: false })),
+    ...structuredClone(gardenSocketsV1),
+  ],
   walls: [
     ...original.walls.slice(0, 4),
     wall(554, 16, 554, 344),    // 4 living / dressing
@@ -412,7 +436,7 @@ export const garden: Plan = {
     item("Sideboard", 915, 519, 0, 88, 36),
     item("WC", 987, 758, 90),
     item("Waschbecken", 955, 669, 0, 46, 36),
-    item("Dusche", 1088, 750, 0, 100, 100),
+    item("Dusche", 1088, 750, 180, 100, 100),
     item("Badewanne", 1247, 762, 180),
     item("Waschbecken", 1308, 598, 90, 120, 60),
     item("WC", 1070, 624, -90),

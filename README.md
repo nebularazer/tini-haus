@@ -38,14 +38,14 @@ Im Menü unter dem Entwurfsnamen legt **Neu aus Vorlage** für jede Variante ein
 - **Lageplan bearbeiten** zeigt die Bodenplatte mit Garten oben. Mit **Neu zeichnen** die Grenzen nacheinander antippen und am Startpunkt schließen. Eckpunkte lassen sich ziehen, ergänzen, entfernen und in Metern eingeben. Die Fläche wird automatisch berechnet.
 - Die Platte ziehen, ihren Mittelpunkt eingeben oder den Winkel einstellen. Eine rote Markierung warnt, wenn die Platte über die Grenze ragt. **Lageplan übernehmen** speichert alle Änderungen zusammen. Die Grundstücksansicht in 3D und der Rundgang übernehmen die Grundstücksform. Straße, Weg und Vegetation sind illustrative Beispiele.
 - Unter **Möbel → Elektrogeräte** lassen sich Haushaltsgeräte und Fernseher platzieren. Der Fernseher wird beim Aufstellen auf einem Sideboard mit diesem bewegt.
-- Garten V3 enthält 15 zunächst ausgeschaltete Deckenleuchten. Bestehende Entwürfe bleiben erhalten. Die aktuelle Fassung lässt sich über **Neu aus Vorlage → Garten V3** öffnen.
+- Garten V3 enthält 18 zunächst ausgeschaltete Deckenleuchten und 23 Steckdosenrahmen als Planungsvorschlag. Bestehende Entwürfe bleiben erhalten. Die aktuelle Fassung lässt sich über **Neu aus Vorlage → Garten V3** öffnen.
 
 ## Terrasse und Öffnungen
 
 - Garten V3 hat eine möblierte Holzterrasse von 8,32 × 4,00 m. Die Vorlage Standard startet mit 3,20 × 2,00 m. Im Grundriss entlang der Fassade ziehen oder über **Terrasse** Hausseite, Breite, Tiefe und Abstand in Zentimetern einstellen. Die Terrasse zählt nicht zur Innenfläche.
 - Türen und Fenster im Grundriss auswählen. **Öffnungsrichtung** und **Anschlag** beziehen sich auf die Planansicht. Bei Schiebetüren sind Laufseite und Schieberichtung einstellbar. Fenster können fest, ein- oder zweiflügelig sein.
 - Einfache Türen in Außenwänden sind **Haustüren** mit langem Außengriff und satiniertem Einsatz. Bei eingeblendetem Dach und ausgeschaltetem Schalter **Türen** erscheinen sie in der 3D-Außenansicht geschlossen. Im Grundriss lässt sich pro Tür die **Türfarbe** oder bei verglasten Türen die **Rahmenfarbe** wählen.
-- In beiden 3D-Ansichten zeigt **Türen** die geöffneten Türblätter. **Fenster öffnen** zeigt bewegliche Flügel mit 30° Öffnungswinkel. Im Rundgang führt **Standort → Terrasse** auf das Holzdeck.
+- Mit **Türen** lassen sich alle Türen umschalten. Im Rundgang öffnen und schließen die Griffe einzelne Türen. **Sichtfeld** bietet 50° bis 100°. Bewegliche Fenster können geschlossen, gekippt oder um 90° geöffnet werden. Im Rundgang führt **Standort → Terrasse** auf das Holzdeck.
 
 ## Schatten
 
@@ -61,7 +61,7 @@ Für weichere Übergänge in Ecken und unter Möbeln ergänzt der Planer die Son
 - Mit **Tür** oder **Fenster** auf eine Wand tippen. Danach Öffnung auswählen, entlang der Wand ziehen oder Maße eingeben. Der Abstand zur Öffnungsmitte beginnt am Wandanfang.
 - Möbel aus der Liste ziehen oder antippen und platzieren. Die Größe ist veränderbar. Über das Ebenensymbol Möbel oder Beschriftungen ausblenden, um verdeckte Objekte zu erreichen.
 - Einen Raum antippen, um den Namen und den Boden zu ändern. Raumgrenzen folgen den Wänden. Namen und Beläge sind an die Position der Beschriftung gebunden. Nach größeren Umbauten die Zuordnung prüfen.
-- In der Hausübersicht öffnet das Reglersymbol die Einstellungen. In **3D-Ansicht** mit Maus oder Finger drehen und zoomen. **Grundstück** zeigt das Haus mit Walmdach. **Dach** schaltet die Dachansicht um. Dachneigung und Überstand sind geschätzt. Im Rundgang führt **Standort → Vor dem Haus** direkt nach draußen. In **Rundgang** zum Umsehen ziehen und mit WASD, Pfeiltasten oder Bildschirmtasten gehen. Türen stehen offen. Geschlossene Behänge an Terrassentüren sperren den Durchgang. Möbel sind durchquerbar.
+- In der Hausübersicht öffnet das Reglersymbol die Einstellungen. In **3D-Ansicht** mit Maus oder Finger drehen und zoomen. **Grundstück** zeigt die Umgebung unabhängig vom Dach. **Dach** schaltet die Dachansicht um. Dachneigung und Überstand sind geschätzt. Im Rundgang führt **Standort → Vor dem Haus** direkt nach draußen. In **Rundgang** zum Umsehen ziehen und mit WASD, Pfeiltasten oder Bildschirmtasten gehen. Türen stehen offen. Geschlossene Behänge an Terrassentüren sperren den Durchgang. Möbel sind durchquerbar.
 - **Sonnenschutz** lässt sich im Grundriss, in 3D und im Rundgang für jedes Fenster und jede Terrassentür einzeln einstellen. Dafür die Öffnung antippen. Außenliegende Doppel- und Schiebetüren haben automatisch Sonnenschutz. Bei einflügeligen Außentüren unter **Türart** die Option **Terrassentür** wählen.
 - **Alle schließen** und **Alle öffnen** steuern alle Behänge. Unter **Haus & Grundstück → Sonnenschutz** zeigt **Typ für alle** den gemeinsamen Typ oder **Gemischt**. Eine neue Auswahl gilt für sämtliche Fenster und Terrassentüren. Im Grundriss steht eine durchgezogene Linie für einen geschlossenen Rollladen, eine gestrichelte für einen geschlossenen ZIP-Screen.
 - **Tageslicht** wird für den Innenraum anhand von Öffnungsfläche, Abstand und Behang geschätzt. Rollläden sind blickdicht, ZIP-Screens lassen einen Teil des Lichts durch. Räume ohne eigene Fenster verwenden den Durchschnitt des Hauses. Die Vorschau dient dem visuellen Vergleich und liefert keine gemessenen Lichtdurchlass- oder Luxwerte.
@@ -87,7 +87,7 @@ Die Szene zeigt ein fiktives Beispielgrundstück. Fläche, Breite, Ausrichtung u
 ### Licht und Haustechnik
 
 - Im **Rundgang** ist **Schnelllicht** standardmäßig aktiv. Es schätzt den Lichteinfall anhand der Fensterflächen, Abstände und Räume. Ein Klick schaltet es aus oder wieder ein.
-- **Lichtstudie** berechnet auf unterstützten Geräten ein Standbild mit direktem und reflektiertem Tageslicht. Die Vorschau verfeinert sich bis zu 128 Durchgängen. „Schließen“ beendet die Berechnung. Die Studie vereinfacht Glas und Materialien und berücksichtigt keine künstliche Beleuchtung.
+- **Lichtstudie** berechnet auf unterstützten Geräten ein Standbild mit direktem und reflektiertem Tageslicht. Die Vorschau verfeinert sich bis zu 128 Durchgängen. „Schließen“ beendet die Berechnung. Die Studie vereinfacht Glas und Materialien, nimmt für ZIP-Screens 32 % Lichtdurchlass an und berücksichtigt eingeschaltete Deckenleuchten mit geschätzter Lichtstärke.
 - Unter **Deckenlicht** lassen sich Leuchten frei oder in der Raummitte platzieren. Die Position bezieht sich auf die linke obere Hausecke. „Auto“ folgt der Raumhöhe. Bei niedrigerer Montage zeigt die 3D-Ansicht eine Pendelleuchte.
 - **Licht** schaltet in 3D und im Rundgang alle Deckenleuchten. Einzelne Leuchten lassen sich direkt auswählen und schalten. Die warme Beleuchtung ist eine vereinfachte Vorschau je Raum ohne Luxberechnung. Bei aktivierten Schatten blockiert auch das ausgeblendete Dach die direkte Sonne.
 - Die **Dunstabzugshaube** ist am Herd befestigt und lässt sich dort ausblenden.

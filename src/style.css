@@ -745,3 +745,8 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .plotXY {display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .plotControls button.active {background:#295940;color:white}
 @media(max-width:740px){.plotBody{grid-template-columns:1fr;grid-template-rows:52% 48%}.plotControls {padding:12px 20px}}
+
+.windowMode {display:flex; align-items:center; gap:5px; padding:0 6px; flex:none}
+.windowMode select {font:inherit; background:white; color:inherit; border:0; padding:9px 0}
+.walktools {max-width:calc(100% - 24px); overflow-x:auto}
+.walktools select {flex-shrink:0}

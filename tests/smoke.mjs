@@ -42,8 +42,12 @@ try {
   assert.equal(base.name, "Garten V3");
   assert.equal(await page.locator(".plan [data-hit^='rooms '] text").count(), 22);
   const lamps = base.electrical.length;
-  assert.equal(lamps, 15);
-  assert.ok(base.electrical.every(pt => pt.kind === "Deckenleuchte"));
+  const lights = base.electrical.filter(pt => pt.kind === "Deckenleuchte");
+  assert.equal(lights.length, 18);
+  assert.equal(lights.filter(pt => pt.x < 471 && pt.y > 580).length, 3);
+  assert.equal(lights.filter(pt => pt.x > 471 && pt.x < 683 && pt.y > 494).length, 2);
+  assert.equal(base.electrical.filter(pt => pt.kind === "Kombirahmen").length, 23);
+  assert.ok(base.electrical.some(pt => pt.frame?.modules.includes("TV-Dose")));
   assert.equal(base.items.find(tv => tv.kind === "Flachbildfernseher").x, 527);
   assert.equal(base.deck.width, 832);
   await click("Lageplan bearbeiten");
@@ -252,7 +256,12 @@ try {
   await shadows.click();
   assert.equal(await shadows.getAttribute("aria-pressed"), "false");
   await shadows.click();
-  for (const name of ["Türen", "Fenster öffnen"]) {
+  const windows = page.getByLabel("Fensterstellung");
+  for (const mode of ["gekippt", "offen"]) {
+    await windows.selectOption(mode);
+    assert.equal(await windows.inputValue(), mode);
+  }
+  for (const name of ["Türen"]) {
     const toggle = page.getByRole("button", { name, exact: true });
     await toggle.click();
     assert.equal(await toggle.getAttribute("aria-pressed"), "true");
@@ -279,10 +288,14 @@ try {
     .every(o => o.blind === "Rollladen"));
   await click("Grundstück");
   const roof = page.getByRole("button", { name: "Dach", exact: true });
-  assert.equal(await roof.getAttribute("aria-pressed"), "true");
-  await click("Dach");
   assert.equal(await roof.getAttribute("aria-pressed"), "false");
+  await click("Dach");
+  await click("Grundstück");
+  assert.equal(await roof.getAttribute("aria-pressed"), "true");
   await click("Rundgang");
+  await page.getByLabel("Sichtfeld").selectOption("85");
+  assert.equal(await page.getByLabel("Sichtfeld").inputValue(), "85");
+  assert.ok(await page.locator("aside .roomlist").isVisible());
   const quickLight = page.getByRole("button", { name: "Schnelllicht", exact: true });
   assert.equal(await quickLight.getAttribute("aria-pressed"), "true");
   await quickLight.click();
