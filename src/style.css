@@ -726,11 +726,6 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .mountHeight button { padding: 0 4px; flex: 1; min-height: 36px; font-size: 13px; background: #f3f5f2; }
 .mountHeight button.tint { color: white; background: var(--green); }
 .mountInfo { margin-block: 12px; }
-.lightStudy {border:0; border-radius:14px; padding:0; overflow:hidden; width:min(960px,94vw); color:#243b31}
-.lightStudy::backdrop {background:#0b1413ce}
-.lightStudy header {display:flex; align-items:center; gap:20px; padding:0 18px; height:56px}
-.lightStudy output {font-size:14px; font-variant-numeric:tabular-nums; margin-right:auto}
-.lightStudy canvas {display:block; width:100%; height:auto; max-height:80vh; object-fit:contain; background:#14241d}
 .plotDialog {padding:0; border:none; border-radius:18px; color:#27372e; width:min(1130px,96vw); max-width:96vw; max-height:94dvh}
 .plotDialog::backdrop {background:#162c25a6}
 .plotBody {display:grid; grid-template-columns: minmax(0,1fr) 302px; height:min(850px,92dvh)}
@@ -755,3 +750,28 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .shadeMenu summary::-webkit-details-marker {display:none}
 .shadeMenu[open] summary svg:last-child {transform:rotate(90deg)}
 .shadeMenu summary:hover {background:#f1f5ef}
+.radioPlan {width:min(1280px,96vw);height:min(880px,94dvh);max-width:96vw;max-height:94dvh;border:0;border-radius:18px;padding:0;color:inherit}
+.radioPlan::backdrop {background:#13291f80}
+.radioPlan[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.radioHead,.radioFoot,.radioBar,.radioLegend,.radioLegend span {display:flex;align-items:center;gap:8px}
+.radioHead,.radioFoot {padding:10px 20px;border-bottom:1px solid var(--line);font-size:17px}
+.radioHead button {margin-left:auto}
+.radioFoot {justify-content:flex-end;border-top:1px solid var(--line);font-size:14px}
+.radioFoot button {padding:0 18px}
+.radioBody {display:grid;grid-template-columns:minmax(0,1fr) 286px;min-height:0}
+.radioMenu {overflow:auto;padding:20px;border-left:1px solid var(--line)}
+.radioMenu p,.radioMenu small {color:#627268;line-height:1.5;font-size:13px}
+.radioMenu label,.radioMenu select,.radioMenu input {display:block;width:100%;margin:12px 0}
+.radioMenu select {border:1px solid #d5ded6;border-radius:9px;padding:10px;font:inherit;background:white;color:inherit}
+.radioMenu h3 {margin-top:19px;padding-top:15px;border-top:1px solid var(--line)}
+.radioMap {display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:16px;background:#f3f5ef;padding:18px;min-height:0}
+.radioMap>svg {width:100%;height:100%;touch-action:none;user-select:none}
+.radioMap output,.radioLegend {text-align:center;font-size:13px;font-weight:600}
+.radioBar,.radioLegend {flex-wrap:wrap;justify-content:center}
+.radioBar {gap:4px;background:white;padding:4px;border:1px solid var(--line);border-radius:12px}
+.radioMap .radioBar {justify-self:center}
+.radioMenu .radioBar {font-size:12px;max-height:130px;overflow:auto}
+.radioLegend {gap:12px;font-size:12px}
+.radioLegend i {width:12px;height:12px;border-radius:3px}
+.wifiMeter {font-size:12px;line-height:40px;padding:0 10px;white-space:nowrap;font-weight:600}
+@media(max-width:850px){.radioBody{grid-template-columns:1fr;grid-template-rows:55% 45%}.radioMap{gap:5px;padding:7px}.radioLegend{font-size:10px;gap:5px}.radioMap .radioBar button{padding:0 6px;font-size:12px}.radioMenu{padding:12px 20px}}

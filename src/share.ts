@@ -5,7 +5,7 @@ const prefix = "#plan=1.";
 
 // The column order is part of link format 1. Omitted optional fields become null.
 const columns = {
-  walls: ["x", "y", "end", "t", "zone"],
+  walls: ["x", "y", "end", "t", "zone", "material"],
   items: ["kind", "x", "y", "w", "d", "h", "r", "hood"],
   openings: ["wall", "at", "w", "h", "s", "door", "flip", "style", "hingeRight", "sash", "blind", "blindClosed", "finish", "frosted"],
   labels: ["name", "x", "y", "floor"],
@@ -86,7 +86,7 @@ export async function readLink(hash: string) {
     plan[key] = plan[key].map((row: unknown) => {
       // Earlier links predate blinds and the extractor hood.
       if (!Array.isArray(row) || (row.length !== fields.length &&
-          !(key === "openings" && [10, 12, 13].includes(row.length)) && !(key === "items" && row.length === 7))) throw Error();
+          !(key === "walls" && row.length === 5) && !(key === "openings" && [10, 12, 13].includes(row.length)) && !(key === "items" && row.length === 7))) throw Error();
       if (key === "items" && typeof row[0] === "number") row[0] = itemNames[row[0]];
       return Object.fromEntries(fields.map((field, i) => [field, row[i] ?? undefined]));
     });

@@ -47,6 +47,15 @@ function deviceGeometry(pt: Electrical, ceiling: number) {
   if (pt.kind === "Deckenleuchte") {
     add(circle(10), 0, 2, metal, .2, 24);
     add(circle(9.6), 2, 4, white, .4, 24);
+  } else if (pt.kind === "WLAN-Access-Point") {
+    if (pt.radio?.startsWith("FRITZ")) {
+      add(rounded(25,17,2),0,4,white,.4);
+      add(rounded(23,3,1),4,4.4,"#ae372c",.1);
+    } else {
+      add(circle(10),0,3.8,white,.4,24);
+      add(circle(5),3.8,4.2,"#5ba6e3",.08,24);
+      add(circle(4.5),4.2,4.5,white,.06,24);
+    }
   } else if (overhead || pt.kind === "Wandleuchte") {
     add(rounded(width, height, 1), 0, 0.6, white, 0.1);
     add(circle(5), 0.6, 1.4, white, 0.2, 20);
@@ -125,7 +134,7 @@ export function devices3d(scene: T.Scene, plan: Plan) {
   const layouts = new Map<string, T.BufferGeometry>();
   const finish = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.43 });
   const surfaces = (plan.electrical ?? []).map((pt, index) => {
-    const key = JSON.stringify([pt.kind, pt.frame]);
+    const key = JSON.stringify([pt.kind, pt.frame, pt.radio]);
     if (!layouts.has(key)) layouts.set(key, deviceGeometry(pt, plan.height));
     const plate = new T.Mesh(layouts.get(key)!, pt.kind === "Deckenleuchte" ? finish.clone() : finish);
     plate.userData.deviceIndex = index;

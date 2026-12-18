@@ -1,8 +1,10 @@
+import {WifiMap,wifiFrame} from "./WifiPlanner";
+import {accessPoints,bandName,coverage,legend,profile} from "./wifi";
 import { validParcel } from "./parcel";
 import { mountSize } from "./mounting";
 import { bounds, deckFor, span } from "./deck";
 import { z } from "zod";
-import { doorFinishes, hasBlind, electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
+import { materials, radios, doorFinishes, hasBlind, electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
 import { rooms, roomSize, type Room } from "./rooms";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -11,10 +13,12 @@ const number = (min = 0, max = 2000) => z.number().min(min).max(max);
 const point = { x: number(0, 1608), y: number(0, 832) };
 const name = z.string().min(1).max(80);
 const schema = z.object({
+  band: z.union([z.literal(2.4),z.literal(5),z.literal(6)]).optional(),
   solar: z.boolean().optional(),
   name,
   clearance: number(20, 200).optional(),
   electrical: z.array(z.object({
+    radio: z.enum(radios).optional(), power: number(1,30).optional(),
     ...point, on: z.boolean().optional(), kind: z.enum(electricalKinds), note: z.string().max(48),
     height: number(0, 500).optional(),
     frame: z.object({ modules: z.array(z.enum(moduleKinds)).min(1).max(12), vertical: z.boolean() }).optional(),
@@ -48,6 +52,7 @@ const schema = z.object({
         ...point,
         end: z.object(point),
         t: number(0, 60),
+        material: z.enum(materials).optional(),
         zone: z.boolean().optional(),
       }),
     )
@@ -99,7 +104,7 @@ export function validate({ version, plan }: { version: unknown; plan: unknown })
   if (
     version !== 1 ||
     (!p.boundary && p.area != null && (p.area < 100 || p.area > 5000)) ||
-    JSON.stringify(p.walls.slice(0, 4)) !==
+    JSON.stringify(p.walls.slice(0, 4).map(({material,...wall})=>wall)) !==
       JSON.stringify(original.walls.slice(0, 4)) ||
     p.walls.some((v) => !v.zone && v.t < 4) ||
     p.openings.some((o) => !p.walls[o.wall] || p.walls[o.wall].zone) ||
@@ -128,7 +133,8 @@ export async function pdf(p: Plan, rs: Room[]) {
   const ratio = frame.width + 208 <= 2016 && frame.height + 220 <= 1158 ? 50 :
     frame.width + 208 <= 3024 && frame.height + 220 <= 1737 ? 75 : 100;
   const w = 2016 * ratio / 50, hgt = 1158 * ratio / 50;
-  async function renderPlan(electric: boolean) {
+  async function renderPlan(electric: boolean, wifi=false) {
+    const f=wifiFrame(p,true);
     const svg = renderToStaticMarkup(
       h(
         "svg",
@@ -136,9 +142,9 @@ export async function pdf(p: Plan, rs: Room[]) {
           xmlns: "http://www.w3.org/2000/svg",
           width: 4032,
           height: 2316,
-          viewBox: `${frame.left + (frame.width - w) / 2} ${frame.top + (frame.height - hgt) / 2} ${w} ${hgt}`,
+          viewBox: wifi ? `${f.x} ${f.y} ${f.w} ${f.h}` : `${frame.left + (frame.width - w) / 2} ${frame.top + (frame.height - hgt) / 2} ${w} ${hgt}`,
         },
-        h(Drawing, { p, rs, print: true, electric, furn: !electric, names: !electric }),
+        wifi ? h(WifiMap,{p,rs,garden:true}) : h(Drawing, { p, rs, print: true, electric, furn: !electric, names: !electric }),
       ),
     );
     const img = new Image();
@@ -367,6 +373,23 @@ export async function pdf(p: Plan, rs: Room[]) {
           }
           return lines;
         }),
+      ]);
+  }
+  const aps=accessPoints(p);
+  if(aps.length){
+    doc.addPage();
+    title("WLAN · "+bandName(p.band??5));
+    await renderPlan(false,true);
+    doc.setFontSize(11).text(coverage(p)+" % im Haus ab -67 dBm · Schätzung in 1,20 m Höhe",19,264);
+    legend.forEach(([db,color,name],i)=>{
+      const x=165+i*47;
+      doc.setFillColor(color).rect(x,260,4,4,"F");
+      doc.setFontSize(9).text(name+" "+(isFinite(db)?"ab "+db:"< -85"),x+6,264);
+    });
+    schedule("WLAN-Geräte","Position ab Plattenecke in cm. Sendeleistung und Wandverluste sind Schätzwerte.",
+      [22,43,123,155,190,228],[
+        ["AP","Profil","X","Y","Höhe","Leistung"],
+        ...aps.map((pt,i)=>[String(i+1),profile(pt),fmt(pt.x),fmt(pt.y),String(mountSize(pt,p.height).center),(pt.power??17)+" dBm"])
       ]);
   }
   doc.save(p.name + ".pdf");

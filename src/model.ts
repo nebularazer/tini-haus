@@ -1,5 +1,7 @@
 export type Point = { x: number; y: number };
-export type Wall = Point & { end: Point; t: number; zone?: boolean };
+export const materials = ["Trockenbau", "Holz", "Ziegel", "Beton"] as const;
+export const radios = ["Decken-AP · PoE", "UniFi U6 Pro", "UniFi U7 Pro", "FRITZ!Box 7590 AX", "FRITZ!Box 5690 Pro"] as const;
+export type Wall = Point & { material?: typeof materials[number]; end: Point; t: number; zone?: boolean };
 export const doorFinishes = ["Anthrazit", "Weiß", "Eiche", "Nussbaum", "Salbeigrün"] as const;
 export const doorColors = {
   Anthrazit: "#394249", Weiß: "#faf9f4", Eiche: "#d0aa7e", Nussbaum: "#80543b", Salbeigrün: "#869986",
@@ -45,8 +47,9 @@ export const electricalKinds = [
   "Kombirahmen", "Außensteckdose", ...moduleKinds, "Deckenleuchte", "Wandleuchte", "Starkstrom", "WLAN-Access-Point",
 ] as const;
 export type ElectricalKind = typeof electricalKinds[number];
-export type Electrical = Point & { kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
+export type Electrical = Point & { radio?: typeof radios[number]; power?: number; kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
 export type Plan = {
+  band?: number;
   solar?: boolean;
   boundary?: Point[];
   turn?: number;
@@ -365,6 +368,8 @@ export const garden: Plan = {
     [945, 735], [951, 581], [1190, 647], [988, 180], [675, 191],
     [1382, 185], [1463, 558], [680, 419], [946, 419], [1212, 419],
     ].map(([x, y]): Electrical => ({ kind: "Deckenleuchte", x, y, note: "", on: false })),
+    {kind:"WLAN-Access-Point", x:350, y:295, note:""},
+    {kind:"WLAN-Access-Point", x:1100, y:420, note:""},
     ...structuredClone(gardenSocketsV2),
   ],
   walls: [

@@ -62,6 +62,7 @@ export function Drawing({
   names = true,
   print = false,
   deckSelected = false,
+  overlay,
   unitSelected = false,
 }: {
   p: Plan;
@@ -75,6 +76,7 @@ export function Drawing({
   names?: boolean;
   print?: boolean;
   deckSelected?: boolean;
+  overlay?: React.ReactNode;
   unitSelected?: boolean;
 }) {
   const active = (type: string, i: number) => sel?.type === type && sel.i === i;
@@ -203,6 +205,7 @@ export function Drawing({
           ))}
         </g>
       )}
+      {overlay}
       {Array.from(p.walls.entries()).sort(([,a], [,b]) => Number(!!b.zone) - Number(!!a.zone)).map(([i,v]) => (
         <g
           key={i}

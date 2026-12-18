@@ -41,6 +41,28 @@ try {
   const [base] = await plans();
   assert.equal(base.name, "Garten V3");
   assert.equal(await page.locator(".plan [data-hit^='rooms '] text").count(), 22);
+  assert.equal(base.electrical.filter(pt => pt.kind === "WLAN-Access-Point").length, 2);
+  await click("WLAN");
+  const wifi = page.locator("dialog.radioPlan");
+  assert.equal(await wifi.locator("[data-ap]").count(), 2);
+  await wifi.getByText("6 GHz", {exact:true}).click();
+  await wifi.getByLabel("Geräteprofil").selectOption("UniFi U6 Pro");
+  assert.ok(await wifi.getByText(/sendet nicht/).isVisible());
+  await wifi.getByLabel("Geräteprofil").selectOption("FRITZ!Box 5690 Pro");
+  await wifi.getByLabel("Wandmaterial").selectOption("Beton");
+  await wifi.getByText("Garten",{exact:true}).click();
+  await wifi.getByText("WLAN übernehmen").click();
+  const [wireless] = await plans();
+  assert.equal(wireless.band,6);
+  assert.equal(wireless.walls[0].material,"Beton");
+  assert.equal(wireless.electrical.find(pt=>pt.kind==="WLAN-Access-Point").height,100);
+  await page.getByTitle("Rückgängig").click();
+  await click("WLAN");
+  await wifi.getByText("3 AP",{exact:true}).click();
+  await wifi.getByText("Positionen vorschlagen").click();
+  assert.equal(await wifi.locator("[data-ap]").count(), 3);
+  await wifi.getByText("Abbrechen",{exact:true}).click();
+  assert.deepEqual((await plans())[0],base);
   const lamps = base.electrical.length;
   const lights = base.electrical.filter(pt => pt.kind === "Deckenleuchte");
   assert.equal(lights.length, 18);
@@ -249,6 +271,7 @@ try {
     (await readFile(join(dir, "plan.pdf"))).subarray(0, 5).toString(),
     "%PDF-",
   );
+  assert.ok((await readFile(join(dir, "plan.pdf"))).includes("WLAN-Ger"));
   await click("Exportieren");
   await page.locator("input[type=file]").setInputFiles(join(dir, "tini.json"));
   await page.waitForFunction(
@@ -321,13 +344,12 @@ try {
   await page.getByLabel("Sichtfeld").selectOption("85");
   assert.equal(await page.getByLabel("Sichtfeld").inputValue(), "85");
   assert.ok(await page.locator("aside .roomlist").isVisible());
+  await page.locator(".wifiMeter output").filter({hasText:"dBm"}).waitFor();
   const quickLight = page.getByRole("button", { name: "Schnelllicht", exact: true });
   assert.equal(await quickLight.getAttribute("aria-pressed"), "true");
   await quickLight.click();
   assert.equal(await quickLight.getAttribute("aria-pressed"), "false");
   await quickLight.click();
-  assert.ok(await page.getByRole("button", { name: "Lichtstudie", exact: true }).isVisible());
-  assert.equal(await page.locator(".lightStudy").count(), 0);
   await click("Alle öffnen");
   assert.ok((await plans())[1].openings.every(o => !o.blindClosed));
   await page.getByLabel("Standort", { exact: true }).selectOption("deck");
@@ -409,7 +431,7 @@ try {
       x: 100 + (i * 197) % 1400, y: 80 + (i * 113) % 670, r: i % 360,
     })),
   };
-  for (const draft of [base, {...base, solar:true}, shaped, standard, blank, large]) {
+  for (const draft of [base, {...base, solar:true}, wireless, shaped, standard, blank, large]) {
     await page.evaluate(draft => {
       localStorage["tini-1"] = JSON.stringify([draft]);
       localStorage["tini-active"] = "0";
@@ -419,7 +441,7 @@ try {
     const link = await page.getByLabel("Freigabelink").inputValue();
     console.log("Share length", draft.name, link.length);
     assert.ok(link.startsWith(url + "#plan=1."));
-    assert.ok(link.length < (draft === large ? 65536 : draft === shaped ? 8000 : 2048));
+    assert.ok(link.length < (draft === large ? 65536 : draft === shaped || draft === wireless ? 8000 : 2048));
     const recipient = await context.newPage();
     await recipient.goto(link);
     await recipient.waitForFunction(() => !location.hash);

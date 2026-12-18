@@ -90,8 +90,15 @@ Die Szene zeigt ein fiktives Beispielgrundstück. Fläche, Breite, Ausrichtung u
 ### Licht und Haustechnik
 
 - Im **Rundgang** ist **Schnelllicht** standardmäßig aktiv. Es schätzt den Lichteinfall anhand der Fensterflächen, Abstände und Räume. Ein Klick schaltet es aus oder wieder ein.
-- **Lichtstudie** berechnet auf unterstützten Geräten ein Standbild mit direktem und reflektiertem Tageslicht. Die Vorschau verfeinert sich bis zu 128 Durchgängen. „Schließen“ beendet die Berechnung. Die Studie vereinfacht Glas und Materialien, nimmt für ZIP-Screens 32 % Lichtdurchlass an und berücksichtigt eingeschaltete Deckenleuchten mit geschätzter Lichtstärke.
 - Unter **Deckenlicht** lassen sich Leuchten frei oder in der Raummitte platzieren. Die Position bezieht sich auf die linke obere Hausecke. „Auto“ folgt der Raumhöhe. Bei niedrigerer Montage zeigt die 3D-Ansicht eine Pendelleuchte.
 - **Licht** schaltet in 3D und im Rundgang alle Deckenleuchten. Einzelne Leuchten lassen sich direkt auswählen und schalten. Die warme Beleuchtung ist eine vereinfachte Vorschau je Raum ohne Luxberechnung. Bei aktivierten Schatten blockiert auch das ausgeblendete Dach die direkte Sonne.
 - Die **Dunstabzugshaube** ist am Herd befestigt und lässt sich dort ausblenden.
 - **Wärmepumpe außen** zeigt ein verschiebbares Außengerät. Hausseite, Position, Wandabstand und Maße sind einstellbar. Die Vorgaben sind Beispielwerte.
+
+### WLAN planen
+
+**WLAN** oder **Elektro → WLAN planen** öffnet die Funkkarte. Garten V3 enthält zwei beispielhafte PoE-Decken-APs. Nummerierte Punkte lassen sich ziehen, mit + ergänzen und einzeln konfigurieren. Ein Tipp auf die Karte zeigt den stärksten AP und den geschätzten Empfang. **Garten** erweitert die Ansicht auf das Grundstück. Die gewählte Frequenz gilt auch im Rundgang und für die WLAN-Seite im A3-PDF.
+
+**Positionen vorschlagen** ersetzt die APs zunächst in der Vorschau durch bis zu drei generische Decken-APs. Die Suche bewertet ein Raster im Haus und auf der Terrasse, mit geringerem Gewicht für die Terrasse. Erst **WLAN übernehmen** speichert die Änderungen. Abbrechen verwirft sie.
+
+Die Karte schätzt den Empfang in 1,20 m Höhe aus Entfernung, Frequenz, Leistung und durchquerten Wandflächen einschließlich Öffnungen. Wandmaterialien sind Annahmen und pro Wand einstellbar. Der Prozentwert bezeichnet den Anteil der Innenmesspunkte ab −67 dBm. Profile berücksichtigen unterstützte Bänder und typische Aufstellhöhen. Sendeleistung und Dämpfung sind veränderliche Planungsannahmen. Das Modell simuliert keine herstellerspezifischen Antennendiagramme, Störungen, Reflexionen oder Datenraten. Die PoE-Angabe beschreibt die vorgesehene Versorgung, keine Leitungsprüfung.

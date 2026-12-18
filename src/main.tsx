@@ -1,3 +1,5 @@
+import { WifiPlanner } from "./WifiPlanner";
+import { Wifi } from "lucide-react";
 import { PlotButton } from "./PlotEditor";
 import { maxLength, readLink, shareLink } from "./share";
 import { defaultUnit, type OutdoorUnit, deckFor, sides, span, type Deck } from "./deck";
@@ -83,6 +85,7 @@ const tools = [
   "Messen",
   "Zone",
   "Elektro",
+  "WLAN",
   "Prüfen",
 ];
 const icons = [
@@ -95,6 +98,7 @@ const icons = [
   Ruler,
   SquareDashed,
   Plug,
+  Wifi,
   ClipboardCheck,
 ];
 const roomIcons: Record<string, typeof Sofa> = {
@@ -537,6 +541,7 @@ function Side({
       ) : tool === "Elektro" || tool.startsWith("@") ? (
         <section>
           {heading("Elektroplan")}
+          <button className="list" onClick={()=>setTool("WLAN")}><Wifi/>WLAN planen</button>
           <button className="list" onClick={() => setTool("Deckenlicht")}><Lightbulb/>Deckenlicht</button>
           <p>Nahe der gewünschten Wandseite platzieren. Die Außensteckdose sitzt als Doppeldose an der nächsten Fassade. Die Zahl am Kombirahmen zeigt die Anzahl der Einsätze.</p>
           {electricalKinds.map(kind => {
@@ -567,6 +572,7 @@ function Side({
               {electricalKinds.map(k => <option key={k}>{k}</option>)}
             </select>
           </label>
+          {point.kind === "WLAN-Access-Point" && <button className="list" onClick={()=>setTool("WLAN")}><Wifi/>WLAN planen</button>}
           {point.kind === "Deckenleuchte" && <>
             <label className="deckCheck"><input type="checkbox" checked={point.on !== false}
               onChange={e => change({ on: e.target.checked })}/>Licht eingeschaltet</label>
@@ -907,6 +913,7 @@ function App() {
     [mode, M] = useState(0),
     [tool, T] = useState("Auswahl"),
     [sel, Q] = useState<Sel>(),
+    [wifi, showWifi] = useState(false),
     [menu, G] = useState(""),
     [msg, N] = useState(""),
     [side, D] = useState(innerWidth > 1050),
@@ -939,6 +946,7 @@ function App() {
     if (s) D(true);
   }
   function setTool(t: string, height?: number) {
+    if (t === "WLAN") { showWifi(true); return; }
     if (t.startsWith("@")) M(0);
     setPlacementHeight(height);
     Q(undefined);
@@ -1257,6 +1265,7 @@ function App() {
         )}
         {side && <Side {...props} close={() => D(false)} />}
       </main>
+      {wifi && <WifiPlanner plan={p} rs={rs} save={next=>{select();save(next)}} close={()=>showWifi(false)}/>}
       {msg && <div className="toast">{msg}</div>}
     </>
   );

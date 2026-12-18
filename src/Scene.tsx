@@ -1,3 +1,4 @@
+import { receiver, bandName } from "./wifi";
 import { parcel, housePoint } from "./parcel";
 import { bounds, deckFor, deckRect } from "./deck";
 import { useEffect, useRef, useState } from "react";
@@ -56,7 +57,9 @@ export default function Scene({
 }) {
   const quick = useRef((_: boolean) => {});
   const [fast, setFast] = useState(true);
-  const trace = useRef(() => {});
+  const meter = useRef<HTMLOutputElement>(null);
+  const radio = useRef<ReturnType<typeof receiver>>(null);
+  useEffect(()=>{ radio.current = receiver(p); },[p]);
   const ref = useRef<HTMLDivElement>(null),
     keys = useRef(new Set<string>()),
     moveDevices = useRef<(p: Plan) => void>(() => {}),
@@ -76,7 +79,7 @@ export default function Scene({
     [error, E] = useState(false);
   const [deviceIndex, pickDevice] = useState<number>();
   const device = deviceIndex == null ? undefined : p.electrical?.[deviceIndex];
-  const deviceKey = JSON.stringify(p.electrical?.map(pt => [pt.kind, pt.frame]));
+  const deviceKey = JSON.stringify(p.electrical?.map(pt => [pt.kind, pt.frame, pt.radio]));
   const [picked, pick] = useState<number>();
   const selected = picked == null ? undefined : p.openings[picked];
   // Blind adjustments update the existing scene without resetting the camera.
@@ -98,11 +101,6 @@ export default function Scene({
       return;
     }
     const { scene, openDoors, setWindows, solar: panels } = world(p, rs, walk, site, roof);
-    trace.current = async () => {
-      const start = performance.now();
-      const { preview } = await import("./sunPreview");
-      if (el.isConnected) preview(scene, camera, sun, start);
-    };
     const deck = deckFor(p);
     const footprint = bounds(deck, p.outdoor);
     const move = devices3d(scene, p);
@@ -394,6 +392,12 @@ export default function Scene({
         camera.rotation.set(pitch, yaw, 0, "YXZ");
       }
       if (dirty) {
+        if (meter.current && radio.current) {
+          const {x,z} = camera.position;
+          const {db, index} = radio.current(x,z);
+          const label = index<0 ? "Kein Signal" : "AP "+(index+1)+" · "+Math.round(db)+" dBm";
+          if (meter.current.value !== label) meter.current.value = label;
+        }
         renderer.render(scene, camera);
         if (sun.castShadow) contact?.draw();
         dirty = false;
@@ -467,7 +471,8 @@ export default function Scene({
             </label>
             {walk && <button aria-pressed={fast} className={fast ? "active" : ""}
               onClick={() => { quick.current(!fast); setFast(!fast); }}>Schnelllicht</button>}
-            {walk && <button onClick={() => trace.current()}>Lichtstudie</button>}
+            {walk && p.electrical?.some(pt=>pt.kind==="WLAN-Access-Point") &&
+              <div className="wifiMeter">{bandName(p.band ?? 5)} · <output ref={meter}/></div>}
             <AllBlinds p={p} save={save}/>
             {lamps.length > 0 && <button className={lit ? "active" : ""} aria-pressed={lit}
               onClick={() => save({ ...p, electrical: p.electrical?.map(pt =>

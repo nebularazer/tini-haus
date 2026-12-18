@@ -106,7 +106,6 @@ export function world(
         side: frosted ? T.DoubleSide : T.FrontSide, transparent: true, opacity: frosted ? .97 : .22, color: frosted ? "#dae8e9" : "#9ecfe6", depthWrite: false,
       }),
     );
-    glass.userData.frosted = frosted;
     glass.position.set(x, y, 0).applyMatrix4(transform);
     glass.quaternion.setFromRotationMatrix(transform);
     parent.add(glass);
