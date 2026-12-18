@@ -566,7 +566,7 @@ function Side({
                 }}/>
             </label>
             <label className="field">Phasen
-              <select disabled={!point.amps} value={point.phases ?? ""}
+              <select aria-label="Phasen" disabled={!point.amps} value={point.phases ?? ""}
                 onChange={e => change({ phases: +e.target.value || undefined })}>
                 <option value="">Offen</option><option>1</option><option>2</option><option>3</option>
               </select>
