@@ -75,6 +75,10 @@ try {
   assert.equal(base.items.find(tv => tv.kind === "Flachbildfernseher").x, 527);
   assert.equal(base.deck.width, 832);
   await click("Lageplan bearbeiten");
+  await page.getByLabel("Norden im Lageplan").press("ArrowRight");
+  await page.locator(".plotControls [title=Abbrechen]").click();
+  assert.equal((await plans())[0].north, base.north);
+  await click("Lageplan bearbeiten");
   await click("Neu zeichnen");
   for (const [x,y] of [[-10,-17],[10,-17],[10,15],[-10,17]]) {
     const coords = await page.locator(".parcel").evaluate((el,[x,y])=>{
@@ -206,6 +210,15 @@ try {
     await center.fill("115");
     await center.press("Enter");
     await page.getByText("An Wand setzen", { exact: true }).click();
+    const current = page.getByLabel("Ampere je Phase");
+    if (kind === "Steckdose") {
+      await page.getByText("Stromstärke · optional").click();
+      await current.fill("10");
+      await current.press("Enter");
+      await page.getByLabel("Phasen", { exact: true }).selectOption("1");
+      assert.equal((await plans())[0].electrical.at(-1).amps, 10);
+      assert.equal((await plans())[0].electrical.at(-1).phases, 1);
+    } else assert.equal(await current.count(), 0);
     await page.getByLabel("Notiz").fill("Büro");
     await page.getByLabel("Notiz").press("Enter");
   }
@@ -272,6 +285,7 @@ try {
     "%PDF-",
   );
   assert.ok((await readFile(join(dir, "plan.pdf"))).includes("WLAN-Ger"));
+  assert.ok((await readFile(join(dir, "plan.pdf"))).includes("10 A"));
   await click("Exportieren");
   await page.locator("input[type=file]").setInputFiles(join(dir, "tini.json"));
   await page.waitForFunction(

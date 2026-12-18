@@ -16,21 +16,37 @@ export function PlotButton({p,save}:Pick<Props,"p"|"save">) {
 function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const drag=useRef<{i:number,start:Point,at:Point}|null>(null);
-  const [points,setPoints]=useState(()=>parcel(p));
+  const [outline,setOutline]=useState(p.boundary);
+  const [width,setWidth]=useState(p.plot), [size,setSize]=useState(clamp(p.area??800,100,5000));
+  const [north,orient]=useState((p.north+90+(p.turn??0))%360);
+  const points=outline??parcel({...p,boundary:undefined,plot:width,area:size});
+  function rectangle(w:number,a:number) {
+    setOutline(undefined); pick(0); setWidth(w); setSize(a);
+    fit(Math.max(14,w/2,a/w/2,Math.abs(center.x)+5,Math.abs(center.y)+8)+4);
+  }
+  function dimension(label:string,value:number,min:number,max:number,apply:(n:number)=>void) {
+    return <label>{label}<input type="number" key={value} min={min} max={max} step="any"
+      defaultValue={value} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}}
+      onBlur={e=>{
+        const n=e.target.valueAsNumber;
+        e.target.value=String(value);
+        if(Number.isFinite(n)&&n!==value)apply(clamp(n,min,max));
+      }}/></label>;
+  }
   const [drawing,draw]=useState(false), [selected,pick]=useState(0);
   const [center,move]=useState({x:-p.side,y:p.offset}), [turn,rotate]=useState(p.turn??0);
   const [extent,fit]=useState(()=>Math.max(14,...points.flatMap(q=>[Math.abs(q.x),Math.abs(q.y)]),
     Math.abs(p.offset)+8,Math.abs(p.side)+5)+4);
   useEffect(()=>{dialog.current!.showModal()},[]);
   const good=validParcel(points), area=areaOf(points);
-  const next={...p,offset:center.y,side:-center.x,boundary:points,turn,area:+area.toFixed(2),
-    north:(p.north+(p.turn??0)-turn+720)%360};
+  const next={...p,offset:center.y,side:-center.x,boundary:outline,plot:width,turn,area:outline?+area.toFixed(2):size,
+    north:(north-90-turn+720)%360};
   const escaped=good && outside(next,points);
   const deck=deckFor(p), terrace=deckRect(deck), unit=p.outdoor, u=unit && unitPosition(unit);
   const street=Math.max(...points.map(q=>q.y));
   const text=extent*.058, radius=extent*.039;
   function setCorner(i:number,pt:Point) {
-    setPoints(points.map((q,j)=>i===j?pt:q));
+    setOutline(points.map((q,j)=>i===j?pt:q));
   }
   function position(e:PointerEvent<SVGSVGElement>) {
     return new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse());
@@ -41,7 +57,7 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
     const q=position(e), hit=(e.target as Element).closest("[data-corner],[data-house]");
     if (drawing) {
       if (points.length>=3 && hit?.getAttribute("data-corner")==="0" && good) { draw(false); return; }
-      if(points.length<64) {pick(points.length);setPoints([...points,{x:snap(q.x),y:snap(q.y)}]);}
+      if(points.length<64) {pick(points.length);setOutline([...points,{x:snap(q.x),y:snap(q.y)}]);}
     } else if(hit) {
       const i=Number(hit.getAttribute("data-corner")??-1);
       if(i>=0) pick(i);
@@ -101,8 +117,8 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
               <circle cx={q.x} cy={q.y} r={radius*.52} stroke="#265741" strokeWidth={radius*.18} fill={i===selected?"#265741":"white"}/>
             </g>
           </g>})}
-        <g transform={`translate(${-extent*.83} ${-extent*.78}) rotate(${p.north+90+(p.turn??0)})`} fill="#244a35">
-          <text y={-text} transform={`rotate(${-p.north-90-(p.turn??0)} 0 ${-text*1.35})`} fontSize={text} textAnchor="middle">N</text>
+        <g transform={`translate(${-extent*.83} ${-extent*.78}) rotate(${north})`} fill="#244a35">
+          <text y={-text} transform={`rotate(${-north} 0 ${-text})`} fontSize={text} textAnchor="middle">N</text>
           <path transform={`scale(${text})`} d="M0 -.8L.45 .65 0 .4 -.45 .65Z"/>
         </g>
       </svg>
@@ -113,16 +129,22 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
         <div className="row"><button onClick={()=>fit(extent*.8)} disabled={extent<6}>Vergrößern</button>
           <button onClick={()=>fit(extent*1.25)} disabled={extent>330}>Verkleinern</button></div>
         {drawing?<><p>Grenze Punkt für Punkt antippen. Zum Abschluss den Startpunkt wählen.</p>
-          <button disabled={!points.length} onClick={()=>{pick(Math.max(0,points.length-2));setPoints(points.slice(0,-1))}}><Undo2/>Letzter Punkt</button>
+          <button disabled={!points.length} onClick={()=>{pick(Math.max(0,points.length-2));setOutline(points.slice(0,-1))}}><Undo2/>Letzter Punkt</button>
           <button disabled={!good} onClick={()=>draw(false)}>Umriss schließen</button></>:<>
-          <button className="tint" onClick={()=>{setPoints([]);pick(0);draw(true)}}><Pencil/>Neu zeichnen</button>
+          {outline ? <button className="list" onClick={()=>rectangle(width,clamp(area,100,5000))}>Rechteck verwenden</button> :
+            <div className="plotXY">
+              {dimension("Fläche (m²)",size,100,5000,n=>rectangle(width,n))}
+              {dimension("Breite (m)",width,10,32,n=>rectangle(n,size))}
+            </div>}
+          <button className="tint" onClick={()=>{setOutline([]);pick(0);draw(true)}}><Pencil/>Neu zeichnen</button>
           {corner && <><h3>Eckpunkt {selected+1} · zum Ändern ziehen</h3>
             {coords(corner,q=>setCorner(selected,q),"Eckpunkt")}
             <div className="row"><button disabled={points.length>=64} onClick={()=>{
               const list=points.slice();list.splice(selected+1,0,{x:(corner.x+after.x)/2,y:(corner.y+after.y)/2});
-              setPoints(list);pick(selected+1);
+              setOutline(list);pick(selected+1);
             }}><Plus/>Punkt danach</button>
-            <button disabled={points.length<=3} onClick={()=>{setPoints(points.filter((_,i)=>i!==selected));pick(0)}}>Entfernen</button></div></>}
+            <button disabled={points.length<=3} onClick={()=>{setOutline(points.filter((_,i)=>i!==selected));pick(0)}}>Entfernen</button></div></>}
+          <label>Norden im Lageplan · {north}°<input aria-label="Norden im Lageplan" type="range" min="0" max="359" value={north} onChange={e=>orient(+e.target.value)}/></label>
           <h3>Bodenplatte · 16,08 × 8,32 m</h3>
           <p>Haus ziehen oder Mittelpunkt eingeben.</p>
           {coords(center,move,"Haus")}

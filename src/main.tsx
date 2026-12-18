@@ -42,7 +42,7 @@ import {
   Shirt,
   MapPin,
   MoveRight,
-  Settings2,
+  House,
   SquareDashed,
   Plug,
   ClipboardCheck,
@@ -54,6 +54,7 @@ import "@fontsource-variable/dm-sans";
 import "./style.css";
 import {
   original,
+  powerConnection, currentLabel,
   electricalKinds,
   defaultFrame,
   garden,
@@ -344,6 +345,10 @@ function Side({
       else n.labels[r.id] = l;
     } else if (t) {
       Object.assign(n[t]![i], fields);
+      if (t === "electrical" && !powerConnection(n.electrical![i])) {
+        delete n.electrical![i].amps;
+        delete n.electrical![i].phases;
+      }
       if (t === "electrical" && n.electrical![i].kind === "Außensteckdose")
         snapDevice(n, n.electrical![i]);
       if (t === "items" && f.kind === "Sideboard") p.items.forEach((item,j)=>{
@@ -382,7 +387,7 @@ function Side({
   );
   const checking = tool.startsWith("Prüfen");
   const focus = Number(tool.split(":")[1]);
-  const settings = tool === "Haus";
+
   const furniture = tool === "Möbel" || tool.startsWith("+");
   return (
     <aside className={checking ? "checkPanel" : undefined} key={checking ? "checks" : t ?? tool}>
@@ -417,9 +422,9 @@ function Side({
           {heading("Terrasse")}
           <DeckControls p={p} save={save}/>
         </section>
-      ) : settings ? (
+      ) : tool === "Haus" ? (
         <section>
-          {heading("Haus & Grundstück")}
+          {heading("Hauseinstellungen")}
           <Num
             name="Raumhöhe (cm)"
             v={p.height}
@@ -427,52 +432,11 @@ function Side({
             min={200}
             max={500}
           />
-          <h3>
-            <MapPin /> Grundstück · {p.area ?? 800} m²
-          </h3>
-          {p.boundary ? <button className="list" onClick={()=>save({...p,boundary:undefined,area:Math.max(100,Math.min(5000,p.area??800))})}>Rechteck verwenden</button> : <>
-          <Num
-            name="Fläche (m²)"
-            v={p.area ?? 800}
-            min={100}
-            max={5000}
-            set={(area) => save({ ...p, area })}
-          />
-          <Num
-            name="Breite (m)"
-            v={p.plot}
-            min={10}
-            max={32}
-            set={(plot) => save({ ...p, plot })}
-          />
-          </>}
-          <Num
-            name="Hausversatz längs (m)"
-            min={-300}
-            max={300}
-            v={p.offset}
-            set={(offset) => save({ ...p, offset })}
-          />
-          <Num
-            name="Quer (m)"
-            min={-300}
-            max={300}
-            v={p.side}
-            set={(side) => save({ ...p, side })}
-          />
-          <label>
-            Norden im Plan · {p.north}°
-            <input
-              type="range"
-              min="0"
-              max="359"
-              value={p.north}
-              onChange={(e) => save({ ...p, north: +e.target.value })}
-            />
-          </label>
-          <h3>
-            <Sun /> Sonnenstand
-          </h3>
+          <p>Raumhöhe und Öffnungen mit ScanHaus abstimmen.</p>
+        </section>
+      ) : tool === "Sonnenstand" ? (
+        <section>
+          {heading("Sonnenstand")}
           <Num
             name="Breitengrad (°)"
             v={p.latitude ?? 50}
@@ -488,7 +452,7 @@ function Side({
             set={(longitude) => save({ ...p, longitude })}
           />
           <input
-            type="date"
+            aria-label="Datum" type="date"
             value={p.date}
             onChange={(e) =>
               e.target.value && save({ ...p, date: e.target.value })
@@ -508,7 +472,6 @@ function Side({
             Fiktive Umgebung. Die Sonnenvorschau nutzt mitteleuropäische Zeit.
             Eigene Koordinaten bleiben im Browser und in exportierten Projektdateien.
           </p>
-          <p>Raumhöhe, Wandstärken und Öffnungen mit ScanHaus abstimmen.</p>
         </section>
       ) : checking ? (
         <section>
@@ -558,7 +521,7 @@ function Side({
             {p.electrical.map((pt, j) => <button className="list finding" key={j}
               onClick={() => select({ type: "electrical", i: j })}>
               <b style={{color: ink(pt.kind)}}>{j + 1}</b>
-              <span>{pt.kind}<small>{pt.note || pt.x + " / " + pt.y + " cm"}</small></span>
+              <span>{pt.kind}<small>{[currentLabel(pt), pt.note || pt.x + " / " + pt.y + " cm"].filter(Boolean).join(" · ")}</small></span>
             </button>)}
           </details>}
           <p>Positionen als Entwurf für die Elektrofachplanung. Die Symbole bleiben beim Verschieben einer Wand an ihrer Position.</p>
@@ -589,6 +552,27 @@ function Side({
             </button>}
           </div> : !mountSize(point, p.height).overhead && <p>Keine passende Wandfläche für die 3D-Vorschau.</p>}
           {point.frame && <FrameEditor frame={point.frame} update={frame => change({ frame })}/>}
+          {powerConnection(point) && <details className="deckDetails" key={"amps"+i}>
+            <summary>Stromstärke · {currentLabel(point) || "optional"}</summary>
+            <label className="field">Ampere je Phase
+              <input type="number" step="any" min="0.01" max="999" placeholder="Offen"
+                defaultValue={point.amps ?? ""} key={point.amps}
+                onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
+                onBlur={e => {
+                  const input = e.currentTarget;
+                  if (!input.validity.valid) input.value = String(point.amps ?? "");
+                  else if (!input.value && point.amps) change({ amps: undefined, phases: undefined });
+                  else if (input.value && input.valueAsNumber !== point.amps) change({ amps: input.valueAsNumber });
+                }}/>
+            </label>
+            <label className="field">Phasen
+              <select disabled={!point.amps} value={point.phases ?? ""}
+                onChange={e => change({ phases: +e.target.value || undefined })}>
+                <option value="">Offen</option><option>1</option><option>2</option><option>3</option>
+              </select>
+            </label>
+            <small>Geräteangabe für die Anschlussliste. Absicherung mit dem Elektrofachbetrieb klären.</small>
+          </details>}
           <label>Notiz
             <input maxLength={48} key={i + point.note} defaultValue={point.note} placeholder="z. B. Schreibtisch"
               onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
@@ -797,12 +781,7 @@ function Side({
             alt="Bungalow · Illustration"
           />
           <section className="intro">
-            <div className="row">
-              <h2>SH 105 B XXL</h2>
-              <button title="Haus & Grundstück" onClick={() => setTool("Haus")}>
-                <Settings2 />
-              </button>
-            </div>
+            <h2>SH 105 B XXL</h2>
             <div className="muted">
               <MapPin /> Bungalow · Erdgeschoss
             </div>
@@ -817,7 +796,9 @@ function Side({
               </div>
             </div>
           </section>
+          <button className="deckLink" onClick={()=>setTool("Haus")}><House/>Hauseinstellungen<ChevronRight/></button>
           <PlotButton p={p} save={save}/>
+          <button className="deckLink" onClick={()=>setTool("Sonnenstand")}><Sun/>Sonnenstand<ChevronRight/></button>
           <BlindSettings p={p} save={save}/>
           <button className="deckLink" onClick={() => setTool("Terrasse")}>
             <PanelsTopLeft />Terrasse<ChevronRight />
@@ -828,6 +809,7 @@ function Side({
           <button className="deckLink" onClick={() => setTool("Deckenlicht")}>
             <Lightbulb/>Deckenlicht<ChevronRight/>
           </button>
+          <button className="deckLink" onClick={()=>setTool("WLAN")}><Wifi/>WLAN-Planung<ChevronRight/></button>
           <section className="roomlist">
             <div className="row">
               <h3>Räume</h3>
@@ -951,7 +933,7 @@ function App() {
     setPlacementHeight(height);
     Q(undefined);
     T(t);
-    if (t.startsWith("Prüfen") || ["Möbel", "Haus", "Terrasse", "Außengerät", "Deckenlicht", "Elektro", "Rahmen"].includes(t)) D(true);
+    if (t.startsWith("Prüfen") || ["Möbel", "Haus", "Sonnenstand", "Terrasse", "Außengerät", "Deckenlicht", "Elektro", "Rahmen"].includes(t)) D(true);
     else if (innerWidth <= 1050) D(false);
   }
   function update(n: Plan) {
@@ -1087,7 +1069,7 @@ function App() {
               className={j === mode ? "active" : ""}
               onClick={() => {
                 M(j);
-                if (!["Haus","Terrasse","Deckenlicht","Außengerät"].includes(tool)) setTool("Auswahl");
+                if (!["Haus","Sonnenstand","Terrasse","Deckenlicht","Außengerät"].includes(tool)) setTool("Auswahl");
               }}
             >
               <Icon />

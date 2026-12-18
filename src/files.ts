@@ -4,7 +4,7 @@ import { validParcel } from "./parcel";
 import { mountSize } from "./mounting";
 import { bounds, deckFor, span } from "./deck";
 import { z } from "zod";
-import { materials, radios, doorFinishes, hasBlind, electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
+import { currentLabel, materials, radios, doorFinishes, hasBlind, electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
 import { rooms, roomSize, type Room } from "./rooms";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -18,6 +18,7 @@ const schema = z.object({
   name,
   clearance: number(20, 200).optional(),
   electrical: z.array(z.object({
+    amps: number(0.01, 999).optional(), phases: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     radio: z.enum(radios).optional(), power: number(1,30).optional(),
     ...point, on: z.boolean().optional(), kind: z.enum(electricalKinds), note: z.string().max(48),
     height: number(0, 500).optional(),
@@ -359,12 +360,12 @@ export async function pdf(p: Plan, rs: Room[]) {
     doc.text("1:" + ratio + " auf A3. Nummern siehe Anschlussliste. Positionen und Höhen mit der Elektrofachplanung abstimmen.", 19, 264);
     schedule("Anschlussliste", "Positionen in cm ab der oberen linken Plattenecke. X nach rechts, Y nach unten. Höhen bis zur Mitte ab Fertigfußboden. Auto = Vorschauwert.",
       [22, 43, 107, 141, 174, 215], [
-        ["Nr.", "Typ", "X", "Y", "Höhe", "Notiz"],
+        ["Nr.", "Typ", "X", "Y", "Höhe", "Strom je Phase / Notiz"],
         ...p.electrical.flatMap((pt, i) => {
           const id = String(i + 1);
           const { center } = mountSize(pt, p.height);
           const lines = [[id, pt.kind, fmt(pt.x), fmt(pt.y),
-            pt.height == null ? "Auto (" + fmt(center) + ")" : fmt(center), pt.note]];
+            pt.height == null ? "Auto (" + fmt(center) + ")" : fmt(center), [currentLabel(pt), pt.note].filter(Boolean).join(" · ")]];
           if (pt.frame) {
             const { vertical, modules } = pt.frame;
             for (let j = 0; j < modules.length; j += 5)
