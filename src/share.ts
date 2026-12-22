@@ -1,4 +1,4 @@
-import { gardenSocketsV1, gardenSocketsV2, type Plan } from "./model";
+import { gardenDevicesV1, gardenSocketsV1, gardenSocketsV2, type Plan } from "./model";
 
 export const maxLength = 65536;
 const prefix = "#plan=1.";
@@ -37,7 +37,10 @@ export async function shareLink(p: Plan) {
       return row[field];
     }));
   }
-  if (p.electrical) {
+  if (p.electrical?.length===gardenDevicesV1.length && stableJSON(p.electrical)===stableJSON(gardenDevicesV1)) {
+    compact.devicesV1=true;
+    delete compact.electrical;
+  } else if (p.electrical) {
     const rows = p.electrical.map(pt =>
       pt.kind === "Deckenleuchte" && !pt.uid && !pt.group && !pt.note && pt.on === false && pt.height === undefined ?
         [pt.x,pt.y] : pt);
@@ -86,7 +89,8 @@ export async function readLink(hash: string) {
     plan.electrical = plan.electrical.map((pt: unknown) => Array.isArray(pt) ?
       {kind:"Deckenleuchte", x:pt[0], y:pt[1], note:"", on:false} : pt);
   }
-  if (plan.socketsV2 === true) plan.electrical.push(...structuredClone(gardenSocketsV2));
+  if (plan.devicesV1 === true) plan.electrical=structuredClone(gardenDevicesV1);
+  else if (plan.socketsV2 === true) plan.electrical.push(...structuredClone(gardenSocketsV2));
   else if (plan.socketsV1 === true) plan.electrical.push(...structuredClone(gardenSocketsV1));
   for (const [key, fields] of Object.entries(columns)) {
     if (!Array.isArray(plan[key]) || plan[key].length > 500) throw Error();

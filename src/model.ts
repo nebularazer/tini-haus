@@ -1,3 +1,4 @@
+import {blinds,gardenElectricalV1} from "./gardenElectrical";
 export type Point = { x: number; y: number };
 export const materials = ["Trockenbau", "Holz", "Ziegel", "Beton"] as const;
 export const radios = ["Decken-AP · PoE", "UniFi U6 Pro", "UniFi U7 Pro", "FRITZ!Box 7590 AX", "FRITZ!Box 5690 Pro"] as const;
@@ -381,6 +382,8 @@ export const gardenSocketsV2: Electrical[] = [
     ...gardenSocketsV1,
 ];
 
+export const gardenDevicesV1=gardenElectricalV1(gardenSocketsV2);
+
 // Garden at left. The extra space within the fixed slab goes to the living
 // area and the corridor, keeping the bedroom and dressing room clear sizes.
 export const garden: Plan = {
@@ -390,15 +393,7 @@ export const garden: Plan = {
   area: 700, plot: 20, offset: 4.7, side: 1.2,
   deck: { enabled: true, furnished: true, side: 3, width: H, depth: 400, offset: 0 },
   outdoor: { side: 1, offset: 666, gap: 35, width: 110, depth: 45, height: 95 },
-  electrical: [
-    ...[[123, 635], [235, 699], [362, 640], [240, 486], [282, 181], [570, 566], [570, 729], [776, 650],
-    [945, 735], [951, 581], [1190, 647], [988, 180], [675, 191],
-    [1382, 185], [1463, 558], [680, 419], [946, 419], [1212, 419],
-    ].map(([x, y]): Electrical => ({ kind: "Deckenleuchte", x, y, note: "", on: false })),
-    {kind:"WLAN-Access-Point", x:350, y:295, note:""},
-    {kind:"WLAN-Access-Point", x:1100, y:420, note:""},
-    ...structuredClone(gardenSocketsV2),
-  ],
+  electrical: structuredClone(gardenDevicesV1),
   walls: [
     ...original.walls.slice(0, 4),
     wall(554, 16, 554, 344),    // 4 living / dressing
@@ -418,14 +413,19 @@ export const garden: Plan = {
     wall(870, 494, 870, 644, 0, true), // open wardrobe facing the entrance
   ],
   openings: [
-    { ...door(3, 433, 160, true), style: "Doppeltür" },
-    win(3, 188, 245),
-    { ...door(0, 310, 150), style: "Doppeltür" },
-    win(0, 676, 83), { ...door(0, 1100, 130), style: "Doppeltür" }, win(0, 1405, 168),
-    win(1, 165, 135), win(1, 754, 53),
-    win(2, 193, 135), win(2, 562, 90),
+    { ...door(3, 433, 160, true), style: "Doppeltür", uid: blinds.terrace },
+    { ...win(3, 188, 245), uid: blinds.panorama },
+    { ...door(0, 310, 150), style: "Doppeltür", uid: blinds.living },
+    { ...win(0, 676, 83), uid: blinds.dressing },
+    { ...door(0, 1100, 130), style: "Doppeltür", uid: blinds.bedroom },
+    { ...win(0, 1405, 168), uid: blinds.desk },
+    { ...win(1, 165, 135), uid: blinds.officeSide },
+    { ...win(1, 754, 53), uid: blinds.utility },
+    { ...win(2, 193, 135), uid: blinds.kitchen },
+    { ...win(2, 562, 90), uid: blinds.pantry },
     door(2, 760, 100, true),
-    { ...win(2, 947, 75), frosted: true }, { ...win(2, 1206, 105), frosted: true },
+    { ...win(2, 947, 75), frosted: true, uid: blinds.wc },
+    { ...win(2, 1206, 105), frosted: true, uid: blinds.bath },
     { ...door(8, 63, 88), style: "Schiebetür" },
     { ...door(11, 108, 84, true), hingeRight: true },
     // Both openings are centred at x = 1115 cm, with a clear path between.

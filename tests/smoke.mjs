@@ -119,7 +119,32 @@ try {
   assert.equal(lights.length, 18);
   assert.equal(lights.filter(pt => pt.x < 471 && pt.y > 580).length, 3);
   assert.equal(lights.filter(pt => pt.x > 471 && pt.x < 683 && pt.y > 494).length, 2);
-  assert.equal(base.electrical.filter(pt => pt.kind === "Kombirahmen").length, 26);
+  assert.equal(base.electrical.filter(pt=>pt.frame?.modules.includes("Steckdose")).length,26);
+  const stations=base.electrical.filter(pt=>pt.links?.length);
+  assert.equal(stations.length,17);
+  const linkedTo=id=>stations.filter(pt=>pt.links.some(l=>l.target===id));
+  for(const light of lights)assert.ok(light.uid && linkedTo(light.uid).length);
+  const shaded=base.openings.filter(o=>!o.door||o.style==="Doppeltür");
+  assert.equal(shaded.length,12);
+  for(const o of shaded)assert.equal(linkedTo(o.uid).length,1);
+  assert.equal(linkedTo(0).length,1);
+  assert.equal(linkedTo(lights.find(pt=>pt.x===988).uid).length,3);
+  assert.equal(linkedTo(lights.find(pt=>pt.x===680).uid).length,4);
+  // Try the hallway button, then turn the same group off from the front door.
+  const operateStation=async(x,y,channel)=>{
+    await page.mouse.click(...await pt(x,y));
+    if(channel)await page.getByLabel("Schalter wählen").selectOption(channel);
+    await page.locator(".connections button").click();
+    return (await plans())[0].electrical.filter(pt=>pt.on).map(pt=>pt.x);
+  };
+  assert.deepEqual(await operateStation(581,350),[680,946,1212]);
+  assert.deepEqual(await operateStation(835,800,"1-Taster"),[]);
+  assert.deepEqual(await operateStation(324,800,"0-Lichtschalter"),[123,235,362]);
+  assert.deepEqual(await operateStation(548,307,"1-Lichtschalter"),[]);
+  assert.deepEqual(await operateStation(548,307,"0-DoppelschalterA"),[282]);
+  assert.deepEqual(await operateStation(32,332,"0-DoppelschalterA"),[]);
+  await click("Auswahl");
+  assert.deepEqual((await plans())[0],base);
   assert.equal(base.electrical.filter(pt => pt.kind === "Außensteckdose" && pt.x === 0).length, 2);
   assert.deepEqual(base.openings.filter(o => o.frosted).map(o=>o.at), [947,1206]);
   assert.ok(base.electrical.some(pt => pt.frame?.modules.includes("TV-Dose")));
@@ -344,7 +369,7 @@ try {
   await page.getByLabel("Schalter wählen").selectOption("3-Jalousieschalter");
   await page.locator(".connections .targets label").filter({hasText:"Terrassentür 3"}).first().locator("input").check();
   await page.locator(".connections button").click();
-  assert.equal((await plans())[0].openings.find(o=>o.uid).blindClosed,true);
+  assert.equal((await plans())[0].openings.find(o=>o.wall===0&&o.at===310).blindClosed,true);
   await page.locator(".connections button").click();
   await page.getByTitle("Modul 3 vorziehen").click();
   const moved=(await plans())[0].electrical[lamps+2];

@@ -42,7 +42,7 @@ Die rechte Seitenleiste zeigt jeweils eine Seite. Oben führt der Pfeil zur vorh
 - **Lageplan bearbeiten** zeigt die Bodenplatte mit Garten oben. Hier lassen sich Norden sowie bei rechteckigen Grundstücken Breite und Fläche einstellen. Mit **Neu zeichnen** die Grenzen nacheinander antippen und am Startpunkt schließen. Eckpunkte lassen sich ziehen, ergänzen, entfernen und in Metern eingeben. Die Fläche wird automatisch berechnet.
 - Die Platte ziehen, ihren Mittelpunkt eingeben oder den Winkel einstellen. Eine rote Markierung warnt, wenn die Platte über die Grenze ragt. **Lageplan übernehmen** speichert alle Änderungen zusammen. Die Grundstücksansicht in 3D und der Rundgang übernehmen die Grundstücksform. Straße, Weg und Vegetation sind illustrative Beispiele.
 - Unter **Möbel → Elektrogeräte** lassen sich Haushaltsgeräte und Fernseher platzieren. Der Fernseher wird beim Aufstellen auf einem Sideboard mit diesem bewegt.
-- Garten V3 enthält 18 zunächst ausgeschaltete Deckenleuchten und 26 Kombirahmen und zwei Außen-Doppelsteckdosen als Planungsvorschlag. Bestehende Entwürfe bleiben erhalten. Die aktuelle Fassung lässt sich über **Neues Projekt → Garten V3** öffnen.
+- Garten V3 enthält 18 zunächst ausgeschaltete Deckenleuchten, 26 Steckdosenrahmen und zwei Außen-Doppelsteckdosen. An 17 Stellen sind Schalter für Licht, Sonnenschutz und Markise vorbelegt. Die drei Flurleuchten lassen sich gemeinsam an vier Stellen bedienen, das Schlafzimmer an der Tür und an beiden Nachttischen. Wohnen und Essen haben getrennte Wippen. Die drei Küchenleuchten und die beiden Leuchten der Speisekammer bilden jeweils eine Gruppe. Bestehende Entwürfe bleiben erhalten. Die aktuelle Fassung lässt sich über **Neues Projekt → Garten V3** öffnen.
 
 ## Terrasse und Öffnungen
 

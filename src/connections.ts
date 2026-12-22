@@ -1,19 +1,10 @@
 import {deckFor,deckRect} from "./deck";
-import {modulesFor} from "./mounting";
+import {channels} from "./channels";
+export {channels} from "./channels";
 import {along,hasBlind,type Electrical,type Plan} from "./model";
 
 export const isLamp=(pt:Electrical)=>pt.kind==="Deckenleuchte"||pt.kind==="Wandleuchte";
 export const illuminated=(pt:Electrical)=>pt.on??(pt.kind==="Deckenleuchte");
-export function channels(pt:Electrical){
-  return modulesFor(pt).flatMap((kind,i)=>{
-    const type=kind==="Jalousieschalter"?"blind":kind==="Markisenschalter"?"awning":
-      ["Lichtschalter","Doppelschalter","Taster","Dimmer"].includes(kind)?"lamp":null;
-    if(!type)return [];
-    return (kind==="Doppelschalter"?["A","B"]:[""]).map(key=>({
-      type,id:i+"-"+kind+key,label:(pt.frame?(i+1)+" · ":"")+kind+(key?" "+key:"")
-    }));
-  });
-}
 type Target={type:string;i:number;uid?:number;name:string;x:number;y:number;active:boolean};
 export function targets(p:Plan):Target[]{
   const lamps=(p.electrical??[]).flatMap((q,i)=>isLamp(q)?

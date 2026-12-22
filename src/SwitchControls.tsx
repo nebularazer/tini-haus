@@ -16,8 +16,9 @@ export function Connections({p,i,save,rooms}:{p:Plan;i:number;save:(n:Plan)=>voi
     if(!group.length)return null;
     const all=group.every(t=>t.active);
     const label=c.type==="lamp"?(all?"Ausschalten":"Einschalten"):c.type==="blind"?(all?"Öffnen":"Schließen"):(all?"Einfahren":"Ausfahren");
+    const name=pt.actions?.find(a=>a.channel===c.id)?.note||c.label;
     return <button key={c.id} className="list tint" onClick={()=>save(operate(p,group))}>
-      <Power/>{!rooms&&controls.length>1?c.label+" · ":""}{label} ({group.length})</button>
+      <Power/><span>{!rooms&&controls.length>1&&<>{name}<br/></>}{label} ({group.length})</span></button>
   });
   if(!rooms)return <div className="switchTest">{buttons}</div>;
   const action=pt.actions?.find(a=>a.channel===channel.id)?.note??"";

@@ -164,11 +164,16 @@ export async function pdf(p: Plan, rs: Room[], options:PdfOptions=preset("Gesamt
   const frame = bounds(p,deck, p.outdoor);
   const {W,H}=slab(p);
   const ratio=[50,75,100,125,150,200,250,300].find(r=>frame.width+208<=2016*r/50&&frame.height+220<=1158*r/50)??350;
-  const w = 2016 * ratio / 50, hgt = 1158 * ratio / 50;
-  const x0=frame.left+(frame.width-w)/2,y0=frame.top+(frame.height-hgt)/2;
+  // The switching diagram needs no dimension margins. Fit it to the page
+  // so nearby switches on opposite sides of a wall remain distinguishable.
+  const diagramRatio=Math.max((frame.width+140)/40.32,(frame.height+140)/23.16);
+  function viewport(scale:number){
+    const w=40.32*scale,h=23.16*scale;
+    return {x:frame.left+(frame.width-w)/2,y:frame.top+(frame.height-h)/2,w,h};
+  }
   const filtered=options.networkOnly&&p.electrical?.some(networkDevice);
   async function renderPlan(kind:"plan"|"electric"|"switching"|"wifi") {
-    const f=kind==="wifi"?wifiFrame(p,true):null;
+    const f=kind==="wifi"?wifiFrame(p,true):viewport(kind==="switching"?diagramRatio:ratio);
     const drawing=h(Drawing,{p,rs,print:true,electric:kind==="electric",dims:kind!=="switching",
       furn:kind==="plan"&&options.furniture,names:kind==="plan",deviceFilter:filtered?networkDevice:undefined,
       annotations:kind==="plan"&&options.annotations});
@@ -179,9 +184,9 @@ export async function pdf(p: Plan, rs: Room[], options:PdfOptions=preset("Gesamt
           xmlns: "http://www.w3.org/2000/svg",
           width: 4032,
           height: 2316,
-          viewBox: f ? [f.x,f.y,f.w,f.h].join(" ") : [x0,y0,w,hgt].join(" "),
+          viewBox: [f.x,f.y,f.w,f.h].join(" "),
         },
-        f ? h(WifiMap,{p,rs,garden:true}) : kind==="switching"?h("g",{opacity:.56},drawing):drawing,
+        kind==="wifi" ? h(WifiMap,{p,rs,garden:true}) : kind==="switching"?h("g",{opacity:.56},drawing):drawing,
       ),
     );
     const img = new Image();
@@ -398,7 +403,8 @@ export async function pdf(p: Plan, rs: Room[], options:PdfOptions=preset("Gesamt
     if(include("switching")){
       title("Schaltübersicht");
       await renderPlan("switching");
-      switchMap(doc,data,q=>({x:8.4+(q.x-x0)*10/ratio,y:28+(q.y-y0)*10/ratio}));
+      const f=viewport(diagramRatio);
+      switchMap(doc,data,q=>({x:8.4+(q.x-f.x)*10/diagramRatio,y:28+(q.y-f.y)*10/diagramRatio}));
     }
     if(include("controls"))switchSchedule(doc,data,title);
   }
