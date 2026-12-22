@@ -1,3 +1,4 @@
+import {stableJSON} from "./share";
 import {garden,original,type Plan} from "./model";
 
 export type Revision={name:string; time:number; plan:Plan; automatic?:boolean};
@@ -74,8 +75,8 @@ export async function loadLibrary():Promise<Library>{
   }
   let active=Number(localStorage.getItem("tini-active"));
   if(!plans.length||!localStorage.getItem("tini-garden-v3")){
-    const legacy=JSON.stringify({...original,name:"Entwurf 1"});
-    plans=[garden,...plans.filter(p=>JSON.stringify(p)!==legacy)];
+    const legacy=stableJSON({...original,name:"Entwurf 1"});
+    plans=[garden,...plans.filter(p=>stableJSON(p)!==legacy)];
     active=0;
   }
   const projects=plans.map(createProject);

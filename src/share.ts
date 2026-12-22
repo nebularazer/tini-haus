@@ -18,6 +18,12 @@ const itemNames = ["Sofa","Sessel","Couchtisch","Teppich","Esstisch","Stuhl","Do
   "Wärmepumpe","Speicher","Wäscheständer","Pflanze","Flachbildfernseher","Geschirrspüler",
   "Backofen","Gefrierschrank"];
 
+// Validation can reorder keys. Preserve array order, especially the order of frame modules.
+export function stableJSON(value:unknown){
+  return JSON.stringify(value,(_,v)=>v && typeof v==="object"&&!Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
+}
+
 export async function shareLink(p: Plan) {
   const { latitude, longitude, reference, ...data } = p;
   const compact: Record<string, unknown> = { ...data };
@@ -36,7 +42,7 @@ export async function shareLink(p: Plan) {
       pt.kind === "Deckenleuchte" && !pt.group && !pt.note && pt.on === false && pt.height === undefined ?
         [pt.x,pt.y] : pt);
     const start = rows.length - gardenSocketsV2.length;
-    if (start >= 0 && JSON.stringify(rows.slice(start)) === JSON.stringify(gardenSocketsV2)) {
+    if (start >= 0 && stableJSON(rows.slice(start)) === stableJSON(gardenSocketsV2)) {
       rows.length = start;
       compact.socketsV2 = true;
     }

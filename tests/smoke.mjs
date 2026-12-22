@@ -590,7 +590,7 @@ try {
     assert.equal(recipient.url(), url);
     const { latitude, longitude, reference, ...shared } = draft;
     const copies = [draft, { ...shared, name: draft.name + " 2" }];
-    await recipient.locator(".project").waitFor();
+    await recipient.locator(".project").filter({hasText:copies[1].name}).waitFor();
     await plans(recipient);
     assert.deepEqual(await plans(), copies);
     await recipient.reload();
