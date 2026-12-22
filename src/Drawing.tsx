@@ -1,3 +1,4 @@
+import {targets} from "./connections";
 import {deviceLayer} from "./Layers";
 import {inner,rectangle} from "./outline";
 import {slab} from "./slab";
@@ -389,6 +390,15 @@ export function Drawing({
       {dims && sel?.type === "rooms" && rs[sel.i] &&
         <EdgeLengths room={rs[sel.i]} names={names}/>}
       {dims && selected && <Dim a={selected} b={selected.end}/>}
+      {electric&&sel?.type==="electrical"&&!sel.members&&(()=>{
+        const source=p.electrical?.[sel.i];
+        if(!source?.links)return null;
+        return targets(p).filter(t=>source.links!.some(l=>l.target===t.uid)).map(t=>
+          <g key={t.uid} pointerEvents="none" stroke="#14634c" fill="none" strokeWidth="2.5">
+            <line x1={source.x} y1={source.y} x2={t.x} y2={t.y} strokeDasharray="7 6"/>
+            <circle cx={t.x} cy={t.y} r="18"/>
+          </g>);
+      })()}
       {p.electrical?.map((point, i) => (deviceLayer(point)==="Leuchten"?lamps:electric)&&
         <Marker zoom={zoom} key={i} point={point} i={i} print={print} active={active("electrical", i)} />)}
       {annotations && p.marks?.map((m,i)=>{
@@ -411,7 +421,7 @@ export function Drawing({
             <path fill="none" d={`M${m.x} ${m.y}l${x} ${y}l${dx} ${dy}l${-x} ${-y}`}/>
             {dx<0?<Dim b={{x:m.x+x,y:m.y+y}} a={{x:m.end.x+x,y:m.end.y+y}}/>:<Dim a={{x:m.x+x,y:m.y+y}} b={{x:m.end.x+x,y:m.end.y+y}}/>}
           </>}
-          {active("marks",i)&&[m,m.end].map((v,j)=><circle key={j} data-end={j} cx={v.x} cy={v.y} r="12" fill="white" strokeWidth="5"/>)}
+          {active("marks",i)&&[m,m.end].map((v,j)=><circle key={j} className="grip" data-end={j} cx={v.x} cy={v.y} r="12" fill="white" strokeWidth="5"/>)}
         </g>
       })}
       {selected && sel!.i >= exteriorCount(p) && (
@@ -419,7 +429,7 @@ export function Drawing({
           {[selected, selected.end].map((q, i) => (
             <circle
               key={i}
-              data-end={i}
+              className="grip" data-end={i}
               cx={q.x}
               cy={q.y}
               r={14}

@@ -884,3 +884,24 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .editSlab .shapeModes {flex-wrap:wrap;margin-bottom:20px}
 .editSlab .shapeModes button {font-size:13px;padding:0 6px}
 .editSlab .wizardPair {margin-bottom:10px}
+
+@media (any-pointer:coarse){.plan .grip{stroke-width:9px;r:21px}}
+
+.connections {margin:14px 0;padding:14px 0;border-block:1px solid var(--line)}
+.connections select {width:100%}
+.targets {max-height:184px;overflow:auto;overscroll-behavior:contain;margin:10px 0}
+.targets label {margin:0;padding:7px;cursor:pointer;border-radius:8px}
+.targets label:has(:checked) {background:#e8f2e9;color:var(--green)}
+.targets small {display:block;font-size:12px}
+.windowPanel.float {max-height:calc(100% - 165px);overflow:auto}
+.switchTest button.list {height:auto;white-space:normal;padding:8px}
+
+.elevationPaper {flex:1;min-width:0;min-height:0;display:grid;place-items:center;background:#f4f6f1}
+.elevationPaper svg {width:100%;height:100%;min-height:0;max-height:calc(100dvh - 90px)}
+.elevationMini {width:100%;height:110px;margin-bottom:12px}
+.wallReadout {margin-top:16px;border-block:1px solid var(--line);padding-block:12px}
+.wallReadout h3 {margin-top:0}
+.wallReadout .row {font-size:13px;font-variant-numeric:tabular-nums;min-height:28px}
+.elevation .list {height:auto;white-space:normal;overflow-wrap:anywhere;min-height:42px}
+.elevation .list small {white-space:nowrap;margin-left:auto}
+@media(max-width:680px){.elevationPaper svg{max-height:42dvh}}

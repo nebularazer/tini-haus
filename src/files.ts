@@ -1,3 +1,4 @@
+import {cleanLinks,channels,connected,targets} from "./connections";
 import {inner} from "./outline";
 import {drawing} from "./reference";
 import {slab,validSlab} from "./slab";
@@ -19,12 +20,14 @@ const group = z.int().positive().optional();
 const anchor = {x:number(-1000,6000),y:number(-1000,6000)};
 const schema = z.object({
   outline:z.array(z.object(point)).min(3).max(64).optional(),
-  marks: z.array(z.object({...anchor, end:z.object(anchor), text:z.string().max(120).optional(), offset:number(-300,300), print:z.boolean()})).max(300).optional(),
+  marks: z.array(z.object({...anchor, free:z.boolean().optional(), end:z.object(anchor), text:z.string().max(120).optional(), offset:number(-300,300), print:z.boolean()})).max(300).optional(),
   reference:z.object({id:z.string().uuid(),x:number(-50000,50000),y:number(-50000,50000),width:number(1,50000),ratio:number(.01,100),rotation:number(-360,360),opacity:number(0,1),hidden:z.boolean().optional()}).optional(),
   band: z.union([z.literal(2.4),z.literal(5),z.literal(6)]).optional(),
+  awning:z.boolean().optional(),
   solar: z.boolean().optional(),
   name,
   electrical: z.array(z.object({
+    uid:group, links:z.array(z.object({channel:z.string().max(64),target:z.int().nonnegative()})).max(2000).optional(),
     group, amps: number(0.01, 999).optional(), phases: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     radio: z.enum(radios).optional(), power: number(1,30).optional(),
     ...point, on: z.boolean().optional(), kind: z.enum(electricalKinds), note: z.string().max(48),
@@ -61,6 +64,7 @@ const schema = z.object({
         end: z.object(point),
         t: number(0, 60),
         material: z.enum(materials).optional(),
+        locked:z.boolean().optional(),
         zone: z.boolean().optional(),
       }),
     )
@@ -71,6 +75,7 @@ const schema = z.object({
       z.object({
         ...point,
         surface:z.enum(["Holz","Stoff","Lack","Metall"]).optional(),group, lift:number(0,500).optional(), finish:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+        detached:z.boolean().optional(),
         sourceName:name.optional(),
         hood: z.boolean().optional(),
         kind: z.string().refine((k) => Object.hasOwn(catalog, k)),
@@ -84,6 +89,7 @@ const schema = z.object({
   openings: z
     .array(
       z.object({
+        uid:group,
         wall: z.int().nonnegative(),
         at: number(0,7100),
         w: number(20,5000),
@@ -128,8 +134,10 @@ export function validate({ version, plan }: { version: unknown; plan: unknown })
     !fits(p)
   )
     throw Error();
+  const ids=[...p.electrical??[],...p.openings].flatMap(t=>t.uid?[t.uid]:[]);
+  if(new Set(ids).size!==ids.length)throw Error();
   rooms(p);
-  return p;
+  return cleanLinks(p);
 }
 export async function json(p: Plan) {
   const image=p.reference?await drawing(p.reference.id):undefined;
@@ -379,6 +387,7 @@ export async function pdf(p: Plan, rs: Room[]) {
     title("Elektroplan");
     await renderPlan(true);
     doc.text("1:" + ratio + " auf A3. Nummern siehe Anschlussliste. Positionen und Höhen mit der Elektrofachplanung abstimmen.", 19, 264);
+    const destinations=targets(p);
     schedule("Anschlussliste", "Positionen in cm ab der oberen linken Plattenecke. X nach rechts, Y nach unten. Höhen bis zur Mitte ab Fertigfußboden. Auto = Vorschauwert.",
       [22, 43, 107, 141, 174, 215], [
         ["Nr.", "Typ", "X", "Y", "Höhe", "Strom je Phase / Notiz"],
@@ -392,6 +401,10 @@ export async function pdf(p: Plan, rs: Room[]) {
             for (let j = 0; j < modules.length; j += 5)
               lines.push([id, vertical ? "Oben nach unten" : "Links nach rechts", "", "", "",
                 modules.slice(j, j + 5).map((kind, k) => (j + k + 1) + ". " + kind).join("   /   ")]);
+          }
+          if(pt.links)for(const c of channels(pt)){
+            for(const t of connected(pt,c.id,destinations))
+              lines.push([id,"Schaltet","","","",c.label+" > "+t.name]);
           }
           return lines;
         }),

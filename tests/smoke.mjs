@@ -172,6 +172,22 @@ try {
   await page.getByLabel("Möbel", { exact: true }).check();
   await page.getByTitle("Darstellung").click();
   assert.equal(await page.locator('.plan [data-hit="walls 4"] path').first().getAttribute("stroke-linecap"), "square");
+  // The paneled TV wall, its corner, and its devices move as a unit.
+  await page.mouse.click(...await pt(554,70));
+  await click("Wandansicht");
+  const elevation=page.locator(".elevation");
+  assert.ok(await elevation.locator(".wallReadout").innerText().then(s=>s.includes("45 cm")));
+  await elevation.getByText("Seite A · Wechseln").click();
+  assert.ok(await elevation.getByText("Seite B · Wechseln").isVisible());
+  await click("Zurück zum Plan");
+  await page.keyboard.press("Shift+ArrowRight");
+  const [displaced]=await plans();
+  assert.equal(displaced.walls[4].x,564);
+  assert.equal(displaced.walls[5].x,564);
+  assert.equal(displaced.electrical[25].x,558);
+  assert.equal(displaced.items[19].x,base.items[19].x+10);
+  await page.keyboard.press("Control+z");
+  assert.deepEqual((await plans())[0],base);
   await click("Wand");
   await page.mouse.click(...(await pt(400, 344)));
   await page.mouse.click(...(await pt(545, 337)));
@@ -181,6 +197,15 @@ try {
   await page.mouse.click(...(await pt(159, 16)));
   await page.mouse.click(...(await pt(159, 450)));
   assert.equal((await plans())[0].walls.length, base.walls.length + 1);
+  const wallLength=page.getByLabel("Länge (cm)",{exact:true});
+  await wallLength.fill("310");
+  await wallLength.press("Enter");
+  const wall=(await plans())[0].walls.at(-1);
+  assert.ok(Math.abs(Math.hypot(wall.x-wall.end.x,wall.y-wall.end.y)-310)<.01);
+  await page.getByLabel(/Winkel sperren/).check();
+  assert.equal((await plans())[0].walls.at(-1).locked,true);
+  await page.getByTitle("Rückgängig").click();
+  await page.getByTitle("Rückgängig").click();
   await page.getByTitle("Rückgängig").click();
   assert.deepEqual((await plans())[0], base);
   const deck = page.locator(".plan [data-deck]");
@@ -234,10 +259,21 @@ try {
   await page.locator("button.list").filter({ hasText: "Sofa" }).click();
   await page.mouse.click(...(await pt(240, 360)));
   assert.equal((await plans())[0].items.length, base.items.length + 1);
+  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Control+v");
+  assert.equal((await plans())[0].items.length,base.items.length+2);
+  await page.keyboard.press("Control+d");
+  assert.equal((await plans())[0].items.length,base.items.length+3);
+  for(let j=0;j<3;j++)await page.getByTitle("Rückgängig").click();
+  await click("Tür");
+  await page.mouse.click(...await pt(16,650));
+  assert.ok(await page.getByLabel("Türart").isVisible());
   await click("Löschen");
   await click("Fenster");
   await page.mouse.click(...(await pt(16, 650)));
   assert.equal((await plans())[0].openings.length, base.openings.length + 1);
+  assert.ok(await page.getByLabel("Fensterart").isVisible());
+  await click("Auswahl");
   await page.locator(".roomlist button").first().click();
   await click("Nussbaum");
   assert.equal((await plans())[0].labels[0].floor, 2);
@@ -295,6 +331,18 @@ try {
   assert.ok(await marker.locator("text").evaluate(el => el.parentNode.getBBox().width <= 27));
   await page.getByLabel("Modul 2", { exact: true }).selectOption("TV-Dose");
   await page.getByLabel("Modul 3", { exact: true }).selectOption("Lichtschalter");
+  const destinations=page.locator(".connections .targets input");
+  await page.getByLabel("Schalter wählen").selectOption("2-Lichtschalter");
+  await destinations.first().check();
+  await page.locator(".connections button").click();
+  const [switched]=await plans();
+  assert.ok(switched.electrical.some(pt=>pt.uid&&pt.on));
+  await page.locator(".connections button").click();
+  await page.getByLabel("Schalter wählen").selectOption("3-Jalousieschalter");
+  await page.locator(".connections .targets label").filter({hasText:"Terrassentür 3"}).first().locator("input").check();
+  await page.locator(".connections button").click();
+  assert.equal((await plans())[0].openings.find(o=>o.uid).blindClosed,true);
+  await page.locator(".connections button").click();
   await click("Horizontal");
   await page.getByTitle("Rückgängig").click();
   assert.ok(await page.locator(".plan [data-hood]").count() > 0);
@@ -511,6 +559,8 @@ try {
   assert.equal(stacked.items[2].surface,"Holz");
   assert.equal(stacked.items[2].finish,"#c59967");
   assert.deepEqual(await page.locator("nav button").allTextContents(), ["Grundriss","3D-Ansicht","Rundgang"]);
+  await page.locator(".zoom").getByTitle("Vergrößern").click();
+  const savedBox=await page.locator(".plan").getAttribute("viewBox");
   const planLayers=page.locator(".canvas").getByTitle("Darstellung",{exact:true});
   const sceneLayers=scene.getByTitle("Darstellung 3D");
   await planLayers.click();
@@ -538,6 +588,8 @@ try {
   await pan.waitFor();
   await click("Grundriss");
   assert.equal(await furniture.count(),stacked.items.length);
+  assert.equal(await page.locator(".plan").getAttribute("viewBox"),savedBox);
+  await page.getByTitle("Einpassen").click();
   assert.equal(await scene.count(),0);
   // A file share never embeds the private reference, coordinates or version history.
   await page.getByRole("button",{name:"Teilen",exact:true}).click();
@@ -642,6 +694,21 @@ try {
   });
   tablet.on("pageerror", (e) => errors.push(e.message));
   await tablet.goto(url);
+  // Zoom around the moving midpoint without committing the first finger as a door.
+  await tablet.getByText("Tür", {exact:true}).tap();
+  const touch=await tablet.context().newCDPSession(tablet);
+  const initialBox=await tablet.locator(".plan").getAttribute("viewBox");
+  const finger=(type,xs)=>touch.send("Input.dispatchTouchEvent",{
+    type,touchPoints:xs.map((x,id)=>({x,y:350,id:id+1}))
+  });
+  await finger("touchStart",[320,520]);
+  await finger("touchMove",[315,565]);
+  await finger("touchMove",[310,610]);
+  await finger("touchEnd",[]);
+  await tablet.waitForFunction(()=>parseInt(document.querySelector(".zoom").textContent)>130);
+  assert.notEqual(await tablet.locator(".plan").getAttribute("viewBox"),initialBox);
+  assert.deepEqual((await plans(tablet))[0].openings,base.openings);
+  await tablet.getByTitle("Einpassen").tap();
   await tablet.getByText("Wand", { exact: true }).tap();
   const [x, y] = await tablet.locator(".plan").evaluate((el) => {
     const p = new DOMPoint(210, 130).matrixTransform(el.getScreenCTM());

@@ -1,3 +1,5 @@
+import {illuminated,isLamp} from "./connections";
+import {mounting} from "./mounting";
 import {slab} from "./slab";
 import * as T from "three";
 import { exteriorCount, angle, along, hasBlind, type Electrical, type Plan } from "./model";
@@ -41,8 +43,10 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene, walk: boolea
   lampMap.minFilter = lampMap.magFilter = T.LinearFilter;
   function lamps(points: Electrical[]) {
     glow.fill(0);
-    for (const pt of points) {
-      if (pt.kind !== "Deckenleuchte" || pt.on === false) continue;
+    for (const lamp of points) {
+      if (!isLamp(lamp) || !illuminated(lamp)) continue;
+      const face=lamp.kind==="Wandleuchte"?mounting(p,lamp):undefined;
+      const pt=face?{x:face.x-Math.sin(face.rotation)*12,y:face.y+Math.cos(face.rotation)*12,height:lamp.height??180}:lamp;
       const room = rooms.findIndex(r => contains(r.poly, pt));
       if (room < 0) continue;
       const reach = Math.max(100, pt.height ?? p.height);

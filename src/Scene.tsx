@@ -1,3 +1,5 @@
+import {Connections} from "./SwitchControls";
+import {illuminated,isLamp} from "./connections";
 import {slab} from "./slab";
 import {LayerControl,deviceLayer,type LayerProps} from "./Layers";
 import { parcel, housePoint } from "./parcel";
@@ -44,12 +46,19 @@ function solar(p: Plan) {
     p.longitude ?? 10,
   );
 }
+export type SceneView={
+  orbit?:{aspect:number;site:boolean;roof:boolean;position:T.Vector3;target:T.Vector3};
+  walk?:{position:T.Vector3;yaw:number;pitch:number};
+  fov?:number;
+};
 export default function Scene({
+  memory,
   p,
   rs,
   walk,
   save,selectItem,show,setShow,doorsOpen,setDoorsOpen,
 }: LayerProps & {
+  memory:SceneView;
   doorsOpen:boolean;
   setDoorsOpen:(open:boolean)=>void;
   selectItem?:(i:number)=>void;
@@ -79,8 +88,6 @@ export default function Scene({
     orbit.touches.ONE=enabled?T.TOUCH.PAN:T.TOUCH.ROTATE;
   }
   const gpu=useRef<T.WebGLRenderer|null>(null);
-  const lastWalk=useRef<{position:T.Vector3;yaw:number;pitch:number}|undefined>(undefined);
-  const lastView=useRef<{aspect:number;site:boolean;roof:boolean;position:T.Vector3;target:T.Vector3}|undefined>(undefined);
   const ref = useRef<HTMLDivElement>(null),
     keys = useRef(new Set<string>()),
     moveDevices = useRef<(p: Plan) => void>(() => {}),
@@ -90,10 +97,10 @@ export default function Scene({
     visibility = useRef((_: boolean, __: string, ___: Plan["openings"]) => {}),
     reset = useRef(() => {}),
     jump = useRef((_?: Room | "deck") => {});
-  const [site, S] = useState(false),
-    [roofEnabled, R] = useState(false),
+  const [site, S] = useState(memory.orbit?.site??false),
+    [roofEnabled, R] = useState(memory.orbit?.roof??false),
     [showWindows, setShowWindows] = useState("zu"),
-    [fov, setFov] = useState(73),
+    [fov, setFov] = useState(memory.fov??73),
     [error, E] = useState(false);
   const [deviceIndex, pickDevice] = useState<number>();
   const device = deviceIndex == null ? undefined : p.electrical?.[deviceIndex];
@@ -274,14 +281,14 @@ export default function Scene({
       render();
     };
     reset.current();
-    const view=lastView.current;
+    const view=memory.orbit;
     if(orbit&&view&&view.site===site&&view.roof===roof){
       orbit.target.copy(view.target);
       camera.position.copy(view.position).sub(view.target)
         .multiplyScalar(fitDistance(camera.aspect)/fitDistance(view.aspect)).add(view.target);
       orbit.update();
-    }else if(walk&&lastWalk.current){
-      const previous=lastWalk.current;
+    }else if(walk&&memory.walk){
+      const previous=memory.walk;
       if(free(previous.position.x,previous.position.z)){
         camera.position.copy(previous.position);
         yaw=previous.yaw;pitch=previous.pitch;
@@ -441,8 +448,8 @@ export default function Scene({
       cancelAnimationFrame(frame);
       clear();
       ro.disconnect();
-      if(orbit)lastView.current={aspect:camera.aspect,site,roof,position:camera.position.clone(),target:orbit.target.clone()};
-      else lastWalk.current={position:camera.position.clone(),yaw,pitch};
+      if(orbit)memory.orbit={aspect:camera.aspect,site,roof,position:camera.position.clone(),target:orbit.target.clone()};
+      else memory.walk={position:camera.position.clone(),yaw,pitch};
       orbitRef.current=null;
       orbit?.dispose();
       window.removeEventListener("keydown", press);
@@ -471,7 +478,7 @@ export default function Scene({
     deviceKey,
     p.height,
     p.plot, p.turn, p.boundary,
-    p.deck,
+    p.deck,p.awning,
     p.outdoor,
     p.area,
     p.offset,
@@ -480,7 +487,7 @@ export default function Scene({
   ]);
   useEffect(()=>()=>{gpu.current?.dispose();gpu.current=null},[]);
   useEffect(() => solarChange.current(!!p.solar), [p.solar]);
-  useEffect(() => { if (walk) fovChange.current(fov); }, [walk, fov]);
+  useEffect(() => { memory.fov=fov; if (walk) fovChange.current(fov); }, [walk, fov]);
   useEffect(() => moveDevices.current(p), [p.electrical]);
   useEffect(() => light.current(p), [p]);
   useEffect(() => {
@@ -517,10 +524,11 @@ export default function Scene({
             <div className="row"><strong>{device.kind}</strong>
               <button title="Schließen" onClick={() => pickDevice(undefined)}><X/></button>
             </div>
-            {device.kind === "Deckenleuchte" && <button className="list" onClick={() =>
+            <Connections p={p} i={deviceIndex!} save={save}/>
+            {isLamp(device) && <button className="list" onClick={() =>
               save({ ...p, electrical: p.electrical?.map((pt, i) => i === deviceIndex ?
-                { ...pt, on: pt.on === false } : pt) })}>
-              <Lightbulb/>{device.on === false ? "Einschalten" : "Ausschalten"}
+                { ...pt, on: !illuminated(pt) } : pt) })}>
+              <Lightbulb/>{illuminated(device) ? "Ausschalten" : "Einschalten"}
             </button>}
             <MountHeight point={device} ceiling={p.height} set={height =>
               save({ ...p, electrical: p.electrical?.map((pt, i) => i === deviceIndex ? { ...pt, height } : pt) })}/>

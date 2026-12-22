@@ -1,7 +1,7 @@
 export type Point = { x: number; y: number };
 export const materials = ["Trockenbau", "Holz", "Ziegel", "Beton"] as const;
 export const radios = ["Decken-AP · PoE", "UniFi U6 Pro", "UniFi U7 Pro", "FRITZ!Box 7590 AX", "FRITZ!Box 5690 Pro"] as const;
-export type Wall = Point & { material?: typeof materials[number]; end: Point; t: number; zone?: boolean };
+export type Wall = Point & { locked?:boolean; material?: typeof materials[number]; end: Point; t: number; zone?: boolean };
 export const doorFinishes = ["Anthrazit", "Weiß", "Eiche", "Nussbaum", "Salbeigrün"] as const;
 export const doorColors = {
   Anthrazit: "#394249", Weiß: "#faf9f4", Eiche: "#d0aa7e", Nussbaum: "#80543b", Salbeigrün: "#869986",
@@ -13,6 +13,7 @@ export const isEntrance = (o: Opening,p:Plan) => o.door && o.wall < exteriorCoun
 export const doorFinish = (o: Opening,p:Plan) =>
   o.finish ?? (isEntrance(o,p) ? "Anthrazit" : hasBlind(o,p) ? "Weiß" : "Eiche");
 export type Opening = {
+  uid?:number;
   frosted?: boolean;
   finish?: typeof doorFinishes[number];
   wall: number;
@@ -29,6 +30,7 @@ export type Opening = {
   sash?: "Fest" | "Einflügelig" | "Zweiflügelig";
 };
 export type Item = Point & {
+  detached?: boolean;
   surface?: "Holz"|"Stoff"|"Lack"|"Metall"; lift?: number; finish?: string; group?: number;
   sourceName?:string;
   hood?: boolean;
@@ -52,7 +54,7 @@ export const electricalKinds = [
   "Kombirahmen", "Außensteckdose", ...moduleKinds, "Deckenleuchte", "Wandleuchte", "Starkstrom", "WLAN-Access-Point",
 ] as const;
 export type ElectricalKind = typeof electricalKinds[number];
-export type Electrical = Point & { group?: number; amps?: number; phases?: 1|2|3; radio?: typeof radios[number]; power?: number; kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
+export type Electrical = Point & { uid?:number; links?:{channel:string;target:number}[]; group?: number; amps?: number; phases?: 1|2|3; radio?: typeof radios[number]; power?: number; kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
 export function powerConnection(pt: Electrical) {
   const socket = (kind: ElectricalKind) => kind === "Steckdose" || kind === "Doppelsteckdose";
   return socket(pt.kind) || pt.kind === "Starkstrom" || pt.kind === "Außensteckdose" ||
@@ -63,7 +65,7 @@ export function currentLabel(pt: Electrical) {
   return (pt.phases ? pt.phases + " × " : "") + String(pt.amps).replace(".", ",") + " A";
 }
 
-export type Mark = Point & { end: Point; text?: string; offset: number; print: boolean };
+export type Mark = Point & { free?:boolean; end: Point; text?: string; offset: number; print: boolean };
 export type Reference = Point & { id: string; width: number; ratio: number; rotation: number; opacity: number; hidden?: boolean };
 export type Plan = {
   outline?:Point[];
@@ -71,6 +73,7 @@ export type Plan = {
   reference?: Reference;
   band?: number;
   solar?: boolean;
+  awning?: boolean;
   boundary?: Point[];
   turn?: number;
   outdoor?: import("./deck").OutdoorUnit;

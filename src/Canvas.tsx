@@ -1,3 +1,4 @@
+import {editWall,moveWall,snapDimension,followGeometry} from "./geometryEdit";
 import {inside} from "./outline";
 import {slab} from "./slab";
 import {Underlay} from "./Blueprint";
@@ -31,13 +32,15 @@ export type Props = {
   rs: Room[];
   sel?: Sel;
   select: (s?: Sel) => void;
-  save: (p: Plan) => void;
+  save: (p: Plan) => boolean;
   tool: string;
   setTool: (s: string, placementHeight?: number) => void;
   notify: (s: string) => void;
 };
 type Drag = { rect?:boolean; outdoor?: boolean; deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
+export type PlanView={zoom:number;pan:Point;snap:boolean};
 export function Canvas({
+  view,
   multi,toggleMulti,frameConfig,
   placementHeight,
   show,setShow,
@@ -49,17 +52,29 @@ export function Canvas({
   tool,
   setTool,
   notify,
-}: Props & LayerProps) {
+}: Props & LayerProps & {view:PlanView}) {
   const {W,H}=slab(p);
   const svg = useRef<SVGSVGElement>(null),
     drag = useRef<Drag | null>(null),
     touch = useRef(new Map<number, Point>());
-  const [zoom, Z] = useState(1),
-    [pan, P] = useState({ x: 0, y: 0 }),
+  const [zoom, Z] = useState(view.zoom),
+    [pan, P] = useState(view.pan),
     [preview, V] = useState<Plan>(),
     [a, A] = useState<Point>(),
     [b, B] = useState<Point>(),
-    [snap, S] = useState(true);
+    [snap, S] = useState(view.snap);
+  useEffect(()=>{Object.assign(view,{zoom,pan,snap})},[view,zoom,pan,snap]);
+  const pinch=useRef<{center:Point;distance:number;scale:number;pan:Point;zoom:number}|null>(null);
+  const pending=useRef<Point|null>(null);
+  const firstTap=useRef(false);
+  const center=([a,b]:Point[])=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+  function focus(old:Point,current:Point,scale:number,z:number,base:Point,next:number){
+    const bounds=svg.current!.getBoundingClientRect();
+    const cx=bounds.left+bounds.width/2,cy=bounds.top+bounds.height/2;
+    Z(next);
+    P({x:base.x+((current.x-cx)*z/next-(old.x-cx))/scale,
+       y:base.y+((current.y-cy)*z/next-(old.y-cy))/scale});
+  }
   const [rect,box]=useState<{a:Point;b:Point}>();
   const placing = tool.startsWith("@");
   useEffect(() => {
@@ -90,7 +105,7 @@ export function Canvas({
         if(Math.abs(q.x-from.x)<8)pt.x=from.x;
         if(Math.abs(q.y-from.y)<8)pt.y=from.y;
       }
-      return pt;
+      return snap&&tool==="Messen"?snapDimension(p,pt)??pt:pt;
     }
     let x = round(q.x),
       y = round(q.y);
@@ -119,14 +134,17 @@ export function Canvas({
     const stand = tvStand(p.items,f);
     if (stand) Object.assign(f,{x:stand.x,y:stand.y,r:stand.r});
     if(p.outline&&!inside(p.outline,f))return notify("Bitte innerhalb des Hauses platzieren.");
-    save({ ...p, items: [...p.items, f] });
-    select({ type: "items", i: p.items.length });
+    if(save({ ...p, items: [...p.items, f] }))select({ type: "items", i: p.items.length });
   }
   function down(e: PointerEvent<SVGSVGElement>) {
     const el = e.target as Element;
     svg.current!.setPointerCapture(e.pointerId);
     touch.current.set(e.pointerId, screen(e));
     if (touch.current.size > 1) {
+      const pair=[...touch.current.values()];
+      if(pair.length===2)pinch.current={center:center(pair),distance:Math.max(1,dist(pair[0],pair[1])),scale:svg.current!.getScreenCTM()!.a,pan,zoom};
+      pending.current=null;
+      if(firstTap.current){A(undefined);B(undefined)}
       drag.current = null;
       V(undefined);box(undefined);
       return;
@@ -158,17 +176,9 @@ export function Canvas({
         box({a:q,b:q});return;
       }
     }
-    if (placing) {
-      const outside = tool === "@Außensteckdose";
-      if (!outside && (q.x < 0 || q.x > W || q.y < 0 || q.y > H)) return notify("Bitte innerhalb des Hauses platzieren.");
-      const points = p.electrical ?? [];
-      if (points.length >= 500) return notify("Maximale Anzahl erreicht.");
-      const point = { kind: tool.slice(1) as ElectricalKind, height: placementHeight,
-        frame: tool === "@Kombirahmen" ? frameConfig : undefined, x: clamp(round(q.x), 0, W), y: clamp(round(q.y), 0, H), note: "" };
-      if (outside || snap) snapDevice(p, point);
-      if(p.outline&&!inside(p.outline,point))return notify("Bitte innerhalb des Hauses platzieren.");
-      save({ ...p, electrical: [...points, point] });
-      select({ type: "electrical", i: points.length });
+    firstTap.current=line&&!a;
+    if(placing||tool==="Tür"||tool==="Fenster"||tool.startsWith("+")){
+      pending.current=q;
       return;
     }
     if (el.closest("[data-outdoor]") && !line && tool !== "Hand") {
@@ -184,50 +194,54 @@ export function Canvas({
         A(fit(q));
         B(fit(q));
       }
-    } else if (tool === "Tür" || tool === "Fenster") {
-      const near = p.walls
-        .map((v, wall) => ({ ...project(v, q), wall }))
-        .filter((n) => !p.walls[n.wall].zone)
-        .sort((a, b) => a.d - b.d)[0];
-      if (near.d > 45) return notify("Bitte direkt auf eine Wand tippen.");
-      const door = tool === "Tür",
-        w = door ? 90 : 110;
-      save({
-        ...p,
-        openings: [
-          ...p.openings,
-          {
-            wall: near.wall,
-            at: round(near.at),
-            door,
-            w,
-            h: door ? 211 : 125,
-            s: door ? 0 : 90,
-          },
-        ],
-      });
-      setTool("Auswahl");
-      return;
-    } else if (tool.startsWith("+")) {
-      place(tool.slice(1), q);
-      return;
-    } else if (tool !== "Hand" && innerWidth > 1050) select(s);
+    } else if (tool !== "Hand" && innerWidth > 1050 && e.pointerType!=="touch") select(s);
     drag.current = { start: q, screen: screen(e), s, end, pan };
+  }
+  function placeAt(q:Point){
+    if(tool.startsWith("+"))return place(tool.slice(1),q);
+    if (placing) {
+      const outside = tool === "@Außensteckdose";
+      if (!outside && (q.x < 0 || q.x > W || q.y < 0 || q.y > H)) return notify("Bitte innerhalb des Hauses platzieren.");
+      const points = p.electrical ?? [];
+      if (points.length >= 500) return notify("Maximale Anzahl erreicht.");
+      const point = { kind: tool.slice(1) as ElectricalKind, height: placementHeight,
+        frame: tool === "@Kombirahmen" ? frameConfig : undefined, x: clamp(round(q.x), 0, W), y: clamp(round(q.y), 0, H), note: "" };
+      if (outside || snap) snapDevice(p, point);
+      if(p.outline&&!inside(p.outline,point))return notify("Bitte innerhalb des Hauses platzieren.");
+      if(!save({ ...p, electrical: [...points, point] }))return;
+      select({ type: "electrical", i: points.length });
+      return;
+    }
+    const near = p.walls
+      .map((v, wall) => ({ ...project(v, q), wall }))
+      .filter((n) => !p.walls[n.wall].zone)
+      .sort((a, b) => a.d - b.d)[0];
+    if (near.d > 45) return notify("Bitte direkt auf eine Wand tippen.");
+    const door = tool === "Tür",
+      w = door ? 90 : 110;
+    if(save({
+      ...p,
+      openings: [
+        ...p.openings,
+        {
+          wall: near.wall,
+          at: clamp(round(near.at),w/2,len(p.walls[near.wall])-w/2),
+          door,
+          w,
+          h: door ? 211 : 125,
+          s: door ? 0 : 90,
+        },
+      ],
+    }))select({type:"openings",i:p.openings.length});
   }
   function move(e: PointerEvent) {
     const ts = touch.current;
     if (ts.has(e.pointerId)) {
-      const old = [...ts.values()];
       ts.set(e.pointerId, screen(e));
-      if (old.length === 2) {
-        const n = [...ts.values()];
-        Z((z) =>
-          clamp(
-            (z * dist(n[0], n[1])) / Math.max(1, dist(old[0], old[1])),
-            0.45,
-            5,
-          ),
-        );
+      if(ts.size>1){
+        const g=pinch.current,points=[...ts.values()];
+        if(g&&points.length===2)focus(g.center,center(points),g.scale,g.zoom,g.pan,
+          clamp(g.zoom*dist(points[0],points[1])/g.distance,.45,5));
         return;
       }
     }
@@ -281,8 +295,10 @@ export function Canvas({
     });
     if(s.type==="marks"){
       const mark=n.marks![i];
-      if(end==="1")mark.end=fitFree(q);
-      else if(end==="0")Object.assign(mark,fitFree(q));
+      const target=fitFree(q);
+      const pt=snap&&!mark.free&&mark.text==null?snapDimension(p,target)??target:target;
+      if(end==="1")mark.end=pt;
+      else if(end==="0")Object.assign(mark,pt);
       else for(const pt of [mark,mark.end]){
         pt.x+=round(q.x-start.x);pt.y+=round(q.y-start.y);
       }
@@ -319,40 +335,30 @@ export function Canvas({
       );
     }
     if (s.type === "walls" && i >= exteriorCount(p)) {
-      const v = p.walls[i],
-        u = n.walls[i];
-      if (end === "1") u.end = fit(q, v, i);
-      else if (end === "0") Object.assign(u, fit(q, v.end, i));
-      else {
-        const dx =
-          v.x === v.end.x
-            ? round(q.x - start.x)
-            : v.y === v.end.y
-              ? 0
-              : round(q.x - start.x);
-        const dy =
-          v.y === v.end.y
-            ? round(q.y - start.y)
-            : v.x === v.end.x
-              ? 0
-              : round(q.y - start.y);
-        for (const [j, m] of p.walls.entries())
-          if (j >= exteriorCount(p)) {
-            for (const [x, y] of [
-              [m, n.walls[j]],
-              [m.end, n.walls[j].end],
-            ])
-              if (j === i || project(v, x).d < 1) {
-                y.x = clamp(x.x + dx, 16, W - 16);
-                y.y = clamp(x.y + dy, 16, H - 16);
-              }
-          }
-      }
+      const v=p.walls[i];
+      let next;
+      if(end){
+        const base=end==="1"?v:v.end;
+        let pt=fit(q,base,i);
+        if(v.locked){
+          const sign=end==="1"?1:-1,dx=sign*(v.end.x-v.x)/len(v),dy=sign*(v.end.y-v.y)/len(v);
+          const length=Math.max(10,round((pt.x-base.x)*dx+(pt.y-base.y)*dy));
+          pt={x:base.x+dx*length,y:base.y+dy*length};
+        }
+        next=end==="1"?{...v,end:pt}:{...v,...pt};
+      }else next=moveWall(v,{x:v.x===v.end.x||v.y!==v.end.y?round(q.x-start.x):0,
+        y:v.y===v.end.y||v.x!==v.end.x?round(q.y-start.y):0});
+      V(editWall(p,i,next));return;
     }
     V(n);
   }
   function up(e: PointerEvent) {
     touch.current.delete(e.pointerId);
+    if(pinch.current){if(!touch.current.size)pinch.current=null;return}
+    if(pending.current){
+      const q=pending.current;pending.current=null;
+      placeAt(q);return;
+    }
     if (!drag.current) return;
     if(drag.current.rect){
       const a=drag.current.start,b=pos(e);
@@ -375,7 +381,7 @@ export function Canvas({
       return;
     }
     if (
-      innerWidth <= 1050 &&
+      (innerWidth <= 1050 || e.pointerType==="touch") &&
       !line &&
       tool !== "Hand" &&
       dist(drag.current.screen, screen(e)) < 4
@@ -396,16 +402,15 @@ export function Canvas({
       if((tool==="Messen"||tool==="Hinweis")&&dist(a,end)>=1){
         const marks=p.marks??[];
         if(marks.length>=300)return notify("Maximal 300 Markierungen.");
-        save({...p,marks:[...marks,{...a,end,offset:0,print:true,text:tool==="Hinweis"?"Hinweis":undefined}]});
-        select({type:"marks",i:marks.length});A(undefined);B(undefined);
+        if(save({...p,marks:[...marks,{...a,end,offset:0,print:true,text:tool==="Hinweis"?"Hinweis":undefined}]}))select({type:"marks",i:marks.length});
+        A(undefined);B(undefined);
       }else if (dist(a, end) >= 10 && !["Messen","Hinweis"].includes(tool)) {
-        save({
+        if(save({
           ...p,
           walls: [...p.walls, { ...a, end, t: 12, zone: tool === "Zone" }],
-        });
+        }))select({type:"walls",i:p.walls.length});
         A(undefined);
         B(undefined);
-        setTool("Auswahl");
       }
     } else if (preview) {
       save(preview);
@@ -415,7 +420,11 @@ export function Canvas({
   return (
     <div
       className="canvas"
-      onWheel={(e) => Z(clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.45, 5))}
+      onWheel={e=>{
+        if(e.target instanceof Element && e.target.closest(".layers"))return;
+        const pt={x:e.clientX,y:e.clientY};
+        focus(pt,pt,svg.current!.getScreenCTM()!.a,zoom,pan,clamp(zoom*Math.exp(-e.deltaY*.001),.45,5));
+      }}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         const kind = e.dataTransfer.getData("tini");
@@ -430,13 +439,14 @@ export function Canvas({
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={(e) => {
+          pending.current=null;pinch.current=null;
           box(undefined);touch.current.delete(e.pointerId);
           drag.current = null;
           V(undefined);
         }}
       >
         <Drawing
-          p={preview ?? p}
+          p={preview?followGeometry(p,preview):p}
           annotations={show.Markierungen}
           underlay={p.reference&&!p.reference.hidden?<Underlay r={preview?.reference??p.reference}/>:undefined}
           deckSelected={tool === "Terrasse"}

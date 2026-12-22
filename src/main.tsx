@@ -1,3 +1,10 @@
+import {Elevation} from "./Elevation";
+import {cleanLinks,isLamp,illuminated} from "./connections";
+import {Connections} from "./SwitchControls";
+import {editWall,followGeometry,resizeWall} from "./geometryEdit";
+import {copyable,paste,nudge,type Clip} from "./shortcuts";
+import type {SceneView} from "./Scene";
+import {NumberField} from "./Editing";
 import {StartProject} from "./StartProject";
 import {signedArea} from "./outline";
 import {resizeSlab,slab,validSlab} from "./slab";
@@ -224,7 +231,7 @@ function SlabForm({p,save,setTool}:Pick<Props,"p"|"save"|"setTool">){
     <button className="list tint" onClick={()=>setTool("Grundform")}><SquareDashed/>Grundform bearbeiten<ChevronRight/></button>
     {p.outline?<p>{p.outline.length} Ecken · {fmt(signedArea(p.outline)/10000)} m² · Flachdach</p>:
     <form onSubmit={e=>{e.preventDefault();if(next)save(next)}}>
-    <p>Die obere linke Ecke bleibt fest. Angeschlossene Innenwände folgen den Außenwänden. Möbel bleiben an ihrer Position.</p>
+    <p>Die obere linke Ecke bleibt fest. Angeschlossene Innenwände und wandgebundene Objekte folgen den Außenwänden.</p>
     <label className="field">Breite (cm)<input type="number" step="any" min={200} max={5000} value={width} onChange={e=>x(e.target.value)}/></label>
     <label className="field">Tiefe (cm)<input type="number" step="any" min={200} max={5000} value={depth} onChange={e=>y(e.target.value)}/></label>
     {next?<p>{fmt(+width*+depth/10000)} m²</p>:<p role="alert">{valid?"Zu klein für den Entwurf. Wände, Öffnungen, Terrasse und Objekte prüfen.":"Je Seite sind 2 bis 50 m möglich."}</p>}
@@ -320,6 +327,7 @@ function parentSection(tool:string){
 }
 
 function Side({
+  openElevation,
   notify,frameConfig, configure,
   p,
   rs,
@@ -329,7 +337,7 @@ function Side({
   setTool,
   save,
   close,
-}: { close: () => void } & Props) {
+}: { openElevation:()=>void; close: () => void } & Props) {
 
   const {W,H}=slab(p);
   const i = sel?.i ?? 0,
@@ -344,6 +352,7 @@ function Side({
     rs.find(room => contains(room.poly, point)) : undefined;
   const face = t === "electrical" && point ? mounting(p, point) : undefined;
   const change = (fields: object) => {
+    if(t==="walls")return save(editWall(p,i,{...v,...fields}));
     const n = {...p};
     if(t==="rooms")n.labels=structuredClone(p.labels);
     else if(t)Object.assign(n,{[t]:structuredClone(p[t])});
@@ -385,7 +394,7 @@ function Side({
 
   const furniture = tool === "Möbel" || tool.startsWith("+");
   return (
-    <aside key={t ?? tool}>
+    <aside key={t ? t+i : tool}>
       <button className="hideSide" onClick={close}>
         <X />
       </button>
@@ -429,14 +438,15 @@ function Side({
           <h3>In Raummitte hinzufügen</h3>
           {rs.map((room, j) => <button className="list addLamp" key={j} disabled={points.length >= 500}
             onClick={() => {
-              save({ ...p, electrical: [...points, { kind: "Deckenleuchte", ...roomCenter(room), note: "", on: true }] });
-              select({ type: "electrical", i: points.length });
+              if(save({ ...p, electrical: [...points, { kind: "Deckenleuchte", ...roomCenter(room), note: "", on: true }] }))select({ type: "electrical", i: points.length });
             }}><Plus/>{room.name}<small>{fmt(room.area)} m²</small></button>)}
         </section>
       ) : tool === "Terrasse" ? (
         <section>
           {heading("Terrasse")}
           <DeckControls p={p} save={save}/>
+          {deckFor(p).enabled&&<label className="deckCheck"><input type="checkbox" checked={!!p.awning}
+            onChange={e=>save({...p,awning:e.target.checked})}/>Markise ausfahren</label>}
         </section>
       ) : tool === "Haus" ? (
         <section>
@@ -522,7 +532,7 @@ function Side({
               <span>{pt.kind}<small>{[currentLabel(pt), pt.note || pt.x + " / " + pt.y + " cm"].filter(Boolean).join(" · ")}</small></span>
             </button>)}
           </details>}
-          <p>Positionen als Entwurf für die Elektrofachplanung. Die Symbole bleiben beim Verschieben einer Wand an ihrer Position.</p>
+          <p>Positionen als Entwurf für die Elektrofachplanung. Eingerastete Anschlüsse bewegen sich mit der Wand.</p>
         </section>
       ) : t === "electrical" && point ? (
         <section>
@@ -534,9 +544,10 @@ function Side({
             </select>
           </label>
           {point.kind === "WLAN-Access-Point" && <button className="list" onClick={()=>setTool("WLAN")}><Wifi/>WLAN planen</button>}
-          {point.kind === "Deckenleuchte" && <>
-            <label className="deckCheck"><input type="checkbox" checked={point.on !== false}
-              onChange={e => change({ on: e.target.checked })}/>Licht eingeschaltet</label>
+          {isLamp(point) && <label className="deckCheck"><input type="checkbox" checked={illuminated(point)}
+              onChange={e => change({ on: e.target.checked })}/>Licht eingeschaltet</label>}
+          <Connections p={p} i={i} save={save} rooms={rs}/>
+          {point.kind==="Deckenleuchte"&&<>
             {lightRoom && <button className="list" onClick={() => change(roomCenter(lightRoom))}>
               <Lightbulb/>In Raummitte setzen</button>}
             <button className="list" onClick={() => setTool("Deckenlicht")}><Plus/>Deckenlicht planen</button>
@@ -659,6 +670,7 @@ function Side({
             </>
           ) : (
             <>
+              {t==="walls"&&!v.zone&&<button className="list tint" onClick={openElevation}><PanelsTopLeft/>Wandansicht<ChevronRight/></button>}
               <p>Alle Maße in Zentimetern</p>
               {t === "items" ? (
                 <>
@@ -693,14 +705,13 @@ function Side({
                   <button
                     className="list"
                     onClick={() => {
-                      save({
+                      if(save({
                         ...p,
                         items: [
                           ...p.items,
                           { ...f, group:undefined, x: Math.min(W, f.x + 45) },
                         ],
-                      });
-                      select({ type: "items", i: p.items.length });
+                      }))select({ type: "items", i: p.items.length });
                     }}
                   >
                     <Copy /> Duplizieren
@@ -733,7 +744,13 @@ function Side({
                 </p>
               ) : (
                 <>
-                  <p>Länge {fmt(len(v) / 100)} m · Endpunkte im Plan ziehen</p>
+                  <NumberField name="Länge (cm)" v={len(v)} min={10} max={7100}
+                    set={length=>save(editWall(p,i,resizeWall(v,length)))}/>
+                  {!v.locked&&<NumberField name="Winkel (°)" v={angle(v)*180/Math.PI} min={-360} max={360}
+                    set={degrees=>save(editWall(p,i,resizeWall(v,len(v),degrees)))}/>}
+                  <label className="deckCheck"><input type="checkbox" checked={!!v.locked}
+                    onChange={e=>change({locked:e.target.checked})}/>Winkel sperren · {+(angle(v)*180/Math.PI).toFixed(2)}°</label>
+                  <small>Der Startpunkt bleibt bei Längenänderungen fest.</small>
                   {!v.zone && (
                     <Num
                       name="Stärke"
@@ -878,6 +895,8 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   const current=entries.find(p=>p.id===library.active)??entries[0];
   const idx=entries.indexOf(current),all=entries.map(e=>e.plan),p=current.plan;
   const previous=React.useRef(library);
+  const views=useMemo(()=>({plan:{zoom:1,pan:{x:0,y:0},snap:true},scene:{} as SceneView}),[current.id]);
+  const clipboard=React.useRef<Clip|null>(null);
   const [failure,failed]=useState(temporary);
   const [multi,toggle]=useState(false);
   function toggleMulti(){
@@ -900,8 +919,9 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     [side, D] = useState(innerWidth > 1050),
     [ok, O] = useState(true);
   const rs = useMemo(() => rooms(p), [p.walls, p.labels]);
-  const mapActive=["WLAN","Lageplan","Grundform"].includes(tool);
-  function closeMap(){setTool(parentSection(tool)??"Auswahl");D(true)}
+  const elevation=tool==="Wandansicht"&&sel?.type==="walls";
+  const mapActive=elevation||["WLAN","Lageplan","Grundform"].includes(tool);
+  function closeMap(){if(elevation){T("Auswahl");D(true);return}setTool(parentSection(tool)??"Auswahl");D(true)}
   useEffect(()=>{
     const before=previous.current;
     if(before===library||temporary||failure)return;
@@ -945,26 +965,33 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   function update(n: Plan) {
     modify(edited(current,n));
   }
-  function save(n: Plan) {
+  function save(n: Plan):boolean {
+    const reject=(message:string)=>{N(message);return false};
+    if(p.walls.length===n.walls.length&&exteriorCount(p)===exteriorCount(n)&&
+      p.walls.some((w,i)=>w.locked&&n.walls[i].locked&&Math.abs(Math.sin(angle(w)-angle(n.walls[i])))>1e-6))
+      return reject("Winkel gesperrt. Zuerst die Winkelsperre der betroffenen Wand lösen.");
+    n=cleanLinks(followGeometry(p,n));
     if (
       (n.marks?.length??0)>300 || n.walls.length > 200 ||
-      n.items.length > 500 ||
+      (n.electrical?.length??0)>500 || n.items.length > 500 ||
       n.labels.length > 500 ||
       n.openings.length > 300
     )
-      return N("Maximale Projektgröße erreicht.");
-    if(n.marks?.some(m=>Math.hypot(m.x-m.end.x,m.y-m.end.y)<.01||[m,m.end].some(v=>v.x< -1000||v.x>slab(n).W+1000||v.y< -1000||v.y>slab(n).H+1000)))return N("Markierung liegt außerhalb des Zeichenbereichs oder ist zu kurz.");
-    if(!validSlab(n))return N("Objekt liegt außerhalb der Bodenplatte.");
+      return reject("Maximale Projektgröße erreicht.");
+    if(n.marks?.some(m=>Math.hypot(m.x-m.end.x,m.y-m.end.y)<.01||[m,m.end].some(v=>v.x< -1000||v.x>slab(n).W+1000||v.y< -1000||v.y>slab(n).H+1000)))return reject("Markierung liegt außerhalb des Zeichenbereichs oder ist zu kurz.");
+    if(!validSlab(n))return reject("Objekt liegt außerhalb der Bodenplatte.");
+    if(n.walls.some(w=>len(w)<10))return reject("Wände müssen mindestens 10 cm lang sein.");
     if (!fits(n))
-      return N("Öffnung passt nicht. Höhe, Abstand und Breite prüfen.");
+      return reject("Öffnung passt nicht. Höhe, Abstand und Breite prüfen.");
     if (sel?.type === "rooms" && rs[sel.i] && n.labels !== p.labels) {
       const r = rs[sel.i];
       if (r.id >= 0 && !contains(r.poly, n.labels[r.id]))
-        return N("Beschriftung im Raum platzieren.");
+        return reject("Beschriftung im Raum platzieren.");
     }
     U([...past.slice(-79), p]);
     F([]);
     update(n);
+    return true;
   }
   function history(back: boolean) {
     const list = back ? past : future;
@@ -1021,7 +1048,26 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         if (e.key === "Escape") G("");
         return;
       }
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLElement&&e.target.isContentEditable)) return;
+      if(mode===0&&!menu){
+        const cmd=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();
+        if(cmd&&["c","v","d"].includes(k)){
+          const clip=k==="v"?clipboard.current:sel&&copyable(p,sel)?{source:p,sel,step:1}:null;
+          if(!clip||k==="c"&&window.getSelection()?.toString())return;
+          e.preventDefault();
+          if(k==="c"){clipboard.current=clip;N("In die Planer-Zwischenablage kopiert.");return}
+          const copy=paste(p,clip);
+          if(!copy)return N("Kein Platz für die Kopie.");
+          if(save(copy[0])){select(copy[1]);clip.step++}
+          return;
+        }
+        if(sel&&!cmd&&!e.altKey&&k.startsWith("arrow")){
+          const step=e.shiftKey?10:1;
+          const moved=nudge(p,sel,{x:k==="arrowright"?step:k==="arrowleft"?-step:0,
+            y:k==="arrowdown"?step:k==="arrowup"?-step:0});
+          if(moved){e.preventDefault();save(moved);return}
+        }
+      }
       if (e.key === "Escape") {
         G("");
         if(parentSection(tool))setTool(parentSection(tool)!);
@@ -1094,7 +1140,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
             <TriangleAlert aria-label="Nicht gespeichert"/>
           )}
         </div>
-        {mapActive?<button onClick={closeMap}>Abbrechen</button>:<>
+        {mapActive?<button onClick={closeMap}>{elevation?"Zurück zum Plan":"Abbrechen"}</button>:<>
         <nav>
           {modes.map(([label, Icon], j) => (
             <button
@@ -1227,7 +1273,8 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         </>
       )}
       <main>
-        {tool==="Grundform"?<StartProject edit={p} close={closeMap} apply={n=>{save(n);closeMap()}}/>:
+        {elevation?<Elevation p={p} index={sel.i} back={closeMap} edit={s=>{select(s);M(0)}}/>:
+        tool==="Grundform"?<StartProject edit={p} close={closeMap} apply={n=>{save(n);closeMap()}}/>:
         tool==="WLAN"?<WifiPlanner plan={p} rs={rs} save={save} close={closeMap}/>:
         tool==="Lageplan"?<PlotEditor p={p} save={save} close={closeMap}/>:<>
         {mode===0&&(
@@ -1247,16 +1294,16 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
               })}
             </div>
         )}
-        {mode===0 ? <Canvas {...props} show={show} setShow={setShow}/> :
+        {mode===0 ? <Canvas view={views.plan} {...props} show={show} setShow={setShow}/> :
           <Suspense fallback={<p>3D wird geladen …</p>}>
-            <Scene selectItem={i=>{
+            <Scene memory={views.scene} selectItem={i=>{
               const m={type:"items" as const,i},group=batch(p,[m]);
               select(group?.members&&group.members.length>1?group:m);
             }} key={current.id} p={p} rs={rs} save={save} show={show} setShow={setShow}
               doorsOpen={doorsOpen} setDoorsOpen={setDoorsOpen}
               walk={mode===2}/>
           </Suspense>}
-        {side && <Side {...props} close={() => D(false)} />}
+        {side && <Side {...props} openElevation={()=>T("Wandansicht")} close={() => D(false)} />}
         </>}
       </main>
       {failure&&<div role="alert" className="storageError">Nicht gespeichert. {temporary?"Lokale Projekte konnten nicht geladen werden.":"Speicherfehler oder gleichzeitige Bearbeitung."} Bitte als JSON sichern und neu laden.</div>}

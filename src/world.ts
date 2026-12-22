@@ -114,6 +114,16 @@ export function world(
   if (deck.enabled) {
     const { x, y, w, h,rotation } = deckRect(p,deck);
     origin(x + w / 2, y + h / 2, p.outline?rotation*Math.PI/180:deck.side % 2 ? Math.PI / 2 : 0);
+    if(p.awning){
+      const stripes=Math.ceil(deck.width/24);
+      const side=p.outline||deck.side<2?1:-1;
+      const depth=Math.min(350,deck.depth);
+      const z=side*(deck.depth-depth)/2;
+      for(let j=0;j<stripes;j++)
+        box(((j+.5)/stripes-.5)*deck.width,p.height-5,z,deck.width/stripes,3,depth,j%2?"#f2e7cd":"#8caa93");
+      box(0,p.height-9,z-side*depth/2,deck.width,10,5,"#556c60");
+      box(0,p.height-5,side*deck.depth/2,deck.width,12,10,"#595f60");
+    }
     box(0, -23, 0, deck.width - 1, 16, deck.depth - 1, "#93643e");
     const count = Math.ceil(deck.depth / 14);
     const step = deck.depth / count;

@@ -1,3 +1,4 @@
+import {nearestFace,againstWall,follows} from "./geometryEdit";
 import {slab} from "./slab";
 import { ArrowDown,ArrowUp,ArrowLeft,ArrowRight,Copy,Trash2,Group,Ungroup } from "lucide-react";
 import { type Plan,type Point,type Item, clamp,dist,elevation } from "./model";
@@ -63,6 +64,7 @@ export function Multiple({p,save,select,notify,members}:{members:Member[]}&Edit)
     const id=next();
     for(const m of members){
       const f=entity(n,m); f.group=id;
+      if(!("w" in f)){delete f.uid;delete f.links}
       copies.push({type:m.type,i:result[m.type].length});
       if("kind" in f && "w" in f)result.items.push(f);else result.electrical.push(f);
     }
@@ -106,7 +108,8 @@ export function MarkEditor({p,i,change}:{p:Plan;i:number;change:(v:object)=>void
       onBlur={e=>{if(e.target.value.trim()&&e.target.value!==m.text)change({text:e.target.value.trim()})}}/></label>:<>
       <NumberField name="Länge (cm)" min={1} max={3000} v={l} set={n=>change({end:{x:m.x+n*(m.end.x-m.x)/l,y:m.y+n*(m.end.y-m.y)/l}})}/>
       <NumberField name="Versatz (cm)" min={-300} max={300} v={m.offset} set={offset=>change({offset})}/>
-      <p>Die Länge verschiebt nur den Endpunkt der Maßlinie. Wände bleiben unverändert.</p>
+      <label className="deckCheck"><input type="checkbox" checked={!m.free} onChange={e=>change({free:!e.target.checked})}/>An Bauteilen mitführen</label>
+      {!m.free&&<p>{Number(follows(p,m))+Number(follows(p,m.end))} von 2 Endpunkten verbunden. Griffe an Wand oder Öffnung ziehen.</p>}
     </>}
     <label className="deckCheck"><input type="checkbox" checked={m.print} onChange={e=>change({print:e.target.checked})}/>Im Grundriss-PDF zeigen</label>
     <p>Ziehe die Markierung oder einen ihrer beiden Griffe.</p>
@@ -133,6 +136,13 @@ export function ItemOptions({p,f,change}:{p:Plan;f:Item;change:(v:object)=>void}
         .sort((a,b)=>dist(f,a.b)-dist(f,b.b)).map(({b,i})=><option key={i} value={i}>{b.kind} · {i+1} ({Math.round(dist(f,b))} cm)</option>)}
     </select></label>
     <small>Position und Höhe werden einmalig übernommen. Zum gemeinsamen Verschieben gruppieren.</small>
+    <h3>Wandbindung</h3>
+    {(()=>{const face=nearestFace(p,f);
+      if(!face)return <small>Keine Wand in Reichweite.</small>;
+      return Math.abs(face.gap)<=3?<label className="deckCheck"><input type="checkbox" checked={!f.detached}
+        onChange={e=>change({detached:!e.target.checked})}/>Mit Wand {face.i+1} bewegen</label>:
+        <button className="list tint" onClick={()=>change({...againstWall(p,f),detached:false})}>An Wand {face.i+1} stellen</button>
+    })()}
     <h3>Material & Farbe</h3>
     <label className="field">Oberfläche<select aria-label="Oberfläche" value={f.surface??""} onChange={e=>change({surface:e.target.value||undefined})}>
       <option value="">Original</option>{["Holz","Stoff","Lack","Metall"].map(k=><option key={k}>{k}</option>)}

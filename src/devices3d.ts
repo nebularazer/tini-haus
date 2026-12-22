@@ -1,3 +1,4 @@
+import {isLamp,illuminated} from "./connections";
 import {deviceLayer} from "./Layers";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -139,7 +140,7 @@ export function devices3d(scene: T.Scene, plan: Plan) {
   const surfaces = (plan.electrical ?? []).map((pt, index) => {
     const key = JSON.stringify([pt.kind, pt.frame, pt.radio]);
     if (!layouts.has(key)) layouts.set(key, deviceGeometry(pt, plan.height));
-    const plate = new T.Mesh(layouts.get(key)!, pt.kind === "Deckenleuchte" ? finish.clone() : finish);
+    const plate = new T.Mesh(layouts.get(key)!, isLamp(pt) ? finish.clone() : finish);
     plate.userData.deviceIndex = index;
     plate.receiveShadow = true;
     const group=fixtures[deviceLayer(pt)];
@@ -153,8 +154,8 @@ export function devices3d(scene: T.Scene, plan: Plan) {
     surfaces.forEach(({ plate, cord }, i) => {
       const pt = p.electrical![i];
       const { overhead, center } = mountSize(pt, p.height);
-      if (pt.kind === "Deckenleuchte")
-        plate.material.emissive.setHex(pt.on === false ? 0 : 0xffe6bd);
+      if (isLamp(pt))
+        plate.material.emissive.setHex(illuminated(pt) ? 0xffe6bd : 0);
       if (cord) {
         cord.visible = center < p.height;
         cord.scale.y = p.height - center;
