@@ -1,3 +1,4 @@
+import {zipSync,strToU8,unzipSync,strFromU8} from "fflate";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -28,7 +29,40 @@ try {
   await page.goto(url);
   const click = (label) =>
     page.getByText(label, { exact: true }).first().click();
-  const plans = () => page.evaluate(() => JSON.parse(localStorage["tini-1"]));
+  async function plans(tab=page) {
+    await tab.locator('[aria-label="Lokal gespeichert"]').waitFor({state:"attached"});
+    return tab.evaluate(()=>new Promise((resolve,reject)=>{
+      const req=indexedDB.open("tini-projects");
+      req.onsuccess=()=>{
+        const db=req.result;
+        const tx=db.transaction(["state","projects"]);
+        const rows=tx.objectStore("projects").getAll(),index=tx.objectStore("state").get("index");
+        tx.oncomplete=()=>{
+          db.close();
+          const list=index.result.ids.map(id=>rows.result.find(p=>p.id===id)).filter(p=>!p.trashed);
+          resolve(JSON.parse(JSON.stringify(list.map(p=>p.plan))));
+        };
+        tx.onabort=()=>reject(tx.error);
+      };
+    }));
+  }
+  async function migrate(plan,legacy=false){
+    await page.evaluate(({plan,legacy})=>new Promise(resolve=>{
+      const req=indexedDB.open("tini-projects");
+      req.onsuccess=()=>{
+        const db=req.result;
+        const tx=db.transaction(["state","projects"],"readwrite");
+        tx.objectStore("projects").clear();tx.objectStore("state").clear();
+        tx.oncomplete=()=>{db.close();resolve(true)};
+      };
+      localStorage["tini-1"]=JSON.stringify([plan]);
+      localStorage["tini-active"]="0";
+      if(legacy)localStorage.removeItem("tini-garden-v3");
+      else localStorage["tini-garden-v3"]="1";
+    }),{plan,legacy});
+    await page.reload();
+    await page.locator(".project").waitFor();
+  }
   const pt = async (x, y) =>
     page.locator(".plan").evaluate(
       (el, [x, y]) => {
@@ -303,9 +337,7 @@ try {
   assert.ok((await readFile(join(dir, "plan.pdf"))).includes("10 A"));
   await click("Exportieren");
   await page.locator("input[type=file]").setInputFiles(join(dir, "tini.json"));
-  await page.waitForFunction(
-    () => JSON.parse(localStorage["tini-1"]).length === 2,
-  );
+  await page.locator(".menu").waitFor({state:"hidden"});
   assert.deepEqual((await plans())[1], edited);
   await page.reload();
   await click("3D-Ansicht");
@@ -443,17 +475,71 @@ try {
   await page.getByTitle("Teilung wechseln").click();
   assert.ok(await page.locator(".split .plan").isVisible());
   await click("Grundriss");
+  // A file share never embeds the private reference, coordinates or version history.
+  await page.getByRole("button",{name:"Teilen",exact:true}).click();
+  const zipDownload=page.waitForEvent("download");
+  await page.getByText(/Datei laden ·/).click();
+  const archive=await readFile(await (await zipDownload).path());
+  const transferred=JSON.parse(strFromU8(unzipSync(archive)["projekt.json"]));
+  assert.equal(transferred.plan.reference,undefined);
+  assert.equal(transferred.plan.latitude,undefined);
+  assert.deepEqual(transferred.plan.items,stacked.items);
+  await page.keyboard.press("Escape");
+  async function importProject(name,buffer){
+    await click("Exportieren");
+    await page.locator(".menu input[type=file]").setInputFiles({name,buffer,mimeType:"application/zip"});
+    await page.locator(".menu").waitFor({state:"hidden"});
+  }
+  await importProject("Projekt.tini.zip",archive);
+  assert.deepEqual((await plans()).at(-1),transferred.plan);
+  const xml=`<home wallHeight="265"><compass northDirection="1.5707963267948966"/>
+    <wall xStart="-50" yStart="30" xEnd="1850" yEnd="30" thickness="20"/>
+    <wall xStart="1850" yStart="30" xEnd="1850" yEnd="1030" thickness="20"/>
+    <wall xStart="1850" yStart="1030" xEnd="-50" yEnd="1030" thickness="20"/>
+    <wall xStart="-50" yStart="1030" xEnd="-50" yEnd="30" thickness="20"/>
+    <wall xStart="550" yStart="30" xEnd="550" yEnd="1030" thickness="12"/>
+    <room name="Studio" floorColor="FFAABBCC"><point x="0" y="60"/><point x="500" y="60"/><point x="500" y="700"/><point x="0" y="700"/></room>
+    <doorOrWindow name="Tür" x="550" y="500" angle="1.57079632679" width="90" height="210" depth="12"/>
+    <doorOrWindow name="Fenster" x="280" y="30" width="125" depth="20" height="110" elevation="80"/>
+    <pieceOfFurniture name="Kommode" x="700" y="200" width="180" depth="42" height="75"/>
+  </home>`;
+  await importProject("Familie.sh3d",Buffer.from(zipSync({"Home.xml":strToU8(xml)})));
+  await click("Als neues Projekt öffnen");
+  const imported=(await plans()).at(-1);
+  assert.equal(imported.walls.length,5);
+  assert.equal(imported.walls[0].end.x,1920);
+  assert.equal(imported.walls[1].end.y,1020);
+  assert.equal(imported.labels[0].floorColor,"#AABBCC");
+  assert.equal(imported.openings[0].wall,4);
+  assert.equal(imported.openings[1].s,80);
+  assert.equal(imported.items[0].x,760);
+  assert.equal(imported.north,90);
+  await click("Hauseinstellungen");
+  await page.getByLabel("Breite (cm)",{exact:true}).fill("2110");
+  await click("Bodenplatte ändern");
+  assert.equal((await plans()).at(-1).walls[0].end.x,2110);
+  await page.locator(".project").click();
+  await click("Projektverwaltung");
+  await click("Versionen");
+  await page.getByLabel("Versionsname").fill("Erste Fassung");
+  await click("Version speichern");
+  await page.locator(".versionRow").filter({hasText:"Erste Fassung"}).getByText("Als Kopie öffnen").click();
+  assert.ok((await plans()).at(-1).name.includes("Erste Fassung"));
+  await page.locator(".project").click();
+  await click("In den Papierkorb");
+  await page.locator(".project").click();
+  await click("Projektverwaltung");
+  await click("Papierkorb");
+  await click("Wiederherstellen");
+  assert.ok((await plans()).at(-1).name.includes("Erste Fassung"));
+  await page.locator(".library [title=Schließen]").click();
   const cabinet = { kind: "Schrank", x: 500, y: 380, r: 90, w: 100, d: 60, h: 210 };
   const collisionPlan = { ...blank,
     items: [cabinet, { ...cabinet, x: 612 }, { ...cabinet, x: 190, y: 85, w: 40, d: 40 },
       { ...cabinet, x: 900 }, { ...cabinet, x: 925, r: 45 }],
     openings: [{ wall: 0, at: 210, door: true, w: 100, h: 210, s: 0 }],
   };
-  await page.evaluate(plan => {
-    localStorage["tini-1"] = JSON.stringify([plan]);
-    localStorage["tini-active"] = "0";
-  }, collisionPlan);
-  await page.reload();
+  await migrate(collisionPlan);
   await click("Prüfen");
   const notices = await page.locator(".finding").allInnerTexts();
   for (const kind of ["Tür blockiert", "52 cm Abstand", "Überschneidung"])
@@ -461,12 +547,7 @@ try {
   await limit.fill("50");
   await limit.press("Enter");
   assert.equal(await page.locator(".finding").filter({ hasText: "52 cm Abstand" }).count(), 0);
-  await page.evaluate((draft) => {
-    localStorage.removeItem("tini-garden-v3");
-    localStorage.setItem("tini-1", JSON.stringify([draft]));
-  }, edited);
-  await page.reload();
-  await page.waitForFunction(() => localStorage.getItem("tini-garden-v3") === "1");
+  await migrate(edited,true);
   assert.deepEqual(await plans(), [base, edited]);
   const tablet = await browser.newPage({
     viewport: { width: 1024, height: 768 },
@@ -481,10 +562,7 @@ try {
   });
   await tablet.touchscreen.tap(x, y);
   await tablet.touchscreen.tap(x, y + 100);
-  await tablet.waitForFunction(
-    (n) => JSON.parse(localStorage["tini-1"])[0].walls.length === n,
-    base.walls.length + 1,
-  );
+  assert.equal((await plans(tablet))[0].walls.length,base.walls.length+1);
   await tablet.getByTitle("Elektro", { exact: true }).tap();
   await tablet.locator(".device").filter({ hasText: "Netzwerkdose" }).tap();
   await tablet.touchscreen.tap(x, y);
@@ -499,12 +577,9 @@ try {
     })),
   };
   for (const draft of [base, {...base, solar:true}, wireless, shaped, standard, blank, stacked, large]) {
-    await page.evaluate(draft => {
-      localStorage["tini-1"] = JSON.stringify([draft]);
-      localStorage["tini-active"] = "0";
-    }, draft);
-    await page.reload();
+    await migrate(draft);
     await page.getByRole("button", { name: "Teilen", exact: true }).click();
+    await click("Alternativ per Link");
     const link = await page.getByLabel("Freigabelink").inputValue();
     console.log("Share length", draft.name, link.length);
     assert.ok(link.startsWith(url + "#plan=1."));
@@ -515,7 +590,8 @@ try {
     assert.equal(recipient.url(), url);
     const { latitude, longitude, reference, ...shared } = draft;
     const copies = [draft, { ...shared, name: draft.name + " 2" }];
-    await recipient.waitForFunction(() => JSON.parse(localStorage["tini-1"]).length === 2);
+    await recipient.locator(".project").waitFor();
+    await plans(recipient);
     assert.deepEqual(await plans(), copies);
     await recipient.reload();
     await recipient.locator(".project").waitFor();

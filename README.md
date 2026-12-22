@@ -25,7 +25,7 @@ Für Pages aus einem privaten persönlichen Repository ist GitHub Pro erforderli
 
 ## Startvorlagen
 
-**Garten V3** startet mit einem offenen Wohnbereich, separater Speisekammer und gegenüberliegenden Türen zu Schlafzimmer und Bad. Der Garten liegt im Querformat links. Der Entwurf wurde von 16,02 × 8,20 m auf die feste Bodenplatte von 16,08 × 8,32 m übertragen. Möbel, Fenster und Sanitärobjekte sind Näherungen.
+**Garten V3** startet mit einem offenen Wohnbereich, separater Speisekammer und gegenüberliegenden Türen zu Schlafzimmer und Bad. Der Garten liegt im Querformat links. Der Entwurf wurde von 16,02 × 8,20 m auf die voreingestellte Bodenplatte von 16,08 × 8,32 m übertragen. Möbel, Fenster und Sanitärobjekte sind Näherungen.
 
 **Standard** enthält den ursprünglichen Grundriss.
 
@@ -55,11 +55,20 @@ In der 3D-Ansicht und im Rundgang sind **Schatten** standardmäßig aktiv. Datum
 
 Für weichere Übergänge in Ecken und unter Möbeln ergänzt der Planer die Sonnenschatten auf unterstützten Geräten durch Umgebungsverdeckung (GTAO). Diese Schattierung berücksichtigt die aktuell sichtbaren Oberflächen. Auf langsameren Geräten lässt sich die Darstellung über **Schatten** vereinfachen.
 
+## Projekte und Datenübernahme
+
+- **Entwurfsname → Projektverwaltung** zeigt Vorschaubilder, Suche, Kopien und Papierkorb. Unter **Versionen** speichert man benannte Stände des aktuellen Projekts. Bis zu zehn ältere Stände werden bei Änderungen automatisch gesichert, frühestens nach fünf Minuten erneut. Eine Version öffnet sich als neue Kopie.
+- Projekte werden in IndexedDB im aktuellen Browserprofil und unter der aktuellen Webadresse gespeichert. Bestehende Entwürfe aus dem alten Browserspeicher werden einmalig übernommen. Die alte Sammlung bleibt unverändert. Bei einem Konflikt mit einer zweiten Registerkarte den offenen Entwurf als JSON sichern, bevor die Seite neu geladen wird. Löschen der Browserdaten kann auch alle Versionen entfernen.
+- **Teilen → Datei laden** erzeugt eine komprimierte Kopie als `.tini.zip`. Die Datei direkt über **Projekt importieren** öffnen, ohne sie zu entpacken. Es werden weder Planvorlagen noch geografische Koordinaten oder frühere Versionen übertragen. Projektname, Hinweise, Objektnamen, Grundstücksform und Maße sind enthalten. Das Archiv ist nicht verschlüsselt.
+- **Projekt importieren → Sweet Home 3D** öffnet eine Vorschau für moderne SH3D-Dateien mit Home.xml. Eine Ebene auswählen und als eigenen Entwurf übernehmen. Die App liest gerade Wände, Öffnungen, Raumangaben, Bodenfarben und die Nordrichtung. Möbel erscheinen als benannte Platzhalter mit den Abmessungen und Positionen des Originals. Öffnungstypen werden geschätzt. Modelle, gebogene Wände, Texturen und Standort werden nicht übernommen.
+- Die rechteckige Platte wird beim Import aus den Außenmaßen berechnet. Einzüge, L-Formen und versetzte Außenwände können dadurch zusätzliche Wandabschnitte erhalten. Der Import zeigt Hinweise zu Auslassungen. Den Grundriss und die Zuordnung der Räume vor der Weiterarbeit kontrollieren.
+- **Hauseinstellungen → Bodenplatte** ändert Breite und Tiefe zwischen 2 und 50 m ohne Maßstabsänderung. Die obere linke Ecke bleibt fest. Angeschlossene Wandenden folgen der rechten und unteren Außenwand. Bei Verkleinerungen die Abstände der Einrichtung, Wandanschlüsse, Öffnungen und den Lageplan prüfen.
+
 ## Entwerfen und teilen
 
 - Über den Entwurfsnamen umbenennen, kopieren oder mit einer frischen Vorlage beginnen. Änderungen werden im Browser auf diesem Gerät gespeichert. Vor dem Löschen von Browserdaten eine Projektdatei sichern.
 - **Wand** zeichnet zwischen zwei Punkten. Die **Zone** trennt offene Bereiche rechnerisch. Das Magnetsymbol schaltet das 5-cm-Raster und das Einrasten an Wänden aus. Die freie Eingabe arbeitet in ganzen Zentimetern.
-- Eine Innenwand auswählen, ziehen oder über ihre Endpunkte ändern. Im Seitenbereich lassen sich die Koordinaten eingeben. Beim Löschen entfallen auch zugehörige Öffnungen. Die Außenkontur ist fest.
+- Eine Innenwand auswählen, ziehen oder über ihre Endpunkte ändern. Im Seitenbereich lassen sich die Koordinaten eingeben. Beim Löschen entfallen auch zugehörige Öffnungen. Breite und Tiefe der rechteckigen Bodenplatte sind unter **Hauseinstellungen** einstellbar.
 - Mit **Tür** oder **Fenster** auf eine Wand tippen. Danach Öffnung auswählen, entlang der Wand ziehen oder Maße eingeben. Der Abstand zur Öffnungsmitte beginnt am Wandanfang.
 - Möbel aus der Liste ziehen oder antippen und platzieren. Die Größe ist veränderbar. Über das Ebenensymbol Möbel oder Beschriftungen ausblenden, um verdeckte Objekte zu erreichen.
 - Einen Raum antippen, um den Namen und den Boden zu ändern. Raumgrenzen folgen den Wänden. Namen und Beläge sind an die Position der Beschriftung gebunden. Nach größeren Umbauten die Zuordnung prüfen.
@@ -75,14 +84,14 @@ Für weichere Übergänge in Ecken und unter Möbeln ergänzt der Planer die Son
 - **Stromstärke** erfasst bei Steckdosen, Kombirahmen mit Steckdose und Starkstrom optional die Ampere je Phase und die Phasenzahl für die PDF-Anschlussliste. Die Angabe gilt für den gesamten Elektropunkt. Leeren des Ampere-Felds entfernt beide Angaben. Die Absicherung legt der Elektrofachbetrieb fest.
 - **Wandposition** wird bei aktivem Einrasten bis 35 cm Entfernung auf die nächste passende Wandfläche gelegt. Dabei zählen die gewählte Seite und die Höhe von Türen und Fenstern. Frei platzierte Symbole behalten ihre Koordinaten. Die 3D-Vorschau projiziert sie auf die nächste geeignete Wandfläche. **An Wand setzen** übernimmt diese Position für Grundriss und PDF. Nach Wandänderungen die Zuordnung prüfen.
 - **Elektro → Kombirahmen** kombiniert 1–12 Einsätze in einer horizontalen oder vertikalen Reihe. Die Auswahl startet mit drei Steckdosen und einer Netzwerkdose. Reihenfolge mit den Pfeilen ändern, den Rahmen platzieren und danach jederzeit bearbeiten. Jalousie- und Markisenschalter stehen für Auf/Ab-Doppeltaster. Die Übersicht zeigt die Anzahl der Einsätze im Symbol, ab 220 % Zoom sind die Einsätze einzeln sichtbar. Im 3D-Modell sind die Maße angenähert. Die Anschlussliste im PDF enthält die Reihenfolge der Einsätze.
-- **Teilen → Link kopieren** speichert eine Momentaufnahme im Link. Wer ihn öffnet, erhält eine eigene lokale Kopie. Nach dem Einlesen entfernt die App die Plandaten aus der Adresszeile. Breiten- und Längengrad bleiben privat. Namen, Grundstücksumriss, Maße und übrige Einstellungen sind im Link lesbar. Für andere Geräte den Link auf der veröffentlichten Seite erstellen.
+- **Teilen → Alternativ per Link → Link kopieren** speichert eine Momentaufnahme im Link. Wer ihn öffnet, erhält eine eigene lokale Kopie. Nach dem Einlesen entfernt die App die Plandaten aus der Adresszeile. Breiten- und Längengrad bleiben privat. Namen, Grundstücksumriss, Maße und übrige Einstellungen sind im Link lesbar. Für andere Geräte den Link auf der veröffentlichten Seite erstellen.
 - Alle drei Vorlagen passen in 2.048 Zeichen. Ab 8.001 Zeichen warnt die App vor möglicher Kürzung durch andere Programme. Über 65.536 Zeichen bitte eine Projektdatei nutzen. Diese enthält auch die Standortkoordinaten.
 - **Exportieren → Projekt exportieren** speichert den aktuellen Entwurf als JSON. **Projekt importieren** fügt eine Kopie hinzu. Änderungen werden nicht zwischen Geräten synchronisiert.
 - **Grundriss als PDF** erzeugt einen möblierten Grundriss, einen Wandplan und Maßtabellen für Räume, Wände und Öffnungen. Bei vorhandenen Elektropunkten folgen ein nummerierter Elektroplan und die Anschlussliste. Auf A3 quer mit 100 % ohne Seitenanpassung drucken. Der Maßstab der ersten Seite hängt von der Terrassengröße ab. Den aufgedruckten Maßstab prüfen. Bei 1:50 muss der Kontrollbalken für 1 m genau 20 mm messen.
 
 ## Genauigkeit
 
-16,08 × 8,32 m sind vorgegeben. Die restliche Geometrie wurde aus einem Foto angenähert. Startwerte sind 32 cm Außenwand, 12 cm Innenwand, 250 cm lichte Raumhöhe und bei normalen Fenstern 90 cm Brüstung sowie 125 cm Fensterhöhe. Die Raumflächen sind geometrische Näherungen innerhalb der Wände und keine Wohnflächenberechnung nach WoFlV. Möbel, Durchgänge, Statik, Energiestandard und Genehmigungsfähigkeit werden nicht geprüft.
+Die Vorlagen starten mit 16,08 × 8,32 m. Die restliche Geometrie wurde aus einem Foto angenähert. Startwerte sind 32 cm Außenwand, 12 cm Innenwand, 250 cm lichte Raumhöhe und bei normalen Fenstern 90 cm Brüstung sowie 125 cm Fensterhöhe. Die Raumflächen sind geometrische Näherungen innerhalb der Wände und keine Wohnflächenberechnung nach WoFlV. Möbel, Durchgänge, Statik, Energiestandard und Genehmigungsfähigkeit werden nicht geprüft.
 
 Die [ScanHaus-Baubeschreibung](https://www.scanhaus.de/energie-ausstattung/bauleistungsbeschreibung) verweist für Anzahl und Abmessungen von Fenstern auf die technischen Zeichnungen. [Individuelle Änderungen](https://www.scanhaus.de/ihre-vorteile/individuelles-fertighaus-bauen) einschließlich Kosten direkt mit ScanHaus abgleichen.
 

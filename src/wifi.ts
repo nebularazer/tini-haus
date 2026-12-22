@@ -1,4 +1,5 @@
-import {W,H,clamp,project,radios,type Plan,type Electrical,type Point} from "./model";
+import {slab} from "./slab";
+import {clamp,project,radios,type Plan,type Electrical,type Point} from "./model";
 import {deckFor,deckRect} from "./deck";
 
 export const bands = [2.4,5,6];
@@ -57,6 +58,7 @@ export function receiver(p:Plan,points=accessPoints(p),height=120) {
 }
 
 export function coverage(p:Plan) {
+  const {W,H}=slab(p);
   const read=receiver(p);
   let good=0,total=0;
   for(let y=50;y<H-32;y+=40) for(let x=50;x<W-32;x+=40){
@@ -68,12 +70,14 @@ export function coverage(p:Plan) {
 
 // Greedily improve the weakest samples, giving the terrace half weight.
 export function suggest(p:Plan,count:number) {
+  const {W,H}=slab(p);
   const targets:Point[]=[];
-  for(let x=70;x<W-32;x+=90) for(let y=70;y<H-32;y+=90) targets.push({x,y});
-  const deck=deckFor(p),r=deckRect(deck);
+  const step=Math.max(1,Math.sqrt(W*H/1800000));
+  for(let x=70;x<W-32;x+=90*step) for(let y=70;y<H-32;y+=90*step) targets.push({x,y});
+  const deck=deckFor(p),r=deckRect(p,deck);
   if(deck.enabled) for(let x=55;x<r.w;x+=120) for(let y=55;y<r.h;y+=120) targets.push({x:x+r.x,y:y+r.y});
   const candidates:Electrical[]=[];
-  for(let x=100;x<W-60;x+=100) for(let y=80;y<H-60;y+=85){
+  for(let x=100;x<W-60;x+=100*step) for(let y=80;y<H-60;y+=85*step){
     const pt:Electrical={x,y,kind:"WLAN-Access-Point",note:""};
     if(p.walls.some(w=>!w.zone&&project(w,pt).d<w.t/2+20)) continue;
     if(p.electrical?.some(l=>l.kind==="Deckenleuchte"&&Math.hypot(x-l.x,y-l.y)<45)) continue;

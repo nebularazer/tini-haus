@@ -1,3 +1,7 @@
+import {resizeSlab,slab,validSlab} from "./slab";
+import {Gallery,ShareFile} from "./ProjectPanel";
+import {createProject,edited,loadLibrary,persist,revise,uniqueName,type Project,type Library} from "./projects";
+import type {Home} from "./sweetHome";
 import { WifiPlanner } from "./WifiPlanner";
 import {batch,ItemOptions,MarkEditor,Multiple} from "./Editing";
 import {Blueprint} from "./Blueprint";
@@ -121,7 +125,7 @@ const roomIcons: Record<string, typeof Sofa> = {
   Garderobe: Shirt,
   Flur: MoveRight,
 };
-const key = "tini-1";
+
 const blank: Plan = {
   ...original,
   name: "Leerer Grundriss",
@@ -132,25 +136,7 @@ const blank: Plan = {
   deck: { ...deckFor({ ...original, openings: [] }), enabled: false },
 };
 const templates = [garden, original, blank];
-const templateVersion = "tini-garden-v3";
-function read() {
-  try {
-    const saved: Plan[] = JSON.parse(localStorage.getItem(key)!) ?? [];
-    if (!saved.length) return { plans: [garden], active: 0 };
-    if (!localStorage.getItem(templateVersion)) {
-      // Only replace an untouched legacy default, never an edited draft.
-      const legacy = JSON.stringify({ ...original, name: "Entwurf 1" });
-      return {
-        plans: [garden, ...saved.filter((draft) => JSON.stringify(draft) !== legacy)],
-        active: 0,
-      };
-    }
-    const index = Number(localStorage.getItem("tini-active"));
-    return { plans: saved, active: saved[index] ? index : 0 };
-  } catch {
-    return { plans: [garden], active: 0 };
-  }
-}
+const ImportHome=lazy(()=>import("./ImportHome"));
 function Num({
   name,
   v,
@@ -246,16 +232,30 @@ function OpeningControls({ o, wall, change }: {
   </>;
 }
 
+function SlabForm({p,save}:Pick<Props,"p"|"save">){
+  const {W,H}=slab(p);
+  const [width,x]=useState(String(W)),[depth,y]=useState(String(H));
+  const valid=[+width,+depth].every(n=>n>=200&&n<=5000);
+  const next=valid?resizeSlab(p,+width,+depth):undefined;
+  return <form onSubmit={e=>{e.preventDefault();if(next)save(next)}}>
+    <h3>Bodenplatte</h3>
+    <p>Die obere linke Ecke bleibt fest. Angeschlossene Innenwände folgen den Außenwänden. Möbel bleiben an ihrer Position.</p>
+    <label className="field">Breite (cm)<input type="number" step="any" min={200} max={5000} value={width} onChange={e=>x(e.target.value)}/></label>
+    <label className="field">Tiefe (cm)<input type="number" step="any" min={200} max={5000} value={depth} onChange={e=>y(e.target.value)}/></label>
+    {next?<p>{fmt(+width*+depth/10000)} m²</p>:<p role="alert">{valid?"Zu klein für den Entwurf. Wände, Öffnungen, Terrasse und Objekte prüfen.":"Je Seite sind 2 bis 50 m möglich."}</p>}
+    <button className="active" disabled={!next||(+width===W&&+depth===H)}>Bodenplatte ändern</button>
+  </form>
+}
 function UnitControls({ p, save }: Pick<Props, "p" | "save">) {
   const u = p.outdoor, d = deckFor(p);
   function edit(fields: Partial<OutdoorUnit>) {
     const next = { ...defaultUnit, ...u, ...fields };
-    next.offset = Math.min(next.offset, span(next.side) - next.width);
+    next.offset = Math.min(next.offset, span(p,next.side) - next.width);
     save({ ...p, outdoor: next });
   }
   return <div className="deckControls">
     <label className="deckCheck"><input type="checkbox" checked={!!u}
-      onChange={e => save({ ...p, outdoor: e.target.checked ? defaultUnit : undefined })}/>Außengerät anzeigen</label>
+      onChange={e => save({ ...p, outdoor: e.target.checked ? {...defaultUnit,offset:Math.min(defaultUnit.offset,slab(p).H-defaultUnit.width)} : undefined })}/>Außengerät anzeigen</label>
     {u && <>
       <label className="field">Hausseite
         <select value={u.side} onChange={e => edit({ side: +e.target.value })}>
@@ -263,7 +263,7 @@ function UnitControls({ p, save }: Pick<Props, "p" | "save">) {
         </select>
       </label>
       <Num name={u.side % 2 ? "Von oben (cm)" : "Von links (cm)"} v={u.offset}
-        max={span(u.side) - u.width} set={offset => edit({ offset })}/>
+        max={span(p,u.side) - u.width} set={offset => edit({ offset })}/>
       <Num name="Wandabstand (cm)" v={u.gap} max={500} set={gap => edit({ gap })}/>
       <Num name="Breite (cm)" v={u.width} min={60} max={200} set={width => edit({ width })}/>
       <Num name="Tiefe (cm)" v={u.depth} min={30} max={100} set={depth => edit({ depth })}/>
@@ -279,8 +279,8 @@ function DeckControls({ p, save }: Pick<Props, "p" | "save">) {
   const d = deckFor(p);
   function edit(fields: Partial<Deck>) {
     const next = { ...d, ...fields };
-    next.width = Math.min(next.width, span(next.side));
-    next.offset = Math.min(next.offset, span(next.side) - next.width);
+    next.width = Math.min(next.width, span(p,next.side));
+    next.offset = Math.min(next.offset, span(p,next.side) - next.width);
     save({ ...p, deck: next });
   }
   return <div className="deckControls">
@@ -296,10 +296,10 @@ function DeckControls({ p, save }: Pick<Props, "p" | "save">) {
           {sides.map((side, i) => <option key={side} value={i}>{side}</option>)}
         </select>
       </label>
-      <Num name="Breite (cm)" v={d.width} min={80} max={span(d.side)} set={width => edit({ width })}/>
+      <Num name="Breite (cm)" v={d.width} min={80} max={span(p,d.side)} set={width => edit({ width })}/>
       <Num name="Tiefe (cm)" v={d.depth} min={60} max={800} set={depth => edit({ depth })}/>
       <Num name={d.side % 2 ? "Von oben (cm)" : "Von links (cm)"} v={d.offset}
-        max={span(d.side) - d.width} set={offset => edit({ offset })} />
+        max={span(p,d.side) - d.width} set={offset => edit({ offset })} />
       <p>Im Grundriss kannst du die Terrasse an der Hauswand entlangziehen.</p>
     </>}
   </div>;
@@ -328,6 +328,8 @@ function Side({
   save,
   close,
 }: { close: () => void } & Props) {
+
+  const {W,H}=slab(p);
   const i = sel?.i ?? 0,
     t = sel?.type,
     point = p.electrical?.[i],
@@ -344,7 +346,7 @@ function Side({
     if(t==="rooms")n.labels=structuredClone(p.labels);
     else if(t)Object.assign(n,{[t]:structuredClone(p[t])});
     if (t === "rooms") {
-      const l = { name: r.name, x: r.x, y: r.y, floor: r.floor, ...fields };
+      const l = { floorColor:r.floorColor,name: r.name, x: r.x, y: r.y, floor: r.floor, ...fields };
       if (r.id < 0) n.labels.push(l);
       else n.labels[r.id] = l;
     } else if (t) {
@@ -452,7 +454,7 @@ function Side({
             min={200}
             max={500}
           />
-          <p>Raumhöhe und Öffnungen mit ScanHaus abstimmen.</p>
+          <SlabForm key={W+"-"+H} p={p} save={save}/>
         </section>
       ) : tool === "Sonnenstand" ? (
         <section>
@@ -598,8 +600,8 @@ function Side({
               onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
               onBlur={e => e.target.value !== point.note && change({ note: e.target.value })}/>
           </label>
-          <Num name="X ab links (cm)" v={point.x} max={1608} set={x => change({ x })}/>
-          <Num name="Y ab oben (cm)" v={point.y} max={832} set={y => change({ y })}/>
+          <Num name="X ab links (cm)" v={point.x} max={W} set={x => change({ x })}/>
+          <Num name="Y ab oben (cm)" v={point.y} max={H} set={y => change({ y })}/>
           <button className="list" onClick={() => {
             if (point.frame) configure(point.frame);
             setTool("@" + point.kind, point.height);
@@ -637,7 +639,7 @@ function Side({
             t === "rooms"
               ? r.name
               : t === "items"
-                ? f.kind
+                ? f.sourceName??f.kind
                 : t === "walls"
                   ? i < 4
                     ? "Außenwand"
@@ -662,18 +664,19 @@ function Side({
               <h3>{fmt(r.area)} m²</h3>
               <RoomDimensions room={r}/>
               <h3>Bodenbelag</h3>
+              <label className="field">Bodenfarbe<input type="color" key={r.floorColor} defaultValue={r.floorColor??colors[r.floor]} onBlur={e=>{if(e.target.value!==(r.floorColor??colors[r.floor]))change({floorColor:e.target.value})}}/></label>
               {floors.map((name, j) => (
                 <button
                   className="list"
                   key={name}
-                  onClick={() => change({ floor: j })}
+                  onClick={() => change({ floor: j,floorColor:undefined })}
                 >
                   <span
                     className="sample"
                     style={{ backgroundColor: colors[j] }}
                   />
                   {name}
-                  {j === r.floor && <Check />}
+                  {!r.floorColor && j === r.floor && <Check />}
                 </button>
               ))}
               <p>Ziehe den Raumnamen, um die Beschriftung zu verschieben.</p>
@@ -704,7 +707,7 @@ function Side({
                       }
                       v={f[k]}
                       min={j < 3 ? 1 : j === 5 ? -360 : 0}
-                      max={[1000, 1000, 500, 1608, 832, 360][j]}
+                      max={[1000, 1000, 500, W, H, 360][j]}
                       set={(n) => change({ [k]: n })}
                     />
                   ))}
@@ -721,7 +724,7 @@ function Side({
                         ...p,
                         items: [
                           ...p.items,
-                          { ...f, group:undefined, x: Math.min(1608, f.x + 45) },
+                          { ...f, group:undefined, x: Math.min(W, f.x + 45) },
                         ],
                       });
                       select({ type: "items", i: p.items.length });
@@ -753,8 +756,7 @@ function Side({
                 </>
               ) : i < 4 ? (
                 <p>
-                  Die Bodenplatte ist auf 16,08 × 8,32 m festgelegt.
-                  Außenwandstärke ca. 32 cm.
+                  Bodenplatte {fmt(W/100)} × {fmt(H/100)} m · Außenwandstärke {v.t} cm. <button className="list" onClick={()=>setTool("Haus")}>Maße ändern</button>
                 </p>
               ) : (
                 <>
@@ -773,13 +775,13 @@ function Side({
                       <Num
                         name={"Start " + k.toUpperCase()}
                         v={v[k]}
-                        max={k === "x" ? 1608 : 832}
+                        max={k === "x" ? W : H}
                         set={(n) => change({ [k]: n })}
                       />
                       <Num
                         name={"Ende " + k.toUpperCase()}
                         v={v.end[k]}
-                        max={k === "x" ? 1608 : 832}
+                        max={k === "x" ? W : H}
                         set={(n) => change({ end: { ...v.end, [k]: n } })}
                       />
                     </React.Fragment>
@@ -802,14 +804,14 @@ function Side({
             alt="Bungalow · Illustration"
           />
           <section className="intro">
-            <h2>SH 105 B XXL</h2>
+            <h2>{W===1608&&H===832?"SH 105 B XXL":"Eigener Grundriss"}</h2>
             <div className="muted">
               <MapPin /> Bungalow · Erdgeschoss
             </div>
             <div className="facts">
               <div>
                 <small>Grundfläche</small>
-                <strong>133,79 m²</strong>
+                <strong>{fmt(W*H/10000)} m²</strong>
               </div>
               <div>
                 <small>Raumhöhe</small>
@@ -891,7 +893,8 @@ function ShareMenu({ p }: { p: Plan }) {
   }
   return (
     <>
-      <strong>Entwurf teilen</strong>
+      <ShareFile p={p}/>
+      <details className="deckDetails"><summary>Alternativ per Link</summary>
       <p>Wer den Link hat, erhält eine eigene Kopie des Entwurfs einschließlich Grundstücksform und Maßen. Standortkoordinaten und Planvorlagen bleiben privat. Hinweise sind enthalten.</p>
       {link && <>
         <input ref={input} aria-label="Freigabelink" readOnly value={link}
@@ -900,11 +903,18 @@ function ShareMenu({ p }: { p: Plan }) {
           " · Manche Apps kürzen lange Links. Bei Problemen das Projekt exportieren."}</small>
         <button className="export" onClick={copy}><Copy />Link kopieren</button>
       </>}
-      <span role="status">{status || (!link && "Link wird erstellt …")}</span>
+      <span role="status">{status || (!link && "Link wird erstellt …")}</span></details>
     </>
   );
 }
-function App() {
+function App({initial,temporary}:{initial:Library;temporary:boolean}) {
+  const [library,setLibrary]=useState(initial);
+  const [gallery,showGallery]=useState(false),[home,review]=useState<Home>();
+  const entries=library.projects.filter(p=>!p.trashed);
+  const current=entries.find(p=>p.id===library.active)??entries[0];
+  const idx=entries.indexOf(current),all=entries.map(e=>e.plan),p=current.plan;
+  const previous=React.useRef(library);
+  const [failure,failed]=useState(temporary);
   const [multi,toggle]=useState(false),[split,divide]=useState(50),[columns,layout]=useState(innerWidth>1400);
   function toggleMulti(){
     T("Auswahl");
@@ -914,10 +924,6 @@ function App() {
   }
   const [placementHeight, setPlacementHeight] = useState<number>();
   const [frameConfig, configure] = useState(defaultFrame);
-  const [initial] = useState(read),
-    [all, setAll] = useState(initial.plans),
-    [idx, I] = useState(initial.active),
-    p = all[idx];
   const [past, U] = useState<Plan[]>([]),
     [future, F] = useState<Plan[]>([]),
     [mode, M] = useState(0),
@@ -936,16 +942,21 @@ function App() {
       return inspectPlan(p).filter(w => sel.type === "items" ? w.item === sel.i || w.other === sel.i : w.opening === sel.i);
     return [];
   }, [p, checking, sel]);
-  useEffect(() => {
-    try {
-      localStorage.setItem(key, JSON.stringify(all));
-      localStorage.setItem("tini-active", String(idx));
-      localStorage.setItem(templateVersion, "1");
-      O(true);
-    } catch {
-      O(false);
-    }
-  }, [all, idx]);
+  useEffect(()=>{
+    const before=previous.current;
+    if(before===library||temporary||failure)return;
+    previous.current=library;
+    O(false);
+    persist(before,library).then(()=>{
+      if(previous.current===library)O(true);
+    }).catch(()=>failed(true));
+  },[library,temporary,failure]);
+  useEffect(()=>{
+    if(ok&&!failure)return;
+    function warn(e:BeforeUnloadEvent){e.preventDefault();e.returnValue=true}
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[ok,failure]);
   useEffect(() => {
     const id = setTimeout(() => N(""), 3400);
     return () => clearTimeout(id);
@@ -966,8 +977,14 @@ function App() {
     if (t.startsWith("Prüfen") || ["Messen","Hinweis","Planvorlage","Möbel", "Haus", "Sonnenstand", "Terrasse", "Außengerät", "Deckenlicht", "Elektro", "Rahmen"].includes(t)) D(true);
     else if (innerWidth <= 1050) D(false);
   }
+  function modify(row:Project){
+    const projects=library.projects.map(v=>v.id===row.id?row:v);
+    const active=row.trashed&&row.id===current.id?projects.find(p=>!p.trashed)!.id:current.id;
+    setLibrary({projects,active});
+    if(active!==current.id)resetEditor();
+  }
   function update(n: Plan) {
-    setAll(all.map((v, i) => (i === idx ? n : v)));
+    modify(edited(current,n));
   }
   function save(n: Plan) {
     if (
@@ -977,7 +994,8 @@ function App() {
       n.openings.length > 300
     )
       return N("Maximale Projektgröße erreicht.");
-    if(n.marks?.some(m=>Math.hypot(m.x-m.end.x,m.y-m.end.y)<.01||[m,m.end].some(v=>v.x< -1000||v.x>2608||v.y< -1000||v.y>1832)))return N("Markierung liegt außerhalb des Zeichenbereichs oder ist zu kurz.");
+    if(n.marks?.some(m=>Math.hypot(m.x-m.end.x,m.y-m.end.y)<.01||[m,m.end].some(v=>v.x< -1000||v.x>slab(n).W+1000||v.y< -1000||v.y>slab(n).H+1000)))return N("Markierung liegt außerhalb des Zeichenbereichs oder ist zu kurz.");
+    if(!validSlab(n))return N("Objekt liegt außerhalb der Bodenplatte.");
     if (!fits(n))
       return N("Öffnung passt nicht. Höhe, Abstand und Breite prüfen.");
     if (sel?.type === "rooms" && rs[sel.i] && n.labels !== p.labels) {
@@ -997,22 +1015,24 @@ function App() {
     F(back ? [...future, p] : future.slice(0, -1));
     select();
   }
-  function switchTo(i: number, n?: Plan) {
-    if (n) setAll([...all, n]);
-    I(i);
+  function resetEditor(){
     select();
     G("");toggle(false);
     U([]);
     F([]);
     M(0);
   }
+  function activate(id:string){
+    setLibrary({...library,active:id});
+    showGallery(false);resetEditor();
+  }
+  function addPlan(plan:Plan,rename=true){
+    const row=createProject(rename?{...plan,name:uniqueName(all,plan.name)}:plan);
+    setLibrary({projects:[...library.projects,row],active:row.id});
+    showGallery(false);review(undefined);resetEditor();
+  }
   const addShared = React.useEffectEvent((plan: Plan) => {
-    let name = plan.name;
-    for (let n = 2; all.some(v => v.name === name); n++) {
-      const suffix = " " + n;
-      name = plan.name.slice(0, 80 - suffix.length) + suffix;
-    }
-    switchTo(all.length, { ...plan, name });
+    addPlan(plan);
     N("Geteilter Entwurf als Kopie geöffnet.");
   });
   useEffect(() => {
@@ -1087,10 +1107,10 @@ function App() {
             {p.name}
             <ChevronDown />
           </button>
-          {ok ? (
+          {ok&&!failure ? (
             <CloudCheck className="cloud" aria-label="Lokal gespeichert" />
           ) : (
-            <TriangleAlert />
+            <TriangleAlert aria-label="Nicht gespeichert"/>
           )}
         </div>
         <nav>
@@ -1146,25 +1166,26 @@ function App() {
           <div className={"menu float " + menu}>
             {menu === "share" ? <ShareMenu p={p} /> : menu === "projects" ? (
               <>
+                <button className="tint" onClick={()=>{G("");showGallery(true)}}><LayoutDashboard/>Projektverwaltung</button>
                 <input
                   aria-label="Entwurfsname"
                   defaultValue={p.name}
-                  maxLength={28}
+                  maxLength={80}
                   onBlur={(e) =>
                     e.target.value.trim() &&
                     save({ ...p, name: e.target.value.trim() })
                   }
                   onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                 />
-                {all.map((v, i) => (
-                  <button key={i} onClick={() => switchTo(i)}>
+                {all.slice(0,5).map((v, i) => (
+                  <button key={i} onClick={() => activate(entries[i].id)}>
                     {v.name}
                     {idx === i && <Check />}
                   </button>
                 ))}
                 <button
                   onClick={() =>
-                    switchTo(all.length, {
+                    addPlan({
                       ...p,
                       name: p.name.slice(0, 22) + " Kopie",
                     })
@@ -1176,10 +1197,7 @@ function App() {
                 <small className="templateTitle">Neu aus Vorlage</small>
                 {templates.map((template) => (
                   <button key={template.name} onClick={() => {
-                    let name = template.name;
-                    for (let n = 2; all.some((draft) => draft.name === name); n++)
-                      name = template.name + " " + n;
-                    switchTo(all.length, { ...template, name });
+                    addPlan(template);
                   }}>
                     <Plus />{template.name}
                   </button>
@@ -1187,14 +1205,12 @@ function App() {
                 {all.length > 1 && (
                   <button
                     onClick={() => {
-                      if (confirm("Diesen Entwurf löschen?")) {
-                        setAll(all.filter((_, i) => idx !== i));
-                        switchTo(0);
-                      }
+                      modify(revise(current,{trashed:true}));
+                      N("Im Papierkorb der Projektverwaltung.");
                     }}
                   >
                     <Trash2 />
-                    Entwurf löschen
+                    In den Papierkorb
                   </button>
                 )}
               </>
@@ -1227,21 +1243,22 @@ function App() {
             )}
             {menu !== "share" && <label className="upload">
               <FileUp />
-              Projekt importieren
+              <span>Projekt importieren<small>JSON · Tini ZIP · Sweet Home 3D</small></span>
               <input
                 hidden
                 type="file"
-                accept=".json"
+                accept=".json,.sh3d,.sh3x,.zip"
                 onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
                   try {
-                    switchTo(
-                      all.length,
-                      await (await import("./files")).parse(file),
-                    );
-                  } catch {
-                    N("Ungültige Projektdatei. Bitte Tini-Haus-JSON wählen.");
+                    if(/\.sh3[dx]$/i.test(file.name)){
+                      review(await (await import("./sweetHome")).readHome(file));
+                    }else{
+                      addPlan(await (await import("./files")).parse(file),false);
+                    }
+                  } catch(err) {
+                    N(/\.sh3[dx]$/i.test(file.name)?(err as Error).message:"Ungültige Projektdatei. Bitte JSON, .tini.zip oder .sh3d wählen.");
                   }
                   G("");
                 }}
@@ -1286,14 +1303,26 @@ function App() {
             <Scene selectItem={i=>{
               const m={type:"items" as const,i},group=batch(p,[m]);
               select(group?.members&&group.members.length>1?group:m);
-            }} key={idx} p={p} rs={rs} save={save} walk={mode===2}/>
+            }} key={current.id} p={p} rs={rs} save={save} walk={mode===2}/>
           </Suspense>}
         </div>
         {side && <Side {...props} close={() => D(false)} />}
       </main>
+      {failure&&<div role="alert" className="storageError">Nicht gespeichert. {temporary?"Lokale Projekte konnten nicht geladen werden.":"Speicherfehler oder gleichzeitige Bearbeitung."} Bitte als JSON sichern und neu laden.</div>}
+      {gallery&&<Gallery projects={library.projects} current={current} close={()=>showGallery(false)}
+        activate={activate} modify={modify} copy={addPlan}
+        discard={id=>setLibrary({...library,projects:library.projects.filter(v=>v.id!==id)})}/>}
+      {home&&<Suspense fallback={<div className="toast">Import wird vorbereitet …</div>}>
+        <ImportHome home={home} blank={blank} close={()=>review(undefined)} add={addPlan}/>
+      </Suspense>}
       {wifi && <WifiPlanner plan={p} rs={rs} save={next=>{select();save(next)}} close={()=>showWifi(false)}/>}
       {msg && <div className="toast">{msg}</div>}
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root=createRoot(document.getElementById("root")!);
+root.render(<p>Projekte werden geladen …</p>);
+loadLibrary().then(initial=>root.render(<App initial={initial} temporary={false}/>)).catch(()=>{
+  const row=createProject(garden);
+  root.render(<App initial={{projects:[row],active:row.id}} temporary/>);
+});

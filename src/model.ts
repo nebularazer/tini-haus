@@ -27,6 +27,7 @@ export type Opening = {
 };
 export type Item = Point & {
   surface?: "Holz"|"Stoff"|"Lack"|"Metall"; lift?: number; finish?: string; group?: number;
+  sourceName?:string;
   hood?: boolean;
   kind: string;
   w: number;
@@ -34,7 +35,7 @@ export type Item = Point & {
   h: number;
   r: number;
 };
-export type Label = Point & { name: string; floor: number };
+export type Label = Point & { name: string; floor: number; floorColor?:string };
 export const moduleKinds = [
   "Steckdose", "Doppelsteckdose", "Netzwerkdose", "Lichtschalter", "Doppelschalter",
   "Jalousieschalter", "Markisenschalter", "TV-Dose", "USB-Steckdose", "Dimmer", "Taster",
@@ -88,7 +89,7 @@ export type Plan = {
   date: string;
   time: number;
 };
-export const W = 1608,
+const W = 1608,
   H = 832;
 export const floors = [
   "Eiche natur",
@@ -109,6 +110,7 @@ export const colors = [
   "#c9d1c0",
 ];
 export const catalog: Record<string, number[]> = {
+  Platzhalter: [60,60,80],
   Liege: [72, 187, 35],
   Sofa: [235, 95, 78],
   Sessel: [85, 82, 75],

@@ -11,6 +11,8 @@ export function Furniture({ f }: { f: Item }) {
     linen = "#ebe9df";
   function draw() {
     switch (k) {
+      case "Platzhalter":
+        return <>{box(0,0,w,d,"#dbe3dc")}<path d={`M0 0L${w} ${d} M0 ${d}L${w} 0`} opacity=".35"/></>;
       case "Pflanze":
         return (
           <g strokeWidth=".55" stroke="#5d7852">

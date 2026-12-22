@@ -1,5 +1,6 @@
+import {slab} from "./slab";
 import { deckFurniture, deckFor, deckRect, bounds, unitPosition } from "./deck";
-import { elevation, isEntrance, doorColors, doorFinish, hasBlind, flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
+import { elevation, isEntrance, doorColors, doorFinish, hasBlind, flipped, doubleLeaf, sashType, angle, len, colors, fmt, type Plan, type Point } from "./model";
 import { Marker } from "./Electrical";
 import { roomSize, type Room } from "./rooms";
 import { Furniture } from "./Furniture";
@@ -81,9 +82,11 @@ export function Drawing({
   overlay?: React.ReactNode;
   unitSelected?: boolean;
 }) {
+
+  const {W,H}=slab(p);
   const active = (type: string, i: number) => (sel?.type === type && sel.i === i) || !!sel?.members?.some(m=>m.type===type&&m.i===i);
-  const deck = deckFor(p), rect = deckRect(deck), frame = bounds(deck, p.outdoor);
-  const unit = p.outdoor, pos = unit && unitPosition(unit);
+  const deck = deckFor(p), rect = deckRect(p,deck), frame = bounds(p,deck, p.outdoor);
+  const unit = p.outdoor, pos = unit && unitPosition(p,unit);
   const stack = p.items.map((f, i) => ({ f, i })).sort((a, b) => elevation(p.items,a.f)+a.f.h - elevation(p.items,b.f)-b.f.h);
   const selected = sel?.type === "walls" ? p.walls[sel.i] : null;
   return (
@@ -147,7 +150,7 @@ export function Drawing({
           <rect width={rect.w} height={rect.h} fill="url(#boards)"
             stroke={deckSelected ? green : "#956c46"} strokeWidth={deckSelected ? 7 : 3} />
           <rect x={6} y={6} width={rect.w - 12} height={rect.h - 12} fill="none" stroke="#936640" strokeWidth="2"/>
-          {furn && deckFurniture(deck).map((f,i)=><g key={i} pointerEvents="none"
+          {furn && deckFurniture(p,deck).map((f,i)=><g key={i} pointerEvents="none"
             transform={`translate(${f.x-rect.x} ${f.y-rect.y}) rotate(${f.r})`}><Furniture f={f}/></g>)}
           {(names || dims) && (
             <g transform={`translate(${rect.w / 2} ${rect.h / 2}) scale(${Math.min(1, rect.w / 180, rect.h / 80)})`} textAnchor="middle">
@@ -178,7 +181,7 @@ export function Drawing({
           key={i}
           data-hit={"rooms " + i}
           d={r.poly.map((ring) => "M" + ring.join("L") + "Z").join("")}
-          fill={"url(#floor" + r.floor + ")"}
+          fill={r.floorColor??"url(#floor" + r.floor + ")"}
           stroke={active("rooms", i) ? green : "none"}
           strokeWidth={10}
         />

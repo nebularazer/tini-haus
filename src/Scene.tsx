@@ -1,3 +1,4 @@
+import {slab} from "./slab";
 import { receiver, bandName } from "./wifi";
 import { parcel, housePoint } from "./parcel";
 import { bounds, deckFor, deckRect } from "./deck";
@@ -56,6 +57,8 @@ export default function Scene({
   rs: Room[];
   walk: boolean;
 }) {
+
+  const {W,H}=slab(p);
   const choose=useRef(selectItem);choose.current=selectItem;
   const quick = useRef((_: boolean) => {});
   const [fast, setFast] = useState(true);
@@ -106,7 +109,7 @@ export default function Scene({
     }
     const { scene, openDoors, setWindows, solar: panels } = world(p, rs, walk, site, roof);
     const deck = deckFor(p);
-    const footprint = bounds(deck, p.outdoor);
+    const footprint = bounds(p,deck, p.outdoor);
     const move = devices3d(scene, p);
     move(p);
     const daylightField = daylightMap(p, rs, scene);
@@ -249,7 +252,7 @@ export default function Scene({
       } else {
         // Find an open starting point in the living area for both templates.
         const living = rs.find((r) => r.name === "Wohnen & Essen");
-        camera.position.set(living?.x ?? 668, 160, living?.y ?? 343);
+        camera.position.set(living?.x ?? rs[0]?.x ?? W/2, 160, living?.y ?? rs[0]?.y ?? H/2);
         yaw = 1.09;
         pitch = -0.2;
       }
@@ -262,13 +265,13 @@ export default function Scene({
     }
     jump.current = (r) => {
       if (r === "deck") {
-        const rect = deckRect(deck);
+        const rect = deckRect(p,deck);
         camera.position.set(rect.x + rect.w / 2, 160, rect.y + rect.h / 2);
         yaw = [Math.PI, Math.PI / 2, 0, -Math.PI / 2][deck.side];
         pitch = -0.5;
       } else if (r) {
         camera.position.set(r.x, 160, r.y);
-        yaw = Math.atan2(r.x - 804, r.y - 416);
+        yaw = Math.atan2(r.x - W/2, r.y - H/2);
         pitch = -0.18;
         // Look along a straight route through two facing interior doors.
         const doors = p.openings.filter(o => o.door && o.wall >= 4 && !o.style);
@@ -294,7 +297,7 @@ export default function Scene({
           }
         }
       } else {
-        camera.position.set(804, 160, 1360);
+        camera.position.set(W/2, 160, H+528);
         yaw = 0;
         pitch = 0.07;
       }

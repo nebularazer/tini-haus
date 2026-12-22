@@ -6,9 +6,9 @@ const prefix = "#plan=1.";
 // The column order is part of link format 1. Omitted optional fields become null.
 const columns = {
   walls: ["x", "y", "end", "t", "zone", "material"],
-  items: ["kind", "x", "y", "w", "d", "h", "r", "hood", "lift", "finish", "group", "surface"],
+  items: ["kind", "x", "y", "w", "d", "h", "r", "hood", "lift", "finish", "group", "surface","sourceName"],
   openings: ["wall", "at", "w", "h", "s", "door", "flip", "style", "hingeRight", "sash", "blind", "blindClosed", "finish", "frosted"],
-  labels: ["name", "x", "y", "floor"],
+  labels: ["name", "x", "y", "floor","floorColor"],
 } as const;
 
 // Append only. Existing links store the names directly.
@@ -23,7 +23,7 @@ export async function shareLink(p: Plan) {
   const compact: Record<string, unknown> = { ...data };
   for (const [key, fields] of Object.entries(columns)) {
     const rows: Record<string, unknown>[] = data[key as keyof typeof columns];
-    compact[key] = rows.map(row => fields.slice(0,key==="items" && !row.surface && !row.group && !row.finish && row.lift==null ? 8 : fields.length).map(field => {
+    compact[key] = rows.map(row => fields.slice(0,key==="labels"&&!row.floorColor?4:key==="items" && !row.sourceName && !row.surface && !row.group && !row.finish && row.lift==null ? 8 : fields.length).map(field => {
       if (key === "items" && field === "kind") {
         const id = itemNames.indexOf(String(row.kind));
         if (id >= 0) return id;
@@ -87,7 +87,7 @@ export async function readLink(hash: string) {
     plan[key] = plan[key].map((row: unknown) => {
       // Earlier links predate blinds and the extractor hood.
       if (!Array.isArray(row) || (row.length !== fields.length &&
-          !(key === "walls" && row.length === 5) && !(key === "openings" && [10, 12, 13].includes(row.length)) && !(key === "items" && [7,8].includes(row.length)))) throw Error();
+          !(key === "walls" && row.length === 5) && !(key === "openings" && [10, 12, 13].includes(row.length)) && !(key === "labels" && row.length===4) && !(key === "items" && [7,8,12].includes(row.length)))) throw Error();
       if (key === "items" && typeof row[0] === "number") row[0] = itemNames[row[0]];
       return Object.fromEntries(fields.map((field, i) => [field, row[i] ?? undefined]));
     });

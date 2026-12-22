@@ -1,4 +1,5 @@
-import { H, W, dist, type Plan, type Point } from "./model";
+import {slab} from "./slab";
+import { dist, type Plan, type Point } from "./model";
 
 // Site coordinates are metres, across and along the plot. The house plan
 // remains in centimetres so moving the slab never moves individual walls.
@@ -31,10 +32,12 @@ export function validParcel(points: Point[]) {
   });
 }
 export function housePoint(p: Plan, pt: Point) {
+  const {W,H}=slab(p);
   const x = pt.x+p.side, y = pt.y-p.offset, a = (90+(p.turn??0))*Math.PI/180;
   return {x: W/2+100*(x*Math.cos(a)+y*Math.sin(a)), y:H/2+100*(y*Math.cos(a)-x*Math.sin(a))};
 }
 export function outside(p: Plan, points: Point[]) {
+  const {W,H}=slab(p);
   const local = points.map(q=>housePoint(p,q));
   // Check for a boundary crossing the open rectangle, including concave plots.
   let inside = false;

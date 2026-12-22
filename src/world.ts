@@ -1,3 +1,4 @@
+import {slab} from "./slab";
 import { basin } from "./basin";
 import { parcel, housePoint } from "./parcel";
 import { blindMesh } from "./blindMesh";
@@ -5,7 +6,7 @@ import { deckFurniture, deckFor, deckRect, unitPosition } from "./deck";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { doorColors, doorFinish, isEntrance, elevation, hasBlind, W, H, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
+import { doorColors, doorFinish, isEntrance, elevation, hasBlind, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
 import type { Room } from "./rooms";
 export function world(
   p: Plan,
@@ -14,6 +15,8 @@ export function world(
   site: boolean,
   roof: boolean,
 ) {
+
+  const {W,H}=slab(p);
   const scene = new T.Scene();
   scene.background = new T.Color(walk || site ? "#c5deea" : "#e9ede6");
   scene.fog = new T.FogExp2(scene.background, walk ? 0.0002 : 0.000032);
@@ -104,7 +107,7 @@ export function world(
   box(W / 2, -22, H / 2, W, 22, H, "#bbb3a5");
   const deck = deckFor(p);
   if (deck.enabled) {
-    const { x, y, w, h } = deckRect(deck);
+    const { x, y, w, h } = deckRect(p,deck);
     origin(x + w / 2, y + h / 2, deck.side % 2 ? Math.PI / 2 : 0);
     box(0, -23, 0, deck.width - 1, 16, deck.depth - 1, "#93643e");
     const count = Math.ceil(deck.depth / 14);
@@ -131,7 +134,7 @@ export function world(
   const textures = new Map<number, T.CanvasTexture>();
   for (const r of rooms) {
     const f = r.floor;
-    if (!textures.has(f)) {
+    if (!r.floorColor&&!textures.has(f)) {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 1024;
       const c = canvas.getContext("2d")!;
@@ -177,7 +180,7 @@ export function world(
     shape.holes = paths.slice(1).map((a) => new T.Path(a));
     const mesh = new T.Mesh(
       new T.ShapeGeometry(shape).rotateX(-Math.PI / 2),
-      new T.MeshStandardMaterial({ map: textures.get(f) }),
+      new T.MeshStandardMaterial(r.floorColor?{color:r.floorColor}:{map:textures.get(f)}),
     );
     mesh.position.y = 0.6;
     mesh.receiveShadow = true;
@@ -319,7 +322,7 @@ export function world(
   });
   const counters = p.items.filter(f => f.kind === "Küchenzeile");
   const sinks = p.items.filter(f => f.kind === "Spüle");
-  for (const f of [...p.items,...deckFurniture(deck)]) {
+  for (const f of [...p.items,...deckFurniture(p,deck)]) {
     itemIndex=p.items.indexOf(f);surface=f.surface;
     lift=elevation(p.items,f);
     finish=f.finish;
@@ -338,6 +341,7 @@ export function world(
           box(x * w * inset, 0.6, z * d * inset, 5, top, 5, dark);
     };
     switch (k) {
+      case "Platzhalter":box(0,0,0,w,h,d,"#c6cfc6");break;
       case "Liege":
         legs(26);
         box(0,24,0,w,5,d,wood,2);
@@ -589,7 +593,7 @@ export function world(
   origin();
 
   if (p.outdoor) {
-    const u = p.outdoor, pos = unitPosition(u);
+    const u = p.outdoor, pos = unitPosition(p,u);
     origin(pos.x, pos.y, pos.rotation * Math.PI / 180);
     const w = u.width, h = u.height, d = u.depth;
     const steel = "#c8cfcd", charcoal = "#394248", base = -12;
@@ -624,8 +628,8 @@ export function world(
   if (roof) {
     // Equal pitches on all four sides. Dimensions are illustrative, in cm.
     const overhang = 55;
-    const run = H / 2 + overhang;
-    const rise = 205;
+    const run = Math.min(W,H)/2+overhang;
+    const rise = run*205/471;
     const eave = p.height + 13;
     const width = W + 2 * overhang;
     const depth = H + 2 * overhang;
@@ -675,11 +679,11 @@ export function world(
       add(tile, "#3b4249", mid.x, mid.y, mid.z);
     }
     hips.forEach((point, i) => cap(point, ridge[i]));
-    cap(ridge[0], ridge[1]);
+    if(W!==H)cap(ridge[0],ridge[W>H?1:3]);
 
     // Clad flue just below the ridge, with flashing, cap and terminal.
     const slate = "#323b43", zinc = "#a8afb1";
-    const flue = H/2+65, peak = eave+rise;
+    const flue = Math.min(H/2+65,W/2), peak = eave+rise;
     box(flue, peak-32, H/2, 45, 99, 50, slate);
     for (let y=3; y<66; y+=12) box(flue,peak+y,H/2,46,1,51,"#47515b");
     box(flue, peak+67, H/2, 52, 5, 57, zinc);
@@ -690,8 +694,10 @@ export function world(
     const pitch = Math.atan2(rise,run);
     batch = [];
     for (const sign of [-1,1]) {
-      transform.makeRotationX(sign*pitch).setPosition(W/2,peak,H/2);
-      for (const [distance,count] of [[145,6],[325,9]]) {
+      transform.makeRotationY(W>=H?0:Math.PI/2).multiply(new T.Matrix4().makeRotationX(sign*pitch)).setPosition(W/2,peak,H/2);
+      for (const [distance,limit] of [[145,6],[325,9]]) {
+        if(distance+92>Math.hypot(run,rise))continue;
+        const count=Math.min(limit,Math.floor((Math.abs(W-H)+2*(distance-95)*Math.cos(pitch))/114));
         for (let j=0; j<count; j++) {
           const x = (j-(count-1)/2)*114, z = sign*distance;
           box(x,8,z,111,4,176,"#68727b");
@@ -703,7 +709,7 @@ export function world(
         }
       }
     }
-    addLeaves(solar,batch);
+    if(batch.length)addLeaves(solar,batch);
     batch = parts;
 
     // Open zinc channel with a folded back, rounded trough and rolled lip.
@@ -745,13 +751,13 @@ export function world(
       function drain(inlet: T.Vector3) {
         const bend = inlet.clone();
         bend.y -= 17;
-        const top = new T.Vector3(inlet.x,bend.y-25,sign*23);
+        const top = new T.Vector3(inlet.x,bend.y-25,sign*(wall.t/2+7));
         add(new T.CylinderGeometry(8,4.6,9,12),zinc,inlet.x,inlet.y-8,inlet.z);
         pipe(inlet,bend,4.5);
         pipe(bend,top,4.5);
         pipe(top,new T.Vector3(top.x,-21,top.z),4.5);
         for (const joint of [bend,top]) ball(joint.x,joint.y,joint.z,4.7,4.7,4.7,zinc);
-        for (const y of [22, top.y-15]) box(top.x,y,sign*21,10,3,13,"#80888a");
+        for (const y of [22, top.y-15]) box(top.x,y,sign*(wall.t/2+5),10,3,13,"#80888a");
       }
       let start = -overhang-3;
       for (const o of p.openings.filter(o=>o.wall===i && isEntrance(o)).sort((a,b)=>a.at-b.at)) {

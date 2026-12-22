@@ -1,4 +1,5 @@
-import { H, W, item, clamp, type Plan } from "./model";
+import {slab} from "./slab";
+import { item, clamp, type Plan } from "./model";
 
 export type Deck = {
   enabled: boolean;
@@ -10,7 +11,7 @@ export type Deck = {
 };
 
 export const sides = ["Oben", "Rechts", "Unten", "Links"];
-export const span = (side: number) => side % 2 ? H : W;
+export const span = (p:Plan,side: number) => side % 2 ? slab(p).H : slab(p).W;
 export function deckFor(p: Plan): Deck {
   if (p.deck) return p.deck;
   // Older drafts have no deck settings. Prefer a double garden door.
@@ -18,11 +19,12 @@ export function deckFor(p: Plan): Deck {
   const target = doors.find(o => o.style === "Doppeltür") ?? doors[0];
   const side = target?.wall ?? 3;
   return {
-    enabled: true, side, width: 320, depth: 200,
-    offset: clamp((target?.at ?? span(side) / 2) - 160, 0, span(side) - 320),
+    enabled: true, side, width: Math.min(320,span(p,side)), depth: 200,
+    offset: clamp((target?.at ?? span(p,side) / 2) - 160, 0, Math.max(0,span(p,side) - 320)),
   };
 }
-export function deckRect(d: Deck) {
+export function deckRect(p:Plan,d: Deck) {
+  const {W,H}=slab(p);
   const { side, width, depth, offset } = d;
   return {
     x: side === 3 ? -depth : side === 1 ? W : offset,
@@ -31,7 +33,8 @@ export function deckRect(d: Deck) {
     h: side % 2 ? width : depth,
   };
 }
-export function bounds(d: Deck, unit?: OutdoorUnit) {
+export function bounds(p:Plan,d: Deck, unit?: OutdoorUnit) {
+  const {W,H}=slab(p);
   const extra = (side: number) => Math.max(d.enabled && d.side === side ? d.depth : 0,
     unit?.side === side ? unit.depth + unit.gap : 0);
   const left = -extra(3), top = -extra(0), right = W + extra(1), bottom = H + extra(2);
@@ -46,7 +49,8 @@ export const defaultUnit: OutdoorUnit = {
   side: 1, offset: 525, gap: 45, width: 110, depth: 45, height: 95,
 };
 
-export function unitPosition(u: OutdoorUnit) {
+export function unitPosition(p:Plan,u: OutdoorUnit) {
+  const {W,H}=slab(p);
   const offset = u.offset + u.width / 2, out = u.gap + u.depth / 2;
   return {
     x: u.side === 1 ? W + out : u.side === 3 ? -out : offset,
@@ -55,18 +59,19 @@ export function unitPosition(u: OutdoorUnit) {
   };
 }
 
-export function unitAt(u: OutdoorUnit, x: number, y: number) {
+export function unitAt(p:Plan,u: OutdoorUnit, x: number, y: number) {
+  const {W,H}=slab(p);
   const gaps = [-y, x - W, y - H, -x];
   const side = gaps.indexOf(Math.max(...gaps));
   return { ...u, side,
-    offset: clamp((side % 2 ? y : x) - u.width / 2, 0, span(side) - u.width),
+    offset: clamp((side % 2 ? y : x) - u.width / 2, 0, span(p,side) - u.width),
     gap: clamp(gaps[side] - u.depth / 2, 0, 500),
   };
 }
 
-export function deckFurniture(d: Deck) {
+export function deckFurniture(p:Plan,d: Deck) {
   if (!d.enabled || !d.furnished || d.width<740 || d.depth<330) return [];
-  const b=deckRect(d), a=[180,-90,0,90][d.side], t=a*Math.PI/180;
+  const b=deckRect(p,d), a=[180,-90,0,90][d.side], t=a*Math.PI/180;
   function place(kind:string,x:number,z:number,r=0,w?:number,depth?:number) {
     return item(kind,b.x+b.w/2+x*Math.cos(t)-z*Math.sin(t),
       b.y+b.h/2+x*Math.sin(t)+z*Math.cos(t),a+r,w,depth);

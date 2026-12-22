@@ -1,3 +1,4 @@
+import {slab} from "./slab";
 import {Underlay} from "./Blueprint";
 import {allMembers,batch,entity,same,translate} from "./Editing";
 import type {Member} from "./Drawing";
@@ -7,8 +8,7 @@ import { bounds, deckFor, span, unitAt, unitPosition } from "./deck";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Drawing, Dim, green, type Sel } from "./Drawing";
 import {
-  tvStand, W,
-  H,
+  tvStand,
   clamp,
   dist,
   item,
@@ -50,6 +50,7 @@ export function Canvas({
   setTool,
   notify,
 }: Props) {
+  const {W,H}=slab(p);
   const svg = useRef<SVGSVGElement>(null),
     drag = useRef<Drag | null>(null),
     touch = useRef(new Map<number, Point>());
@@ -73,7 +74,7 @@ export function Canvas({
     B(undefined);
     if(tool==="Messen"||tool==="Hinweis")setShow(s=>({...s,Markierungen:true}));
   }, [tool]);
-  const deck = deckFor(p), frame = bounds(deck, p.outdoor);
+  const deck = deckFor(p), frame = bounds(p,deck, p.outdoor);
   const vw = (frame.width + 276) / zoom, vh = (frame.height + 326) / zoom;
   const line = ["Wand", "Messen", "Hinweis", "Zone"].includes(tool);
   const round = (n: number) => Math.round(n / (snap ? 5 : 1)) * (snap ? 5 : 1);
@@ -85,7 +86,7 @@ export function Canvas({
   }
   function fit(q: Point, from?: Point, moving = -1) {
     if(tool==="Messen"||tool==="Hinweis"){
-      const pt={x:clamp(round(q.x),-1000,2608),y:clamp(round(q.y),-1000,1832)};
+      const pt={x:clamp(round(q.x),-1000,W+1000),y:clamp(round(q.y),-1000,H+1000)};
       if(snap&&from){
         if(Math.abs(q.x-from.x)<8)pt.x=from.x;
         if(Math.abs(q.y-from.y)<8)pt.y=from.y;
@@ -106,8 +107,8 @@ export function Canvas({
         .map((v) => project(v, { x, y }))
         .sort((a, b) => a.d - b.d)[0];
       if (near.d < 20) return {
-        x: clamp(+near.x.toFixed(6), 16, W - 16),
-        y: clamp(+near.y.toFixed(6), 16, H - 16),
+        x: clamp(+near.x.toFixed(6), 0, W),
+        y: clamp(+near.y.toFixed(6), 0, H),
       };
     }
     return { x: clamp(x, 16, W - 16), y: clamp(y, 16, H - 16) };
@@ -115,7 +116,7 @@ export function Canvas({
   const fitFree=(q:Point)=>({x:round(q.x),y:round(q.y)});
   const screen = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
   function place(kind: string, q: Point) {
-    const f = item(kind, round(q.x), round(q.y));
+    const f = item(kind, clamp(round(q.x),0,W), clamp(round(q.y),0,H));
     const stand = tvStand(p.items,f);
     if (stand) Object.assign(f,{x:stand.x,y:stand.y,r:stand.r});
     save({ ...p, items: [...p.items, f] });
@@ -244,13 +245,13 @@ export function Canvas({
     }
     const { s, start, end } = d;
     if (d.outdoor && p.outdoor) {
-      const center = unitPosition(p.outdoor);
-      V({ ...p, outdoor: unitAt(p.outdoor, round(center.x + q.x - start.x), round(center.y + q.y - start.y)) });
+      const center = unitPosition(p,p.outdoor);
+      V({ ...p, outdoor: unitAt(p,p.outdoor, round(center.x + q.x - start.x), round(center.y + q.y - start.y)) });
       return;
     }
     if (d.deck) {
       const delta = deck.side % 2 ? q.y - start.y : q.x - start.x;
-      const offset = clamp(round(deck.offset + delta), 0, span(deck.side) - deck.width);
+      const offset = clamp(round(deck.offset + delta), 0, span(p,deck.side) - deck.width);
       V({ ...p, deck: { ...deck, offset } });
       return;
     }

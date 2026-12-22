@@ -1,6 +1,7 @@
+import {slab} from "./slab";
 import {useEffect,useMemo,useRef,useState,type PointerEvent} from "react";
 import {Wifi, X, Plus, WandSparkles, Trash2} from "lucide-react";
-import {W,H,clamp,materials,radios,type Electrical,type Plan,type Point} from "./model";
+import {clamp,materials,radios,type Electrical,type Plan,type Point} from "./model";
 import {accessPoints,bands,bandName,coverage,legend,material,profile,receiver,suggest,supports} from "./wifi";
 import {bounds,deckFor} from "./deck";
 import {housePoint,parcel} from "./parcel";
@@ -8,7 +9,7 @@ import {Drawing} from "./Drawing";
 import type {Room} from "./rooms";
 
 export function wifiFrame(p:Plan, garden:boolean){
-  const b=bounds(deckFor(p));
+  const b=bounds(p,deckFor(p));
   const outline=parcel(p).map(pt=>housePoint(p,pt));
   const xs=garden?outline.map(pt=>pt.x):[],ys=garden?outline.map(pt=>pt.y):[];
   const x=Math.min(b.left,...xs)-50,y=Math.min(b.top,...ys)-50;
@@ -50,6 +51,8 @@ export function WifiMap({p,rs,garden=false,active=-1,wall}:{p:Plan;rs:Room[];gar
 
 export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Plan)=>void;close:()=>void}){
   const [p,set]=useState(plan),[garden,plot]=useState(false),[selected,pick]=useState(0),[placing,place]=useState(false);
+
+  const {W,H}=slab(p);
   const [wall,choose]=useState(0),[count,number]=useState(2),[probe,probeAt]=useState<Point>();
   const dialog=useRef<HTMLDialogElement>(null),drag=useRef<number|null>(null);
   useEffect(()=>{dialog.current?.showModal()},[]);

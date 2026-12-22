@@ -1,3 +1,4 @@
+import {slab} from "./slab";
 import {useEffect,useRef,useState} from "react";
 import {FileUp,Move,Trash2,X} from "lucide-react";
 import {dist,type Plan,type Point,type Reference} from "./model";
@@ -44,9 +45,11 @@ export function Underlay({r}:{r:Reference}){
     transform={`translate(${r.x} ${r.y}) rotate(${r.rotation})`} opacity={r.opacity}/>;
 }
 export function Blueprint({p,save,setTool}:{p:Plan;save:(n:Plan)=>void;setTool:(s:string)=>void}){
+
+  const {W,H}=slab(p);
   const [file,setFile]=useState<File>(),[page,setPage]=useState(1);
   const [image,show]=useState<Awaited<ReturnType<typeof raster>>>();
-  const [pts,pick]=useState<Point[]>([]),[length,setLength]=useState("1608"),[error,fail]=useState("");
+  const [pts,pick]=useState<Point[]>([]),[length,setLength]=useState(String(W)),[error,fail]=useState("");
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     if(!file)return;
@@ -97,7 +100,7 @@ export function Blueprint({p,save,setTool}:{p:Plan;save:(n:Plan)=>void;setTool:(
           const id=crypto.randomUUID();
           try{
             await drawing(id,image!.data);
-            save({...p,reference:{id,x:804,y:416,width,rotation:0,ratio:image!.ratio,opacity:.6}});
+            save({...p,reference:{id,x:W/2,y:H/2,width,rotation:0,ratio:image!.ratio,opacity:.6}});
             setFile(undefined);setTool("Vorlage bewegen");
           }catch{fail("Vorlage konnte nicht lokal gespeichert werden.")}
         }}>Übernehmen</button>

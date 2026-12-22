@@ -1,5 +1,6 @@
+import {slab} from "./slab";
 import { ArrowDown,ArrowUp,ArrowLeft,ArrowRight,Copy,Trash2,Group,Ungroup } from "lucide-react";
-import { type Plan,type Point,type Item, W,H,clamp,dist,elevation } from "./model";
+import { type Plan,type Point,type Item, clamp,dist,elevation } from "./model";
 import type {Sel,Member} from "./Drawing";
 
 export function entity(p:Plan,m:Member) { return p[m.type]![m.i] }
@@ -20,6 +21,7 @@ function radius(f:Point,k:Axis){
   return (Math.abs(Math.cos(a))*(k==="x"?w:d)+Math.abs(Math.sin(a))*(k==="x"?d:w))/2;
 }
 export function translate(p:Plan,members:Member[],delta:Point){
+  const {W,H}=slab(p);
   const n=structuredClone(p);
   for(const k of axes){
     const points=members.map(m=>entity(n,m)),values=points.map(f=>f[k]);
@@ -30,6 +32,8 @@ export function translate(p:Plan,members:Member[],delta:Point){
 }
 type Edit={p:Plan; save:(p:Plan)=>void;select:(s?:Sel)=>void;notify:(msg:string)=>void};
 export function Multiple({p,save,select,notify,members}:{members:Member[]}&Edit){
+
+  const {W,H}=slab(p);
   const points=members.map(m=>entity(p,m));
   const grouped=points[0].group && points.every(f=>f.group===points[0].group);
   const next=()=>1+Math.max(0,...allMembers(p).map(m=>entity(p,m).group??0));
@@ -110,6 +114,8 @@ export function MarkEditor({p,i,change}:{p:Plan;i:number;change:(v:object)=>void
 }
 export function ItemOptions({p,f,change}:{p:Plan;f:Item;change:(v:object)=>void}){
 
+
+  const {W,H}=slab(p);
   const z=elevation(p.items,f);
   return <>
     <NumberField name="Über Boden (cm)" v={z} max={500} set={lift=>change({lift})}/>

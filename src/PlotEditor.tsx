@@ -1,7 +1,8 @@
+import {slab} from "./slab";
 import {useEffect, useRef, useState, type PointerEvent} from "react";
 import {MapPin, X, ChevronRight, Pencil, Plus, Undo2} from "lucide-react";
 import {areaOf, outside, parcel, validParcel} from "./parcel";
-import {W,H, clamp,dist,fmt,type Plan,type Point} from "./model";
+import { clamp,dist,fmt,type Plan,type Point} from "./model";
 import {deckFurniture,deckFor,deckRect,unitPosition} from "./deck";
 import type {Props} from "./Canvas";
 
@@ -16,6 +17,8 @@ export function PlotButton({p,save}:Pick<Props,"p"|"save">) {
 function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const drag=useRef<{i:number,start:Point,at:Point}|null>(null);
+
+  const {W,H}=slab(p);
   const [outline,setOutline]=useState(p.boundary);
   const [width,setWidth]=useState(p.plot), [size,setSize]=useState(clamp(p.area??800,100,5000));
   const [north,orient]=useState((p.north+90+(p.turn??0))%360);
@@ -42,7 +45,7 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
   const next={...p,offset:center.y,side:-center.x,boundary:outline,plot:width,turn,area:outline?+area.toFixed(2):size,
     north:(north-90-turn+720)%360};
   const escaped=good && outside(next,points);
-  const deck=deckFor(p), terrace=deckRect(deck), unit=p.outdoor, u=unit && unitPosition(unit);
+  const deck=deckFor(p), terrace=deckRect(p,deck), unit=p.outdoor, u=unit && unitPosition(p,unit);
   const street=Math.max(...points.map(q=>q.y));
   const text=extent*.058, radius=extent*.039;
   function setCorner(i:number,pt:Point) {
@@ -96,7 +99,7 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
         <g transform={`translate(${center.x} ${center.y}) rotate(${90+turn}) scale(.01) translate(${-W/2} ${-H/2})`}
           data-house="" cursor="move" opacity={drawing ? .35 : 1}>
           {deck.enabled && <rect x={terrace.x} y={terrace.y} width={terrace.w} height={terrace.h} fill="#d2a577" stroke="#936537" strokeWidth={6}/>}
-          {deckFurniture(deck).map((f,i)=><rect key={i} width={f.w} height={f.d}
+          {deckFurniture(p,deck).map((f,i)=><rect key={i} width={f.w} height={f.d}
             transform={`translate(${f.x} ${f.y}) rotate(${f.r})`} rx={f.kind==="Pflanze"?30:5}
             x={-f.w/2} y={-f.d/2} fill={f.kind==="Pflanze"?"#66824b":"#fdf5e5"} stroke="#997548" strokeWidth="3"/>)}
           {unit && u && <rect transform={`translate(${u.x} ${u.y}) rotate(${u.rotation})`} x={-unit.width/2} y={-unit.depth/2} width={unit.width} height={unit.depth} fill="#54727c"/>}
@@ -145,7 +148,7 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
             }}><Plus/>Punkt danach</button>
             <button disabled={points.length<=3} onClick={()=>{setOutline(points.filter((_,i)=>i!==selected));pick(0)}}>Entfernen</button></div></>}
           <label>Norden im Lageplan · {north}°<input aria-label="Norden im Lageplan" type="range" min="0" max="359" value={north} onChange={e=>orient(+e.target.value)}/></label>
-          <h3>Bodenplatte · 16,08 × 8,32 m</h3>
+          <h3>Bodenplatte · {fmt(W/100)} × {fmt(H/100)} m</h3>
           <p>Haus ziehen oder Mittelpunkt eingeben.</p>
           {coords(center,move,"Haus")}
           <label>Drehung · {turn}°<input type="range" min="0" max="359" value={turn} onChange={e=>rotate(+e.target.value)}/></label>

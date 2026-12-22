@@ -1,6 +1,7 @@
+import {slab} from "./slab";
 import clip, { type Pair, type Polygon } from "polygon-clipping";
 import polylabel from "polylabel";
-import { W, H, angle, len, type Plan, type Point } from "./model";
+import { angle, len, type Plan, type Point } from "./model";
 export function contains(poly: Polygon, { x, y }: Point) {
   let inside = false;
   for (const ring of poly)
@@ -13,6 +14,7 @@ export function contains(poly: Polygon, { x, y }: Point) {
   return inside;
 }
 export function rooms(p: Plan) {
+  const {W,H}=slab(p);
   const cuts = p.walls.map((v) => {
     const c = Math.cos(angle(v)),
       s = Math.sin(angle(v)),

@@ -1,10 +1,13 @@
+import {slab} from "./slab";
 import * as T from "three";
-import { along, hasBlind, W, H, type Electrical, type Plan } from "./model";
+import { along, hasBlind, type Electrical, type Plan } from "./model";
 import { contains, type Room } from "./rooms";
 
 // Relative daylight, not lux. Bake the room and aperture positions once per
 // layout. Only update the small light map when a blind actually changes.
 export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
+
+  const {W,H}=slab(p);
   const sources = p.openings.flatMap((o, index) => {
     if (o.wall >= 4 || !hasBlind(o)) return [];
     const pt = along(p.walls[o.wall], o.at);
@@ -13,7 +16,7 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
   });
   const area = sources.reduce((sum, s) => sum + s.area, 0);
   const local = rooms.map((_, i) => sources.filter(s => s.room === i));
-  const width = W / 8, height = H / 8;
+  const width = Math.ceil(W / 8), height = Math.ceil(H / 8);
   const count = width * height;
   const daylight = new Uint8Array(2 * width * height).fill(255);
   const map = new T.DataTexture(daylight, width, height, T.RGFormat);
@@ -65,8 +68,8 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
         housePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
       shader.fragmentShader = "varying vec3 housePosition; uniform sampler2D roomLight, lampLight; uniform bool quick;\n" +
         shader.fragmentShader.replace("#include <opaque_fragment>", `
-          vec2 floorUV = housePosition.xz / vec2(${W}.0, ${H}.0);
-          vec2 margin = min(housePosition.xz, vec2(${W}.0, ${H}.0) - housePosition.xz);
+          vec2 floorUV = housePosition.xz / vec2(${W.toFixed(4)}, ${H.toFixed(4)});
+          vec2 margin = min(housePosition.xz, vec2(${W.toFixed(4)}, ${H.toFixed(4)}) - housePosition.xz);
           if (housePosition.y >= 0.0 && housePosition.y < float(${p.height + 2.0}) && min(margin.x, margin.y) > 0.0) {
             // The recess and inside face of a shutter receive room light.
             // From the street its outside face remains exposed to the sky.

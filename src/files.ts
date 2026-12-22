@@ -1,20 +1,21 @@
 import {drawing} from "./reference";
+import {slab,validSlab} from "./slab";
 import {WifiMap,wifiFrame} from "./WifiPlanner";
 import {accessPoints,bandName,coverage,legend,profile} from "./wifi";
 import { validParcel } from "./parcel";
 import { mountSize } from "./mounting";
-import { bounds, deckFor, span } from "./deck";
+import { bounds, deckFor } from "./deck";
 import { z } from "zod";
-import { currentLabel, materials, radios, doorFinishes, hasBlind, electricalKinds, moduleKinds, catalog, original, fits, fmt, len, along, type Plan } from "./model";
+import { currentLabel, materials, radios, doorFinishes, hasBlind, electricalKinds, moduleKinds, catalog, fits, fmt, len, along, type Plan } from "./model";
 import { rooms, roomSize, type Room } from "./rooms";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Drawing } from "./Drawing";
 const number = (min = 0, max = 2000) => z.number().min(min).max(max);
-const point = { x: number(0, 1608), y: number(0, 832) };
+const point = { x: number(0, 5000), y: number(0, 5000) };
 const name = z.string().min(1).max(80);
 const group = z.int().positive().optional();
-const anchor = {x:number(-1000,2608),y:number(-1000,1832)};
+const anchor = {x:number(-1000,6000),y:number(-1000,6000)};
 const schema = z.object({
   marks: z.array(z.object({...anchor, end:z.object(anchor), text:z.string().max(120).optional(), offset:number(-300,300), print:z.boolean()})).max(300).optional(),
   reference:z.object({id:z.string().uuid(),x:number(-50000,50000),y:number(-50000,50000),width:number(1,50000),ratio:number(.01,100),rotation:number(-360,360),opacity:number(0,1),hidden:z.boolean().optional()}).optional(),
@@ -30,16 +31,16 @@ const schema = z.object({
     frame: z.object({ modules: z.array(z.enum(moduleKinds)).min(1).max(12), vertical: z.boolean() }).optional(),
   }).refine(pt => (pt.kind === "Kombirahmen") === !!pt.frame)).max(500).optional(),
   outdoor: z.object({
-    side: z.int().min(0).max(3), offset: number(0, 1608), gap: number(0, 500),
+    side: z.int().min(0).max(3), offset: number(0, 5000), gap: number(0, 500),
     width: number(60, 200), depth: number(30, 100), height: number(60, 200),
-  }).refine(u => u.offset + u.width <= span(u.side) + 1e-6).optional(),
+  }).optional(),
   deck: z.object({
     enabled: z.boolean(), furnished: z.boolean().optional(),
     side: z.int().min(0).max(3),
-    width: number(80, 1608),
+    width: number(80, 5000),
     depth: number(60, 800),
-    offset: number(0, 1608),
-  }).refine(d => d.offset + d.width <= span(d.side) + 1e-6).optional(),
+    offset: number(0, 5000),
+  }).optional(),
   height: number(200, 500),
   north: number(0, 360),
   plot: number(10, 32),
@@ -69,6 +70,7 @@ const schema = z.object({
       z.object({
         ...point,
         surface:z.enum(["Holz","Stoff","Lack","Metall"]).optional(),group, lift:number(0,500).optional(), finish:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+        sourceName:name.optional(),
         hood: z.boolean().optional(),
         kind: z.string().refine((k) => Object.hasOwn(catalog, k)),
         w: number(1, 1000),
@@ -82,8 +84,8 @@ const schema = z.object({
     .array(
       z.object({
         wall: z.int().nonnegative(),
-        at: number(),
-        w: number(20),
+        at: number(0,7100),
+        w: number(20,5000),
         s: number(),
         h: number(20, 500),
         door: z.boolean(),
@@ -99,12 +101,13 @@ const schema = z.object({
     )
     .max(300),
   labels: z
-    .array(z.object({ ...point, name, floor: z.int().min(0).max(6) }))
+    .array(z.object({ ...point, name, floorColor:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),floor: z.int().min(0).max(6) }))
     .max(500),
 });
 export async function parse(file: File) {
   if (file.size > 18000000) throw Error();
-  const raw=JSON.parse(await file.text());
+  const zipped=/\.zip$/i.test(file.name);
+  const raw=JSON.parse(zipped?await (await import("./archive")).readEntry(file,"projekt.json",2000000):await file.text());
   const plan=validate(raw);
   if(plan.reference){
     if(typeof raw.image!=="string"||!raw.image.startsWith("data:image/jpeg;base64,"))throw Error();
@@ -118,8 +121,7 @@ export function validate({ version, plan }: { version: unknown; plan: unknown })
   if (
     version !== 1 ||
     (!p.boundary && p.area != null && (p.area < 100 || p.area > 5000)) ||
-    JSON.stringify(p.walls.slice(0, 4).map(({material,...wall})=>wall)) !==
-      JSON.stringify(original.walls.slice(0, 4)) ||
+    !validSlab(p) ||
     p.walls.some((v) => !v.zone && v.t < 4) ||
     p.openings.some((o) => !p.walls[o.wall] || p.walls[o.wall].zone) ||
     !fits(p)
@@ -144,9 +146,9 @@ export async function pdf(p: Plan, rs: Room[]) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF("l", "mm", "a3");
   const deck = deckFor(p);
-  const frame = bounds(deck, p.outdoor);
-  const ratio = frame.width + 208 <= 2016 && frame.height + 220 <= 1158 ? 50 :
-    frame.width + 208 <= 3024 && frame.height + 220 <= 1737 ? 75 : 100;
+  const frame = bounds(p,deck, p.outdoor);
+  const {W,H}=slab(p);
+  const ratio=[50,75,100,125,150,200,250,300].find(r=>frame.width+208<=2016*r/50&&frame.height+220<=1158*r/50)??350;
   const w = 2016 * ratio / 50, hgt = 1158 * ratio / 50;
   async function renderPlan(electric: boolean, wifi=false) {
     const f=wifiFrame(p,true);
@@ -182,7 +184,7 @@ export async function pdf(p: Plan, rs: Room[]) {
     doc
       .setFontSize(11)
       .text(
-        "SH 105 B XXL    •    Grundrissentwurf    /    " +
+        fmt(W/100)+" × "+fmt(H/100)+" m    •    Grundrissentwurf    /    " +
           new Date().toLocaleDateString("de-DE"),
         400,
         18,
@@ -192,7 +194,7 @@ export async function pdf(p: Plan, rs: Room[]) {
     doc
       .setFontSize(10)
       .text(
-        "Planungsentwurf nach Fotovorlage. Innenmaße, Öffnungen und Höhen geschätzt. Keine Ausführungsplanung.",
+        "Planungsentwurf. Maße und Öffnungen vor Ort prüfen. Keine Ausführungsplanung.",
         19,
         280,
       );
@@ -217,10 +219,11 @@ export async function pdf(p: Plan, rs: Room[]) {
     .line(380 + 1000 / ratio, 261, 380 + 1000 / ratio, 265);
   doc.addPage();
   title("Wandplan");
+  const wallRatio=Math.max(50,Math.ceil(Math.max(W/360,H/180))*10);
   doc
     .setFontSize(11)
     .text(
-      "1:50 auf A3 bei 100 % Druckgröße. Die Punkte markieren den Wandanfang. Gestrichelte Linien sind Raumgrenzen ohne Wand.",
+      "1:"+wallRatio+" auf A3 bei 100 % Druckgröße. Die Punkte markieren den Wandanfang. Gestrichelte Linien sind Raumgrenzen ohne Wand.",
       19,
       37,
     );
@@ -230,9 +233,7 @@ export async function pdf(p: Plan, rs: Room[]) {
   }
   if (deck.enabled)
     doc.text(`Holzterrasse an W${deck.side + 1}   /   Breite ${fmt(deck.width / 100)} m   /   Tiefe ${fmt(deck.depth / 100)} m   /   Abstand ab Wandanfang ${fmt(deck.offset / 100)} m`, 19, 255);
-  const scale = 0.2,
-    left = 49.2,
-    top = 62;
+  const scale=10/wallRatio,left=210-W*scale/2,top=140-H*scale/2;
   for (const [i, v] of p.walls.entries()) {
     const line = (a: number, b: number, t: number, c: string) => {
       const m = along(v, a),

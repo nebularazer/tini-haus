@@ -10,6 +10,7 @@
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@types/polylabel": "^2.0.0",
+    "fflate": "^0.8.4",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.93.0",
     "polygon-clipping": "^0.15.7",
