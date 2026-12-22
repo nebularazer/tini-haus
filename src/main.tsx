@@ -39,6 +39,8 @@ import {
   Sofa,
   Ruler,
   LayoutDashboard,
+  LayoutGrid,
+  ChevronLeft,
   ChevronRight,
   Plus,
   Trash2,
@@ -199,11 +201,13 @@ function OpeningControls({ p, o, wall, change }: { p:Plan;
       </>
     )}
     {o.door && o.style !== "Durchgang" && <label className="field">
-      <span><span aria-hidden="true" style={{display:"inline-block", width:14, height:14, borderRadius:4, marginRight:6,
-        border:"1px solid #0002", background:doorColors[doorFinish(o,p)]}}/>{hasBlind(o,p) ? "Rahmenfarbe" : "Türfarbe"}</span>
-      <select value={doorFinish(o,p)} onChange={e => change({finish: e.target.value as Opening["finish"]})}>
-        {doorFinishes.map(color => <option key={color}>{color}</option>)}
-      </select>
+      {hasBlind(o,p) ? "Rahmenfarbe" : "Türfarbe"}
+      <span className="finishSelect">
+        <span aria-hidden="true" style={{backgroundColor:doorColors[doorFinish(o,p)]}}/>
+        <select value={doorFinish(o,p)} onChange={e => change({finish: e.target.value as Opening["finish"]})}>
+          {doorFinishes.map(color => <option key={color}>{color}</option>)}
+        </select>
+      </span>
     </label>}
     {hasBlind(o,p) && <BlindControls opening={o} change={change}/>}
     {o.style !== "Durchgang" && (o.door || sashType(o) !== "Fest") && <>
@@ -671,7 +675,7 @@ function Side({
             </>
           ) : (
             <>
-              {t==="walls"&&!v.zone&&<button className="list tint" onClick={openElevation}><PanelsTopLeft/>Wandansicht<ChevronRight/></button>}
+              {t==="walls"&&!v.zone&&<button className="panelAction navigate" onClick={openElevation}><PanelsTopLeft/>Wandansicht<ChevronRight/></button>}
               <p>Alle Maße in Zentimetern</p>
               {t === "items" ? (
                 <>
@@ -789,16 +793,8 @@ function Side({
         </section>
       ) : (
         <>
-          {!p.outline&&W===1608&&H===832&&<img
-            className="banner"
-            src="./haus.webp"
-            alt="Bungalow · Illustration"
-          />}
+          <img className="banner" src="./haus.webp" alt=""/>
           <section className="intro">
-            <h2>{!p.outline&&W===1608&&H===832?"SH 105 B XXL":"Eigener Grundriss"}</h2>
-            <div className="muted">
-              <MapPin /> Bungalow · Erdgeschoss
-            </div>
             <div className="facts">
               <div>
                 <small>Grundfläche</small>
@@ -813,34 +809,31 @@ function Side({
           <button className="deckLink" onClick={()=>setTool(houseGroup)}><House/>{houseGroup}<ChevronRight/></button>
           <button className="deckLink" onClick={()=>setTool(lightGroup)}><Sun/>{lightGroup}<ChevronRight/></button>
           <button className="deckLink" onClick={()=>setTool("WLAN")}><Wifi/>WLAN-Planung<ChevronRight/></button>
-          <section className="roomlist">
-            <div className="row">
-              <h3>Räume</h3>
-              <small>{rs.length}</small>
+          <details className="roomlist">
+            <summary className="deckLink">
+              <LayoutGrid/>Räume<small>{rs.length}</small><ChevronDown/>
+            </summary>
+            <div className="roomEntries">
+              {rs.map(({ name, area }, j) => {
+                const Icon = roomIcons[name] ?? BedSingle;
+                return (
+                  <button
+                    key={j}
+                    className="list"
+                    onClick={() => select({ type: "rooms", i: j })}
+                  >
+                    <Icon />
+                    {name}
+                    <small>{fmt(area)} m²</small>
+                    <ChevronRight />
+                  </button>
+                );
+              })}
+              <div className="row sum">
+                Gesamtfläche <b>{fmt(rs.reduce((a, r) => a + r.area, 0))} m²</b>
+              </div>
             </div>
-            {rs.map(({ name, area }, j) => {
-              const Icon = roomIcons[name] ?? BedSingle;
-              return (
-                <button
-                  key={j}
-                  className="list"
-                  onClick={() => select({ type: "rooms", i: j })}
-                >
-                  <Icon />
-                  {name}
-                  <small>{fmt(area)} m²</small>
-                  <ChevronRight />
-                </button>
-              );
-            })}
-            <div className="row sum">
-              Gesamtfläche <b>{fmt(rs.reduce((a, r) => a + r.area, 0))} m²</b>
-            </div>
-            {!p.outline&&W===1608&&H===832&&<p>
-              Entwurfsmaße nach Vorlage. Innenmaße und Höhen sind geschätzt.
-              Fensterpositionen und Änderungen mit ScanHaus abstimmen.
-            </p>}
-          </section>
+          </details>
         </>
       )}
     </aside>
@@ -1142,7 +1135,9 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
             <TriangleAlert aria-label="Nicht gespeichert"/>
           )}
         </div>
-        {mapActive?<button onClick={closeMap}>{elevation?"Zurück zum Plan":"Abbrechen"}</button>:<>
+        {mapActive?<button onClick={closeMap}>
+          {elevation?<><ChevronLeft/>Zurück zum Plan</>:"Abbrechen"}
+        </button>:<>
         <nav>
           {modes.map(([label, Icon], j) => (
             <button
@@ -1264,7 +1259,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         </>
       )}
       <main>
-        {elevation?<Elevation p={p} index={sel.i} back={closeMap} edit={s=>{select(s);M(0)}}/>:
+        {elevation?<Elevation p={p} index={sel.i} edit={s=>{select(s);M(0)}}/>:
         tool==="Grundform"?<StartProject edit={p} close={closeMap} apply={n=>{save(n);closeMap()}}/>:
         tool==="WLAN"?<WifiPlanner plan={p} rs={rs} save={save} close={closeMap}/>:
         tool==="Lageplan"?<PlotEditor p={p} save={save} close={closeMap}/>:<>

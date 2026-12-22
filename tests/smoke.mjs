@@ -91,6 +91,11 @@ try {
   await page.locator(".plan").waitFor();
   const [base] = await plans();
   assert.equal(base.name, "Garten V3");
+  const roomSummary=page.locator(".roomlist summary");
+  assert.ok(await roomSummary.isVisible());
+  assert.equal(await page.locator(".roomlist").evaluate(el=>el.open),false);
+  assert.ok(await page.locator(".banner").isVisible());
+  assert.doesNotMatch(await page.locator("aside").innerText(),/SH 105|ScanHaus|Bungalow/);
   assert.equal(await page.locator(".plan [data-hit^='rooms '] text").count(), 22);
   assert.equal(base.electrical.filter(pt => pt.kind === "WLAN-Access-Point").length, 2);
   await click("WLAN-Planung");
@@ -187,7 +192,18 @@ try {
   await page.getByTitle("Darstellung").click();
   const names = page.locator(".plan text").filter({ hasText: "Wohnen" });
   const furniture = page.locator('.plan [data-hit^="items "]');
+  const terraceLabel=page.locator(".plan [data-deck] text");
+  assert.deepEqual(await terraceLabel.allTextContents(),["Terrasse","33,28 m²"]);
+  const outerDims=page.getByLabel("Maße",{exact:true});
+  await outerDims.uncheck();
+  assert.deepEqual(await terraceLabel.allTextContents(),["Terrasse","33,28 m²"]);
+  await page.getByLabel("Innenmaße").check();
+  assert.deepEqual(await terraceLabel.allTextContents(),["Terrasse","33,28 m²","8,32 × 4,00 m"]);
   await page.getByLabel("Raumnamen").uncheck();
+  assert.deepEqual(await terraceLabel.allTextContents(),["8,32 × 4,00 m"]);
+  await page.getByLabel("Innenmaße").uncheck();
+  await outerDims.check();
+  assert.equal(await terraceLabel.count(),0);
   assert.equal(await names.count(), 0);
   assert.equal(await furniture.count(), base.items.length);
   await page.getByLabel("Raumnamen").check();
@@ -202,8 +218,13 @@ try {
   await click("Wandansicht");
   const elevation=page.locator(".elevation");
   assert.ok(await elevation.locator(".wallReadout").innerText().then(s=>s.includes("45 cm")));
-  await elevation.getByText("Seite A · Wechseln").click();
-  assert.ok(await elevation.getByText("Seite B · Wechseln").isVisible());
+  const wallA=elevation.getByRole("button",{name:"Seite A",exact:true});
+  const wallB=elevation.getByRole("button",{name:"Seite B",exact:true});
+  assert.equal(await wallA.getAttribute("aria-pressed"),"true");
+  await wallB.click();
+  assert.equal(await wallA.getAttribute("aria-pressed"),"false");
+  assert.equal(await wallB.getAttribute("aria-pressed"),"true");
+  assert.equal(await elevation.getByTitle("Zurück",{exact:true}).count(),0);
   await click("Zurück zum Plan");
   await page.keyboard.press("Shift+ArrowRight");
   const [displaced]=await plans();
@@ -255,12 +276,15 @@ try {
   await page.mouse.up();
   assert.ok((await plans())[0].deck.offset > 40);
   await page.mouse.click(...(await pt(16, 433)));
-  await click("Sonnenschutz schließen");
+  assert.equal(await page.getByLabel("Rahmenfarbe",{exact:true}).inputValue(),"Weiß");
+  await click("Geschlossen");
   assert.ok((await plans())[0].openings.find(o => o.at === 433).blindClosed);
-  await click("Sonnenschutz öffnen");
+  assert.equal(await page.getByRole("button",{name:"Geschlossen",exact:true}).getAttribute("aria-pressed"),"true");
+  await click("Offen");
+  assert.equal(await page.getByRole("button",{name:"Offen",exact:true}).getAttribute("aria-pressed"),"true");
   await page.mouse.click(...(await pt(676, 16)));
   await page.getByLabel("Sonnenschutz", { exact: true }).selectOption("ZIP-Screen");
-  await click("Sonnenschutz schließen");
+  await click("Geschlossen");
   const shade = (await plans())[0].openings.find(o => o.at === 676);
   assert.ok(shade.blindClosed && shade.blind === "ZIP-Screen");
   assert.equal(await page.getByLabel("Verglasung").inputValue(), "Klarglas");
@@ -299,6 +323,8 @@ try {
   assert.equal((await plans())[0].openings.length, base.openings.length + 1);
   assert.ok(await page.getByLabel("Fensterart").isVisible());
   await click("Auswahl");
+  await roomSummary.click();
+  assert.ok(await page.locator(".roomlist button").first().isVisible());
   await page.locator(".roomlist button").first().click();
   await click("Nussbaum");
   assert.equal((await plans())[0].labels[0].floor, 2);
@@ -527,6 +553,7 @@ try {
   await page.getByLabel("Sichtfeld").selectOption("85");
   assert.equal(await page.getByLabel("Sichtfeld").inputValue(), "85");
   assert.ok(await page.locator("aside .roomlist").isVisible());
+  assert.doesNotMatch(await scene.locator(".walktools").innerText(),/Griff antippen|WASD/);
   assert.equal(await scene.getByText(/dBm/).count(),0);
   assert.equal(await removedLighting.count(),0);
   // The bedroom viewpoint looks straight at its oak door. With all blinds
@@ -721,6 +748,7 @@ try {
   assert.equal(ell.walls.length,6);
   assert.equal(await page.locator(".roomlist button").count(),1);
   assert.match(await page.locator(".facts").innerText(),/107,04/);
+  assert.ok(await page.locator(".banner").isVisible());
   await click("Wand");
   for(const q of [[510,210],[1200,710]])await page.mouse.click(...await pt(...q));
   assert.equal((await plans()).at(-1).walls.length,6);
@@ -753,6 +781,13 @@ try {
   });
   tablet.on("pageerror", (e) => errors.push(e.message));
   await tablet.goto(url);
+  await tablet.getByTitle("Seitenleiste",{exact:true}).tap();
+  const summary=tablet.locator(".roomlist summary");
+  await summary.tap();
+  assert.ok(await tablet.locator(".roomEntries").isVisible());
+  await summary.tap();
+  assert.ok(await tablet.locator(".roomEntries").isHidden());
+  await tablet.locator("aside .hideSide").tap();
   // Zoom around the moving midpoint without committing the first finger as a door.
   await tablet.getByText("Tür", {exact:true}).tap();
   const touch=await tablet.context().newCDPSession(tablet);

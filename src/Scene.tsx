@@ -563,7 +563,6 @@ export default function Scene({
                 <select aria-label="Sichtfeld" value={fov} onChange={e => setFov(+e.target.value)}>
                   {[50, 60, 73, 85, 100].map(n => <option key={n} value={n}>Sichtfeld {n}°</option>)}
                 </select>
-                <span>Griff antippen · WASD</span>
                 {[ArrowLeft, ArrowUp, ArrowDown, ArrowRight].map((Icon, i) => {
                   const code = ["KeyA", "KeyW", "KeyS", "KeyD"][i];
                   return (

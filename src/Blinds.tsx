@@ -1,4 +1,4 @@
-import { Blinds } from "lucide-react";
+import { Blinds, ArrowUp, ArrowDown } from "lucide-react";
 import { hasBlind, type Opening, type Plan } from "./model";
 
 export function BlindControls({ opening, change }: {
@@ -11,10 +11,14 @@ export function BlindControls({ opening, change }: {
         <option value="ZIP-Screen">ZIP-Screen · teiltransparent</option>
       </select>
     </label>
-    <button className={"list " + (opening.blindClosed ? "tint" : "")}
-      aria-pressed={!!opening.blindClosed} onClick={() => change({ blindClosed: !opening.blindClosed })}>
-      <Blinds/>{opening.blindClosed ? "Sonnenschutz öffnen" : "Sonnenschutz schließen"}
-    </button>
+    <div className="orientation" role="group" aria-label="Stellung des Sonnenschutzes">
+      {[false,true].map(closed=>
+        <button key={String(closed)} aria-pressed={!!opening.blindClosed===closed}
+          className={!!opening.blindClosed===closed?"active":""}
+          onClick={()=>{if(!!opening.blindClosed!==closed)change({blindClosed:closed})}}>
+          {closed?<><ArrowDown/>Geschlossen</>:<><ArrowUp/>Offen</>}
+        </button>)}
+    </div>
   </div>;
 }
 

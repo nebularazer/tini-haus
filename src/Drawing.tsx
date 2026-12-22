@@ -36,6 +36,23 @@ export function Dim({ a, b, text }: { a: Point; b: Point; text?: string }) {
     </g>
   );
 }
+function AreaLabel({name,area,names,size,selected}:{
+  name:string; area:number; names:boolean; size?:{width:number;depth:number}; selected:boolean;
+}){
+  if(!names&&!size)return null;
+  const half=Math.max(size?95:66,names?name.length*7+10:0);
+  return <g textAnchor="middle">
+    <rect x={-half} y={names?-34:-19} width={half*2} height={names?(size?94:68):38}
+      rx="9" fill={selected?green:"#fffcf5"} fillOpacity={selected?1:.9}/>
+    {names&&<>
+      <text fontSize="24" fontWeight="650" y="-5" fill={selected?"white":"#2e3730"}>{name}</text>
+      <text fontSize="21" y="22" fill={selected?"white":"#54594f"}>{fmt(area)} m²</text>
+    </>}
+    {size&&<text fontSize={names?19:21} y={names?47:7} fill={selected?"white":green}>
+      {fmt(size.width/100)} × {fmt(size.depth/100)} m
+    </text>}
+  </g>;
+}
 function EdgeLengths({ room, names }: { room: Room; names: boolean }) {
   const size = roomSize(room);
   return size.edges.map(({ x, y, rotation, length }, j) => {
@@ -91,6 +108,7 @@ export function Drawing({
   const rim=p.outline&&inner(p);
   const active = (type: string, i: number) => (sel?.type === type && sel.i === i) || !!sel?.members?.some(m=>m.type===type&&m.i===i);
   const deck = deckFor(p), rect = deckRect(p,deck), frame = bounds(p,deck, p.outdoor);
+  const deckSize=inside || (dims && (print || (names && deckSelected))) ? deck : undefined;
   const unit = p.outdoor, pos = unit && unitPosition(p,unit);
   const stack = p.items.map((f, i) => ({ f, i })).sort((a, b) => elevation(p.items,a.f)+a.f.h - elevation(p.items,b.f)-b.f.h);
   const selected = sel?.type === "walls" ? p.walls[sel.i] : null;
@@ -157,13 +175,9 @@ export function Drawing({
           <rect x={6} y={6} width={rect.w - 12} height={rect.h - 12} fill="none" stroke="#936640" strokeWidth="2"/>
           {furn && deckFurniture(p,deck).map((f,i)=><g key={i} pointerEvents="none"
             transform={`rotate(${-rect.rotation} ${rect.w/2} ${rect.h/2}) translate(${f.x-rect.x} ${f.y-rect.y}) rotate(${f.r})`}><Furniture f={f}/></g>)}
-          {(names || dims) && (
-            <g transform={`translate(${rect.w / 2} ${rect.h / 2}) rotate(${-rect.rotation}) scale(${Math.min(1, rect.w / 180, rect.h / 80)})`} textAnchor="middle">
-              <rect x="-84" y="-32" width="168" height="64" rx="8" fill="#fffcf5" opacity=".9" />
-              {names && <text y={dims ? -5 : 8} fontSize="23" fill="#473422" fontWeight="650">Terrasse</text>}
-              {dims && <text y={names ? 21 : 7} fontSize="19" fill="#594532">{fmt(deck.width / 100)} × {fmt(deck.depth / 100)} m</text>}
-            </g>
-          )}
+          <g transform={`translate(${rect.w/2} ${rect.h/2}) rotate(${-rect.rotation}) scale(${Math.min(1,rect.w/200,rect.h/120)})`}>
+            <AreaLabel name="Terrasse" area={deck.width*deck.depth/10000} names={names} size={deckSize} selected={deckSelected}/>
+          </g>
         </g>
       )}
       {unit && pos && <g data-outdoor="true" transform={`translate(${pos.x} ${pos.y})`}>
@@ -296,53 +310,15 @@ export function Drawing({
           </g>
         );
       })}
-      {(names || inside) &&
-        rs.map((r, i) => {
-          const size = inside || (dims && active("rooms", i)) ? roomSize(r) : null;
-          if (!names && size) return <g key={i} pointerEvents="none" transform={`translate(${r.x} ${r.y})`}>
-            <rect x="-95" y="-19" width="190" height="38" rx="8" fill="#fffcf5"/>
-            <text textAnchor="middle" y="7" fontSize="21" fill={green}>
-              {fmt(size.width / 100)} × {fmt(size.depth / 100)} m
-            </text>
-          </g>;
-          const s = r.name === "Garderobe" ? 0.57 : r.area < 3 ? 0.84 : 1;
-          return (
-            <g
-              key={i}
-              transform={`translate(${r.x} ${r.y}) scale(${s})`}
-              textAnchor="middle"
-              data-hit={"rooms " + i}
-            >
-              <rect
-                x={-Math.max(size ? 95 : 66, r.name.length * 7 + 10)}
-                y="-34"
-                width={Math.max(size ? 190 : 132, r.name.length * 14 + 20)}
-                height={size ? 94 : 68}
-                rx="9"
-                fill={active("rooms", i) ? green : "#fffcf5"}
-                fillOpacity={active("rooms", i) ? 1 : 0.88}
-              />
-              <text
-                fontSize={24}
-                fontWeight={650}
-                y="-5"
-                fill={active("rooms", i) ? "white" : "#2e3730"}
-              >
-                {r.name}
-              </text>
-              <text
-                y="22"
-                fontSize="21"
-                fill={active("rooms", i) ? "white" : "#54594f"}
-              >
-                {fmt(r.area)} m²
-              </text>
-              {size && <text fontSize="19" y="47" fill={active("rooms", i) ? "white" : green}>
-                {fmt(size.width / 100)} × {fmt(size.depth / 100)} m
-              </text>}
-            </g>
-          );
-        })}
+      {(names || inside) && rs.map((r,i)=>{
+        const selected=active("rooms",i);
+        const size=inside || (dims && selected) ? roomSize(r) : undefined;
+        const scale=!names ? 1 : r.name==="Garderobe" ? .57 : r.area<3 ? .84 : 1;
+        return <g key={i} transform={`translate(${r.x} ${r.y}) scale(${scale})`}
+          data-hit={names?"rooms "+i:undefined} pointerEvents={names?undefined:"none"}>
+          <AreaLabel name={r.name} area={r.area} names={names} size={size} selected={selected}/>
+        </g>;
+      })}
       {dims && (
         <>
           <Dim a={{ x: 0, y: frame.top - 73 }} b={{ x: W, y: frame.top - 73 }} />

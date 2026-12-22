@@ -1,10 +1,9 @@
 import {useState} from "react";
-import {ArrowLeftRight, Pencil} from "lucide-react";
+import {ZoomIn, ZoomOut, Pencil} from "lucide-react";
 import {angle,doorColors,doorFinish,elevation,exteriorCount,len,project,type Plan} from "./model";
 import {slab} from "./slab";
 import {mounting,mountSize,modulesFor} from "./mounting";
 import {furnitureFace} from "./geometryEdit";
-import {SidebarHeading} from "./SidebarHeading";
 import type {Sel} from "./Drawing";
 
 type Entry={type:"openings"|"items"|"electrical";i:number;label:string;x:number;y:number;w:number;h:number};
@@ -66,7 +65,7 @@ function SymbolView({p,row:e}:{p:Plan;row:Entry}){
       <path key={j} d={`M${j*w/count} 0v${h}m${w/count/2-5} ${10-h}h10`}/>)}
   </g>;
 }
-export function Elevation({p,index,back,edit}:{p:Plan;index:number;back:()=>void;edit:(s:Sel)=>void}){
+export function Elevation({p,index,edit}:{p:Plan;index:number;edit:(s:Sel)=>void}){
   const wall=p.walls[index],w=len(wall),h=p.height,{W,H}=slab(p);
   const [reverse,flip]=useState(false),[selected,pick]=useState<Entry>();
   const outside=index<exteriorCount(p);
@@ -74,7 +73,9 @@ export function Elevation({p,index,back,edit}:{p:Plan;index:number;back:()=>void
   const list=entries(p,index,side),sorted=[...list].sort((a,b)=>a.x-b.x);
   const [detail,zoom]=useState(false);
   const active=selected??sorted.find(e=>e.type==="electrical")??sorted[0];
-  const width=detail&&active?Math.min(w,Math.max(400,active.w+100)):w;
+  const detailWidth=active?Math.max(400,active.w+100):w;
+  const canZoom=w>500&&detailWidth<w;
+  const width=detail&&canZoom?detailWidth:w;
   const left=active?Math.max(0,Math.min(w-width,active.x-width/2)):0;
   const unit=Math.max(width/85,h/36,6),pad=unit*6,green="#295940";
   const cy=active?h-active.y-(active.type==="electrical"?active.h/2:0):0;
@@ -114,7 +115,7 @@ export function Elevation({p,index,back,edit}:{p:Plan;index:number;back:()=>void
       </svg>
     </div>
     <aside>
-      <SidebarHeading title={"Wandansicht · W"+(index+1)} parent="Wand" back={back}/>
+      <h2>Wandansicht · W{index+1}</h2>
       <svg className="elevationMini" viewBox={`-60 -60 ${W+120} ${H+120}`}>
         {p.walls.map((v,j)=>!v.zone&&<line key={j} x1={v.x} y1={v.y} x2={v.end.x} y2={v.end.y} stroke="#c3cec6" strokeWidth={v.t}/>)}
         <g transform={`translate(${start.x} ${start.y}) rotate(${Math.atan2(end.y-start.y,end.x-start.x)*180/Math.PI})`}>
@@ -122,17 +123,27 @@ export function Elevation({p,index,back,edit}:{p:Plan;index:number;back:()=>void
           <path d={`M${w/2} 28l-38 62h76Z`} fill={green}/>
         </g>
       </svg>
-      <button className="list tint" onClick={()=>{flip(!reverse);pick(undefined)}}><ArrowLeftRight/>{outside?(reverse?"Außenseite":"Innenseite"):(reverse?"Seite B":"Seite A")} · Wechseln</button>
+      <div className="orientation" role="group" aria-label="Wandseite">
+        {(outside?["Innenseite","Außenseite"]:["Seite A","Seite B"]).map((label,i)=>{
+          const current=reverse===(i===1);
+          return <button key={label} aria-pressed={current} className={current?"active":""}
+            onClick={()=>{if(!current){flip(i===1);pick(undefined);zoom(false)}}}>{label}</button>;
+        })}
+      </div>
       {active&&<div className="wallReadout">
         <h3>{active.label} · {active.i+1}</h3>
         <div className="row">Mitte ab links <b>{cm(active.x)} cm</b></div>
         <div className="row">{active.type==="electrical"?"Mitte":"Unterkante"} ab Boden <b>{cm(h-cy)} cm</b></div>
         <div className="row">Breite × Höhe <b>{cm(active.w)} × {cm(active.h)} cm</b></div>
-        {w>500&&<button className="list tint" onClick={()=>zoom(!detail)}>{detail?"Ganze Wand zeigen":"Detail vergrößern"}</button>}
-        <button className="list" onClick={()=>edit({type:active.type,i:active.i})}><Pencil/>Im Plan bearbeiten</button>
+        <div className="wallActions">
+          {canZoom&&<button className="panelAction" onClick={()=>zoom(!detail)}>
+            {detail?<><ZoomOut/>Ganze Wand zeigen</>:<><ZoomIn/>Detail vergrößern</>}
+          </button>}
+          <button className="panelAction" onClick={()=>edit({type:active.type,i:active.i})}><Pencil/>Im Plan bearbeiten</button>
+        </div>
       </div>}
       <p>Raster 50 cm · Möbel bis 40 cm Wandabstand. Höhen ab Fertigfußboden.</p>
-      {sorted.map(e=><button key={e.type+e.i} className={"list"+(active?.type===e.type&&active.i===e.i?" tint":"")} onClick={()=>pick(e)}>
+      {sorted.map(e=><button key={e.type+e.i} className="list" aria-pressed={active?.type===e.type&&active.i===e.i} onClick={()=>pick(e)}>
         {e.label} · {e.i+1}<small>{cm(e.x)} cm</small></button>)}
     </aside>
   </div>
