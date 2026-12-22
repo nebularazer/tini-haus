@@ -905,3 +905,37 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .elevation .list {height:auto;white-space:normal;overflow-wrap:anywhere;min-height:42px}
 .elevation .list small {white-space:nowrap;margin-left:auto}
 @media(max-width:680px){.elevationPaper svg{max-height:42dvh}}
+
+.library:has(.printSetup) {width:min(850px,95vw);padding:24px 28px}
+.printSetup {border:0;min-width:0;padding:0;margin:20px 0 0;display:grid;grid-template-columns:215px 1fr;gap:26px}
+.printSetup h3 {margin:0}
+.printPresets {border-right:1px solid var(--line);padding-right:20px}
+.printPresets h3 {line-height:40px}
+.printPresets button {width:100%;justify-content:flex-start;gap:11px;min-height:44px}
+.printPresets button[aria-pressed=true] {color:var(--green);background:#e8f1e9;font-weight:700}
+.printPresets button svg:nth-child(2) {margin-left:auto;width:16px}
+.printPresets label {display:block;margin-top:22px}
+.printPresets small {margin-left:4px}
+.printSheets .row button {font-size:13px;color:var(--green)}
+.sheetGroup {border-top:1px solid var(--line);padding:14px 0 10px}
+.sheetGroup strong {font-size:13px;color:#516757}
+.sheetChoices {display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.sheetChoices label {display:flex;align-items:center;gap:9px;min-height:39px;cursor:pointer}
+.sheetChoices input {width:17px;height:17px;flex-shrink:0;cursor:pointer}
+.sheetChoices label:has(input:disabled) {color:#889189;cursor:default}
+.planOptions {background:#f4f6f2;border-radius:8px;padding:0 10px;font-size:13px}
+.switchCount {display:block;color:#526652;line-height:1.55;margin:5px 0}
+.printFooter {border-top:1px solid var(--line);display:flex;gap:12px;align-items:center;justify-content:space-between;padding-top:16px}
+.printFooter span {color:#55645a}
+.printFooter button {padding:0 16px;min-height:44px}
+@media(max-width:750px){
+  .library:has(.printSetup) {padding:18px}
+  .printSetup {grid-template-columns:1fr;gap:4px;margin:12px 0}
+  .printPresets {display:flex;flex-wrap:wrap;border:0;padding:0;gap:4px}
+  .printPresets button {width:auto;min-height:38px;padding:0 8px;gap:6px}
+  .printPresets h3,.printPresets button svg:nth-child(2) {display:none}
+  .printPresets label {width:100%;display:flex;align-items:center;gap:6px;margin:0}
+  .printPresets input {flex:1;min-width:0}
+  .printFooter {flex-wrap:wrap;position:sticky;bottom:-18px;background:white;padding:10px 0}
+}
+@media(max-width:450px){.sheetChoices {grid-template-columns:1fr}.printFooter button{width:100%}}

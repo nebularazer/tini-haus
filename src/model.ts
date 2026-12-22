@@ -54,7 +54,7 @@ export const electricalKinds = [
   "Kombirahmen", "Außensteckdose", ...moduleKinds, "Deckenleuchte", "Wandleuchte", "Starkstrom", "WLAN-Access-Point",
 ] as const;
 export type ElectricalKind = typeof electricalKinds[number];
-export type Electrical = Point & { uid?:number; links?:{channel:string;target:number}[]; group?: number; amps?: number; phases?: 1|2|3; radio?: typeof radios[number]; power?: number; kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
+export type Electrical = Point & { uid?:number; links?:{channel:string;target:number}[]; actions?:{channel:string;note:string}[]; group?: number; amps?: number; phases?: 1|2|3; radio?: typeof radios[number]; power?: number; kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
 export function powerConnection(pt: Electrical) {
   const socket = (kind: ElectricalKind) => kind === "Steckdose" || kind === "Doppelsteckdose";
   return socket(pt.kind) || pt.kind === "Starkstrom" || pt.kind === "Außensteckdose" ||

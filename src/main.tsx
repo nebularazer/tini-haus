@@ -1,5 +1,6 @@
+import {PdfExport} from "./PdfExport";
 import {Elevation} from "./Elevation";
-import {cleanLinks,isLamp,illuminated} from "./connections";
+import {cleanLinks,reorderChannels,isLamp,illuminated} from "./connections";
 import {Connections} from "./SwitchControls";
 import {editWall,followGeometry,resizeWall} from "./geometryEdit";
 import {copyable,paste,nudge,type Clip} from "./shortcuts";
@@ -560,7 +561,7 @@ function Side({
               <BrickWall/>An Wand setzen
             </button>}
           </div> : !mountSize(point, p.height).overhead && <p>Keine passende Wandfläche für die 3D-Vorschau.</p>}
-          {point.frame && <FrameEditor frame={point.frame} update={frame => change({ frame })}/>}
+          {point.frame && <FrameEditor frame={point.frame} update={(frame,order) => change({ frame, ...(order && reorderChannels(point,order)) })}/>}
           {powerConnection(point) && <details className="deckDetails" key={"amps"+i}>
             <summary>Stromstärke · {currentLabel(point) || "optional"}</summary>
             <label className="field">Ampere je Phase
@@ -889,6 +890,7 @@ function ShareMenu({ p }: { p: Plan }) {
 function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   const [library,setLibrary]=useState(initial);
   const [wizard,start]=useState(false);
+  const [printOpen,showPrint]=useState(false);
   function newProject(){showGallery(false);G("");start(true)}
   const [gallery,showGallery]=useState(false),[home,review]=useState<Home>();
   const entries=library.projects.filter(p=>!p.trashed);
@@ -1176,7 +1178,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
           <button className="shareButton" title="Teilen" aria-label="Teilen" onClick={() => G("share")}>
             <Share2 /><span>Teilen</span>
           </button>
-          <button className="export" onClick={() => G("export")}>
+          <button className="export" aria-label="Exportieren" onClick={() => G("export")}>
             <Download /> <span>Exportieren</span>
             <ChevronDown />
           </button>
@@ -1239,19 +1241,8 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
               </>
             ) : (
               <>
-                <button
-                  onClick={async () => {
-                    G("");
-                    try {
-                      await (await import("./files")).pdf(p, rs);
-                    } catch (err) {
-                      console.error(err);
-                      N("PDF konnte nicht erstellt werden.");
-                    }
-                  }}
-                >
-                  <FileText />
-                  Grundriss als PDF · A3
+                <button onClick={()=>{G("");showPrint(true)}}>
+                  <FileText/>PDF exportieren · A3
                 </button>
                 <button
                   onClick={async () => {
@@ -1307,6 +1298,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         </>}
       </main>
       {failure&&<div role="alert" className="storageError">Nicht gespeichert. {temporary?"Lokale Projekte konnten nicht geladen werden.":"Speicherfehler oder gleichzeitige Bearbeitung."} Bitte als JSON sichern und neu laden.</div>}
+      {printOpen&&<PdfExport p={p} rs={rs} close={()=>showPrint(false)}/>}
       {wizard&&<StartProject templates={templates} close={()=>start(false)}
         upload={fileInput}
         apply={plan=>{start(false);addPlan(plan)}}/>}

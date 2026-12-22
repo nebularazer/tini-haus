@@ -3,7 +3,7 @@ import {deviceLayer} from "./Layers";
 import {inner,rectangle} from "./outline";
 import {slab} from "./slab";
 import { deckFurniture, deckFor, deckRect, bounds, unitPosition } from "./deck";
-import { exteriorCount, elevation, isEntrance, doorColors, doorFinish, hasBlind, flipped, doubleLeaf, sashType, angle, len, colors, fmt, type Plan, type Point } from "./model";
+import { exteriorCount, elevation, isEntrance, doorColors, doorFinish, hasBlind, flipped, doubleLeaf, sashType, angle, len, colors, fmt, type Plan, type Point, type Electrical } from "./model";
 import { Marker } from "./Electrical";
 import { roomSize, type Room } from "./rooms";
 import { Furniture } from "./Furniture";
@@ -61,7 +61,7 @@ export function Drawing({
   sel,
   dims = true,
   inside = false,
-  electric = false, lamps=electric, doors=true,
+  electric = false, deviceFilter, lamps=electric, doors=true,
   zoom = 1,
   furn = true,
   names = true,
@@ -75,6 +75,7 @@ export function Drawing({
   sel?: Sel;
   dims?: boolean;
   inside?: boolean;
+  deviceFilter?:(pt:Electrical)=>boolean;
   electric?: boolean; lamps?:boolean; doors?:boolean;
   zoom?: number;
   furn?: boolean;
@@ -399,7 +400,7 @@ export function Drawing({
             <circle cx={t.x} cy={t.y} r="18"/>
           </g>);
       })()}
-      {p.electrical?.map((point, i) => (deviceLayer(point)==="Leuchten"?lamps:electric)&&
+      {p.electrical?.map((point, i) => (!deviceFilter||deviceFilter(point))&&(deviceLayer(point)==="Leuchten"?lamps:electric)&&
         <Marker zoom={zoom} key={i} point={point} i={i} print={print} active={active("electrical", i)} />)}
       {annotations && p.marks?.map((m,i)=>{
         if(print && (!m.print || electric)) return null;

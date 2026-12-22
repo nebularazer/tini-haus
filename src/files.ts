@@ -1,3 +1,5 @@
+import {availableSheets,networkDevice,preset,type PdfOptions,type Sheet} from "./pdfOptions";
+import {electricalLocations,switchingData,switchMap,switchSchedule} from "./pdfSwitches";
 import {cleanLinks,channels,connected,targets} from "./connections";
 import {inner} from "./outline";
 import {drawing} from "./reference";
@@ -27,6 +29,7 @@ const schema = z.object({
   solar: z.boolean().optional(),
   name,
   electrical: z.array(z.object({
+    actions:z.array(z.object({channel:z.string().max(64),note:z.string().max(100)})).max(24).optional(),
     uid:group, links:z.array(z.object({channel:z.string().max(64),target:z.int().nonnegative()})).max(2000).optional(),
     group, amps: number(0.01, 999).optional(), phases: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     radio: z.enum(radios).optional(), power: number(1,30).optional(),
@@ -151,7 +154,10 @@ export async function json(p: Plan) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-export async function pdf(p: Plan, rs: Room[]) {
+export async function pdf(p: Plan, rs: Room[], options:PdfOptions=preset("Gesamtplan",availableSheets(p,rs.length))) {
+  const available=availableSheets(p,rs.length);
+  const include=(key:Sheet)=>options.included.includes(key)&&available.includes(key);
+  if(!available.some(include))throw Error("Keine Inhalte ausgewählt");
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF("l", "mm", "a3");
   const deck = deckFor(p);
@@ -159,8 +165,13 @@ export async function pdf(p: Plan, rs: Room[]) {
   const {W,H}=slab(p);
   const ratio=[50,75,100,125,150,200,250,300].find(r=>frame.width+208<=2016*r/50&&frame.height+220<=1158*r/50)??350;
   const w = 2016 * ratio / 50, hgt = 1158 * ratio / 50;
-  async function renderPlan(electric: boolean, wifi=false) {
-    const f=wifiFrame(p,true);
+  const x0=frame.left+(frame.width-w)/2,y0=frame.top+(frame.height-hgt)/2;
+  const filtered=options.networkOnly&&p.electrical?.some(networkDevice);
+  async function renderPlan(kind:"plan"|"electric"|"switching"|"wifi") {
+    const f=kind==="wifi"?wifiFrame(p,true):null;
+    const drawing=h(Drawing,{p,rs,print:true,electric:kind==="electric",dims:kind!=="switching",
+      furn:kind==="plan"&&options.furniture,names:kind==="plan",deviceFilter:filtered?networkDevice:undefined,
+      annotations:kind==="plan"&&options.annotations});
     const svg = renderToStaticMarkup(
       h(
         "svg",
@@ -168,9 +179,9 @@ export async function pdf(p: Plan, rs: Room[]) {
           xmlns: "http://www.w3.org/2000/svg",
           width: 4032,
           height: 2316,
-          viewBox: wifi ? `${f.x} ${f.y} ${f.w} ${f.h}` : `${frame.left + (frame.width - w) / 2} ${frame.top + (frame.height - hgt) / 2} ${w} ${hgt}`,
+          viewBox: f ? [f.x,f.y,f.w,f.h].join(" ") : [x0,y0,w,hgt].join(" "),
         },
-        wifi ? h(WifiMap,{p,rs,garden:true}) : h(Drawing, { p, rs, print: true, electric, furn: !electric, names: !electric }),
+        f ? h(WifiMap,{p,rs,garden:true}) : kind==="switching"?h("g",{opacity:.56},drawing):drawing,
       ),
     );
     const img = new Image();
@@ -185,20 +196,18 @@ export async function pdf(p: Plan, rs: Room[]) {
     ctx.drawImage(img, 0, 0);
     doc.addImage(c.toDataURL("image/jpeg", 0.97), "JPEG", 8.4, 28, 403.2, 231.6);
   }
+  const stamp=new Date().toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"});
+  let started=false;
   const title = (s: string) => {
-    doc
-      .setTextColor("#244a35")
-      .setFontSize(19)
-      .text(p.name.slice(0, 36) + "   /   " + s, 19, 18);
-    doc
-      .setFontSize(11)
-      .text(
-        fmt(W/100)+" × "+fmt(H/100)+" m    •    Grundrissentwurf    /    " +
-          new Date().toLocaleDateString("de-DE"),
-        400,
-        18,
-        { align: "right" },
-      );
+    if(started)doc.addPage();
+    started=true;
+    const heading=p.name.slice(0,36)+"   /   "+s;
+    const meta=[options.name,options.revision.trim(),fmt(W/100)+" × "+fmt(H/100)+" m",stamp].filter(Boolean).join("   /   ");
+    doc.setFont("helvetica","normal").setLineWidth(.25).setTextColor("#244a35");
+    doc.setFontSize(19);
+    doc.setFontSize(19*Math.min(1,202/doc.getTextWidth(heading))).text(heading,19,18);
+    doc.setFontSize(11);
+    doc.setFontSize(11*Math.min(1,173/doc.getTextWidth(meta))).text(meta,400,18,{align:"right"});
     doc.setDrawColor("#b2bfb2").line(19, 24, 401, 24).line(19, 269, 401, 269);
     doc
       .setFontSize(10)
@@ -211,150 +220,122 @@ export async function pdf(p: Plan, rs: Room[]) {
       align: "right",
     });
   };
-  title("Grundriss");
-  await renderPlan(false);
-  doc.text(
-    "A3 quer    /    1:" + ratio + " bei 100 % Druckgröße    /    Maßketten in m bis Wandachse bzw. Außenkante    /    Raumhöhe " +
-      fmt(p.height / 100) +
-      " m",
-    19,
-    264,
-  );
-  doc.text("1 m", 369, 264);
-  doc
-    .setDrawColor("#244a35")
-    .line(380, 263, 380 + 1000 / ratio, 263)
-    .line(380, 261, 380, 265)
-    .line(380 + 1000 / ratio, 261, 380 + 1000 / ratio, 265);
-  doc.addPage();
-  title("Wandplan");
-  const wallRatio=Math.max(50,Math.ceil(Math.max(W/360,H/180))*10);
-  doc
-    .setFontSize(11)
-    .text(
-      "1:"+wallRatio+" auf A3 bei 100 % Druckgröße. Die Punkte markieren den Wandanfang. Gestrichelte Linien sind Raumgrenzen ohne Wand.",
+  if(include("plan")){
+    title("Grundriss");
+    await renderPlan("plan");
+    doc.text(
+      "A3 quer    /    1:" + ratio + " bei 100 % Druckgröße    /    Maßketten in m bis Wandachse bzw. Außenkante    /    Raumhöhe " +
+        fmt(p.height / 100) +
+        " m",
       19,
-      37,
+      264,
     );
-  if (p.outdoor) {
-    const u = p.outdoor;
-    doc.text(`Wärmepumpe außen an W${u.side + 1}   /   B × T × H: ${u.width} × ${u.depth} × ${u.height} cm   /   Abstand zur Wand ${u.gap} cm   /   Ab ${p.outline?"Wandanfang":u.side % 2 ? "oben" : "links"} ${u.offset} cm`, 19, 246);
-  }
-  if (deck.enabled)
-    doc.text(`Holzterrasse an W${deck.side + 1}   /   Breite ${fmt(deck.width / 100)} m   /   Tiefe ${fmt(deck.depth / 100)} m   /   Abstand ab Wandanfang ${fmt(deck.offset / 100)} m`, 19, 255);
-  const rim=p.outline&&inner(p);
-  const scale=10/wallRatio,left=210-W*scale/2,top=140-H*scale/2;
-  for (const [i, v] of p.walls.entries()) {
-    const line = (a: number, b: number, t: number, c: string) => {
-      const m = along(v, a),
-        n = along(v, b);
-      doc
-        .setDrawColor(c)
-        .setLineWidth(t * scale)
-        .line(
-          left + m.x * scale,
-          top + m.y * scale,
-          left + n.x * scale,
-          top + n.y * scale,
-        );
-    };
-    if (v.zone) {
-      doc.setLineDashPattern([1, 1], 0);
-      line(0, len(v), 1, "#93a694");
-      doc.setLineDashPattern([], 0);
-      continue;
-    }
-    const cap = i >= exteriorCount(p) ? v.t / 2 : 0;
-    if(p.outline&&rim&&i<p.outline.length){
-      const j=(i+1)%p.outline.length,quad=[p.outline[i],p.outline[j],rim[j],rim[i]];
-      const steps=quad.slice(1).map((q,k)=>[(q.x-quad[k].x)*scale,(q.y-quad[k].y)*scale]);
-      doc.setFillColor("#68776d").lines(steps,left+quad[0].x*scale,top+quad[0].y*scale,[1,1],"F",true);
-    }else line(-cap, len(v) + cap, v.t, "#68776d");
-    for (const o of p.openings.filter((o) => o.wall === i)) {
-      line(o.at - o.w / 2, o.at + o.w / 2, v.t + 0.1, "#ffffff");
-      if (!o.door) line(o.at - o.w / 2, o.at + o.w / 2, 4, "#91bac6");
-    }
-  }
-  for (const r of rs)
+    doc.text("1 m", 369, 264);
     doc
-      .setFontSize(9)
-      .setTextColor("#657164")
-      .text(r.name, left + r.x * scale, top + r.y * scale, { align: "center" });
-  for (const [i, v] of p.walls.entries()) {
-    if (v.zone) continue;
-    const m = along(v, len(v) * 0.5);
-    doc
-      .setFillColor("#254a35")
-      .circle(left + v.x * scale, top + v.y * scale, 1.3, "F");
-    const x = left + m.x * scale,
-      y = top + m.y * scale;
-    doc.roundedRect(x - 5, y - 3.1, 10, 6.2, 1, 1, "F");
-    doc
-      .setFontSize(9)
-      .setTextColor("#ffffff")
-      .text("W" + (i + 1), x, y + 1, { align: "center" });
+      .setDrawColor("#244a35")
+      .line(380, 263, 380 + 1000 / ratio, 263)
+      .line(380, 261, 380, 265)
+      .line(380 + 1000 / ratio, 261, 380 + 1000 / ratio, 265);
   }
-  doc.setLineWidth(0.25);
-  const rows: string[][] = [];
-  p.walls.forEach((v, i) => {
-    if (v.zone) return;
-    rows.push([
-      "W" + (i + 1),
-      i < exteriorCount(p) ? "Außenwand" : "Innenwand",
-      v.x + " / " + v.y,
-      v.end.x + " / " + v.end.y,
-      fmt(len(v)),
-      String(v.t),
-      "–",
-      "–",
-    ]);
-    p.openings
-      .filter((o) => o.wall === i)
-      .forEach((o) =>
-        rows.push([
-          "W" + (i + 1),
-          (o.style ?? (o.door ? "Tür" : o.frosted ? "Milchglas" : "Fenster")) + (hasBlind(o,p) ? (o.blind === "ZIP-Screen" ? " / ZIP" : " / Rollladen") : ""),
-          "–",
-          "–",
-          String(o.w),
-          String(o.h),
-          String(o.at),
-          String(o.s),
-        ]),
-      );
-  });
-  for (let i = 0; i < rows.length; i += 29) {
-    doc.addPage();
-    title("Wände und Öffnungen");
+  if(include("walls")){
+    title("Wandplan");
+    const wallRatio=Math.max(50,Math.ceil(Math.max(W/360,H/180))*10);
     doc
       .setFontSize(11)
       .text(
-        "Alle Maße in cm ab der oberen linken Plattenecke. X nach rechts, Y nach unten. Öffnungsmitte ab Wandanfang entlang der Wandachse.",
+        "1:"+wallRatio+" auf A3 bei 100 % Druckgröße. Die Punkte markieren den Wandanfang. Gestrichelte Linien sind Raumgrenzen ohne Wand.",
         19,
-        35,
+        37,
       );
-    const heads = [
-      "Wand",
-      "Bauteil",
-      "Start X / Y",
-      "Ende X / Y",
-      "Länge / Breite",
-      "Stärke / Höhe",
-      "Mitte",
-      "Brüstung",
-    ];
-    [heads, ...rows.slice(i, i + 29)].forEach((row, j) => {
-      const y = 46 + j * 7.3;
-      if (j % 2 === 0)
-        doc.setFillColor("#edf2ed").rect(19, y - 5, 382, 7.3, "F");
-      row.forEach((s, k) =>
-        doc.text(s, 22 + [0, 30, 87, 140, 196, 250, 310, 350][k], y),
-      );
+    if (p.outdoor) {
+      const u = p.outdoor;
+      doc.text(`Wärmepumpe außen an W${u.side + 1}   /   B × T × H: ${u.width} × ${u.depth} × ${u.height} cm   /   Abstand zur Wand ${u.gap} cm   /   Ab ${p.outline?"Wandanfang":u.side % 2 ? "oben" : "links"} ${u.offset} cm`, 19, 246);
+    }
+    if (deck.enabled)
+      doc.text(`Holzterrasse an W${deck.side + 1}   /   Breite ${fmt(deck.width / 100)} m   /   Tiefe ${fmt(deck.depth / 100)} m   /   Abstand ab Wandanfang ${fmt(deck.offset / 100)} m`, 19, 255);
+    const rim=p.outline&&inner(p);
+    const scale=10/wallRatio,left=210-W*scale/2,top=140-H*scale/2;
+    for (const [i, v] of p.walls.entries()) {
+      const line = (a: number, b: number, t: number, c: string) => {
+        const m = along(v, a),
+          n = along(v, b);
+        doc
+          .setDrawColor(c)
+          .setLineWidth(t * scale)
+          .line(
+            left + m.x * scale,
+            top + m.y * scale,
+            left + n.x * scale,
+            top + n.y * scale,
+          );
+      };
+      if (v.zone) {
+        doc.setLineDashPattern([1, 1], 0);
+        line(0, len(v), 1, "#93a694");
+        doc.setLineDashPattern([], 0);
+        continue;
+      }
+      const cap = i >= exteriorCount(p) ? v.t / 2 : 0;
+      if(p.outline&&rim&&i<p.outline.length){
+        const j=(i+1)%p.outline.length,quad=[p.outline[i],p.outline[j],rim[j],rim[i]];
+        const steps=quad.slice(1).map((q,k)=>[(q.x-quad[k].x)*scale,(q.y-quad[k].y)*scale]);
+        doc.setFillColor("#68776d").lines(steps,left+quad[0].x*scale,top+quad[0].y*scale,[1,1],"F",true);
+      }else line(-cap, len(v) + cap, v.t, "#68776d");
+      for (const o of p.openings.filter((o) => o.wall === i)) {
+        line(o.at - o.w / 2, o.at + o.w / 2, v.t + 0.1, "#ffffff");
+        if (!o.door) line(o.at - o.w / 2, o.at + o.w / 2, 4, "#91bac6");
+      }
+    }
+    for (const r of rs)
+      doc
+        .setFontSize(9)
+        .setTextColor("#657164")
+        .text(r.name, left + r.x * scale, top + r.y * scale, { align: "center" });
+    for (const [i, v] of p.walls.entries()) {
+      if (v.zone) continue;
+      const m = along(v, len(v) * 0.5);
+      doc
+        .setFillColor("#254a35")
+        .circle(left + v.x * scale, top + v.y * scale, 1.3, "F");
+      const x = left + m.x * scale,
+        y = top + m.y * scale;
+      doc.roundedRect(x - 5, y - 3.1, 10, 6.2, 1, 1, "F");
+      doc
+        .setFontSize(9)
+        .setTextColor("#ffffff")
+        .text("W" + (i + 1), x, y + 1, { align: "center" });
+    }
+  }
+  if(include("openings")){
+    const rows: string[][] = [];
+    p.walls.forEach((v, i) => {
+      if (v.zone) return;
+      rows.push([
+        "W" + (i + 1),
+        i < exteriorCount(p) ? "Außenwand" : "Innenwand",
+        fmt(v.x) + " / " + fmt(v.y),
+        fmt(v.end.x) + " / " + fmt(v.end.y),
+        fmt(len(v)),
+        String(v.t),
+        "–",
+        "–",
+      ]);
+      p.openings.forEach((o,j)=>{
+        if(o.wall!==i)return;
+        rows.push([
+          "W"+(i+1)+" / Ö"+(j+1),
+          (o.style??(o.door?"Tür":o.frosted?"Milchglas":"Fenster"))+(hasBlind(o,p)?(o.blind==="ZIP-Screen"?" / ZIP":" / Rollladen"):""),
+          "–","–",fmt(o.w),fmt(o.h),fmt(o.at),fmt(o.s),
+        ]);
+      });
     });
+    schedule("Wände und Öffnungen",
+      "Alle Maße in cm ab der oberen linken Plattenecke. X nach rechts, Y nach unten. Öffnungsmitte ab Wandanfang entlang der Wandachse.",
+      [22,57,122,173,224,274,325,368],
+      [["Wand / Öffnung","Bauteil","Start X / Y","Ende X / Y","Länge / Breite","Stärke / Höhe","Mitte","Brüstung"],...rows]);
   }
   function schedule(heading: string, description: string, positions: number[], data: string[][]) {
     for (let i = 1; i < data.length; i += 29) {
-      doc.addPage();
       title(heading);
       doc.setFontSize(11).text(description, 19, 35);
       [data[0], ...data.slice(i, i + 29)].forEach((row, j) => {
@@ -370,7 +351,7 @@ export async function pdf(p: Plan, rs: Room[]) {
       });
     }
   }
-  schedule("Raummaße", "Breite und Tiefe sind maximale Innenmaße. Die Kanten folgen der äußeren Raumkontur einschließlich Raumgrenzen.",
+  if(include("rooms"))schedule("Raummaße", "Breite und Tiefe sind maximale Innenmaße. Die Kanten folgen der äußeren Raumkontur einschließlich Raumgrenzen.",
     [22, 94, 127, 159, 189], [
       ["Raum", "Fläche", "Breite", "Tiefe", "Kanten in m"],
       ...rs.flatMap(r => {
@@ -382,50 +363,62 @@ export async function pdf(p: Plan, rs: Room[]) {
         return lines;
       }),
     ]);
-  if (p.electrical?.length) {
-    doc.addPage();
-    title("Elektroplan");
-    await renderPlan(true);
-    doc.text("1:" + ratio + " auf A3. Nummern siehe Anschlussliste. Positionen und Höhen mit der Elektrofachplanung abstimmen.", 19, 264);
+  if(include("electric")){
+    title(filtered?"Elektroplan · Netzwerk, TV und WLAN":"Elektroplan");
+    await renderPlan("electric");
+    doc.text("1:" + ratio + " auf A3. Nummern entsprechen den E-Nummern der Listen. Positionen und Höhen mit der Elektrofachplanung abstimmen.", 19, 264);
+  }
+  const locations=include("devices")||include("controls")||include("switching")?electricalLocations(p,rs):[];
+  if(include("devices")&&p.electrical){
     const destinations=targets(p);
-    schedule("Anschlussliste", "Positionen in cm ab der oberen linken Plattenecke. X nach rechts, Y nach unten. Höhen bis zur Mitte ab Fertigfußboden. Auto = Vorschauwert.",
-      [22, 43, 107, 141, 174, 215], [
-        ["Nr.", "Typ", "X", "Y", "Höhe", "Strom je Phase / Notiz"],
+    schedule(filtered?"Anschlussliste · Netzwerk, TV und WLAN":"Anschlussliste", "cm ab Plattenecke oben links · X rechts, Y unten · Wandseite und Abstand vom Anfang in Richtung Wandende · H bis Mitte über Fertigfußboden · Auto = Vorschauwert",
+      [22,40,86,134,196,219,242,280], [
+        ["Nr.", "Typ", "Raum", "Wand / Abstand", "X", "Y", "H", "Strom je Phase / Notiz"],
         ...p.electrical.flatMap((pt, i) => {
-          const id = String(i + 1);
-          const { center } = mountSize(pt, p.height);
-          const lines = [[id, pt.kind, fmt(pt.x), fmt(pt.y),
-            pt.height == null ? "Auto (" + fmt(center) + ")" : fmt(center), [currentLabel(pt), pt.note].filter(Boolean).join(" · ")]];
+          if(filtered&&!networkDevice(pt))return [];
+          const id = "E"+(i + 1);
+          const {room,wall,height}=locations[i];
+          const lines = [[id, pt.kind,room,wall,fmt(pt.x),fmt(pt.y),height,[currentLabel(pt), pt.note].filter(Boolean).join(" · ")]];
           if (pt.frame) {
             const { vertical, modules } = pt.frame;
-            for (let j = 0; j < modules.length; j += 5)
-              lines.push([id, vertical ? "Oben nach unten" : "Links nach rechts", "", "", "",
-                modules.slice(j, j + 5).map((kind, k) => (j + k + 1) + ". " + kind).join("   /   ")]);
+            for(let j=0;j<modules.length;j+=3)
+              lines.push([id,vertical?"Oben nach unten":"Links nach rechts","","","","","",
+                modules.slice(j,j+3).map((k,l)=>(j+l+1)+". "+k).join("   /   ")]);
           }
-          if(pt.links)for(const c of channels(pt)){
+          if(!filtered&&pt.links)for(const c of channels(pt)){
             for(const t of connected(pt,c.id,destinations))
-              lines.push([id,"Schaltet","","","",c.label+" > "+t.name]);
+              lines.push([id,"Schaltet","","","","","",c.label+" > "+t.name]);
           }
           return lines;
         }),
       ]);
   }
+  if(include("switching")||include("controls")){
+    const data=switchingData(p,rs,locations);
+    if(include("switching")){
+      title("Schaltübersicht");
+      await renderPlan("switching");
+      switchMap(doc,data,q=>({x:8.4+(q.x-x0)*10/ratio,y:28+(q.y-y0)*10/ratio}));
+    }
+    if(include("controls"))switchSchedule(doc,data,title);
+  }
   const aps=accessPoints(p);
-  if(aps.length){
-    doc.addPage();
+  if(include("wifi")){
     title("WLAN · "+bandName(p.band??5));
-    await renderPlan(false,true);
+    await renderPlan("wifi");
     doc.setFontSize(11).text(coverage(p)+" % im Haus ab -67 dBm · Schätzung in 1,20 m Höhe",19,264);
     legend.forEach(([db,color,name],i)=>{
       const x=165+i*47;
       doc.setFillColor(color).rect(x,260,4,4,"F");
       doc.setFontSize(9).text(name+" "+(isFinite(db)?"ab "+db:"< -85"),x+6,264);
     });
+  }
+  if(include("aps")){
     schedule("WLAN-Geräte","Position ab Plattenecke in cm. Sendeleistung und Wandverluste sind Schätzwerte.",
       [22,43,123,155,190,228],[
-        ["AP","Profil","X","Y","Höhe","Leistung"],
-        ...aps.map((pt,i)=>[String(i+1),profile(pt),fmt(pt.x),fmt(pt.y),String(mountSize(pt,p.height).center),(pt.power??17)+" dBm"])
+        ["AP / Nr.","Profil","X","Y","Höhe","Leistung"],
+        ...aps.map((pt,i)=>[(i+1)+" / E"+(p.electrical!.indexOf(pt)+1),profile(pt),fmt(pt.x),fmt(pt.y),String(mountSize(pt,p.height).center),(pt.power??17)+" dBm"])
       ]);
   }
-  doc.save(p.name + ".pdf");
+  doc.save([p.name,options.name,options.revision.trim()].filter(Boolean).join(" - ")+".pdf");
 }

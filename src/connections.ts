@@ -39,17 +39,29 @@ export function connect(p:Plan,index:number,channel:string,target:Target,add:boo
   source.links=add?[...prev,{channel,target:uid}]:prev.filter(l=>l.channel!==channel||l.target!==uid);
   return n;
 }
+// The index in a channel ID refers to the position of its module in the frame.
+export function reorderChannels(pt:Electrical,order:number[]){
+  function remap<T extends {channel:string}>(rows?:T[]){
+    return rows?.flatMap(row=>{
+      const [old,kind]=row.channel.split("-");
+      const index=order.indexOf(Number(old));
+      return index<0?[]:[{...row,channel:index+"-"+kind}];
+    });
+  }
+  return {links:remap(pt.links),actions:remap(pt.actions)};
+}
 export function cleanLinks(p:Plan){
-  if(!p.electrical?.some(pt=>pt.links))return p;
+  if(!p.electrical?.some(pt=>pt.links||pt.actions))return p;
   const dest=new Map(targets(p).map(t=>[t.uid,t.type]));
   let changed=false;
   const electrical=p.electrical.map(pt=>{
-    if(!pt.links)return pt;
+    if(!pt.links&&!pt.actions)return pt;
     const valid=channels(pt);
-    const links=pt.links.filter(l=>valid.some(c=>c.id===l.channel&&c.type===dest.get(l.target)));
-    if(links.length===pt.links.length&&links.length)return pt;
+    const actions=pt.actions?.filter(a=>valid.some(c=>c.id===a.channel));
+    const links=pt.links?.filter(l=>valid.some(c=>c.id===l.channel&&c.type===dest.get(l.target)));
+    if(links?.length===pt.links?.length&&actions?.length===pt.actions?.length&&links?.length!==0&&actions?.length!==0)return pt;
     changed=true;
-    return {...pt,links:links.length?links:undefined};
+    return {...pt,links:links?.length?links:undefined,actions:actions?.length?actions:undefined};
   });
   return changed?{...p,electrical}:p;
 }

@@ -64,7 +64,7 @@ export function paste(p:Plan,{source,sel,step}:Clip):[Plan,Sel]|undefined{
         const sign=Math.abs(Math.cos(a))>.7?Math.sign(d.x*Math.cos(a)):Math.sign(d.y*Math.sin(a));
         location.x=f.x+Math.cos(a)*sign*amount;location.y=f.y+Math.sin(a)*sign*amount;
       }
-      result.electrical.push({...f,...location,uid:undefined,links:undefined});
+      result.electrical.push({...f,...location,uid:undefined,links:undefined,actions:undefined});
     }
   }
   return [result,copies.length===1?copies[0]:{...copies[0],members:copies}];

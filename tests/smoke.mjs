@@ -333,6 +333,9 @@ try {
   await page.getByLabel("Modul 3", { exact: true }).selectOption("Lichtschalter");
   const destinations=page.locator(".connections .targets input");
   await page.getByLabel("Schalter wählen").selectOption("2-Lichtschalter");
+  const wish=page.getByLabel("Bedienwunsch im PDF");
+  await wish.fill("Kurz ein, lang dimmen");
+  await wish.press("Enter");
   await destinations.first().check();
   await page.locator(".connections button").click();
   const [switched]=await plans();
@@ -343,6 +346,11 @@ try {
   await page.locator(".connections button").click();
   assert.equal((await plans())[0].openings.find(o=>o.uid).blindClosed,true);
   await page.locator(".connections button").click();
+  await page.getByTitle("Modul 3 vorziehen").click();
+  const moved=(await plans())[0].electrical[lamps+2];
+  assert.equal(moved.actions[0].channel,"1-Lichtschalter");
+  assert.ok(moved.links.some(l=>l.channel==="1-Lichtschalter"));
+  await page.getByTitle("Modul 2 nach hinten").click();
   await click("Horizontal");
   await page.getByTitle("Rückgängig").click();
   assert.ok(await page.locator(".plan [data-hood]").count() > 0);
@@ -381,12 +389,13 @@ try {
   assert.equal(edited.electrical[lamps+0].height, 115);
   assert.equal(edited.electrical[lamps+0].y, 32);
   for (const [button, file] of [
-    ["Grundriss als PDF · A3", "plan.pdf"],
+    ["PDF exportieren · A3", "plan.pdf"],
     ["Projekt exportieren", "tini.json"],
   ]) {
     await click("Exportieren");
     const dl = page.waitForEvent("download", { timeout: 15000 });
     await click(button);
+    if(file==="plan.pdf")await click("PDF herunterladen");
     await (await dl).saveAs(join(dir, file));
   }
   assert.equal(
@@ -394,7 +403,32 @@ try {
     "%PDF-",
   );
   assert.ok((await readFile(join(dir, "plan.pdf"))).includes("WLAN-Ger"));
-  assert.ok((await readFile(join(dir, "plan.pdf"))).includes("10 A"));
+  const fullPdf=await readFile(join(dir,"plan.pdf"));
+  assert.ok(fullPdf.includes("10 A"));
+  assert.ok(fullPdf.includes("Schaltliste"));
+  assert.ok(fullPdf.includes("Kurz ein, lang dimmen"));
+  await click("Exportieren");
+  await click("PDF exportieren · A3");
+  const pdfDialog=page.getByRole("dialog",{name:"PDF exportieren"});
+  await pdfDialog.getByRole("button",{name:"Trockenbau",exact:true}).click();
+  assert.ok(!await pdfDialog.getByLabel("Möbel",{exact:true}).isChecked());
+  assert.ok(!await pdfDialog.getByLabel("Schaltliste").isChecked());
+  await pdfDialog.getByRole("button",{name:"Elektro",exact:true}).click();
+  assert.ok(await pdfDialog.getByLabel("Schaltliste").isChecked());
+  assert.ok(!await pdfDialog.getByLabel("WLAN-Geräte").isChecked());
+  await pdfDialog.getByRole("button",{name:"Netzwerk",exact:true}).click();
+  assert.ok(await pdfDialog.getByLabel(/nur für Netzwerk/).isChecked());
+  await pdfDialog.getByRole("button",{name:"Alle auswählen"}).click();
+  await pdfDialog.getByRole("button",{name:"Auswahl löschen"}).click();
+  assert.ok(await pdfDialog.getByRole("button",{name:"PDF herunterladen"}).isDisabled());
+  await pdfDialog.getByLabel("Schaltliste").check();
+  await pdfDialog.getByPlaceholder("z. B. Entwurf 3").fill("Probe 4");
+  const selectedDownload=page.waitForEvent("download");
+  await click("PDF herunterladen");
+  await (await selectedDownload).saveAs(join(dir,"selected.pdf"));
+  const selectedPdf=await readFile(join(dir,"selected.pdf"));
+  for(const s of ["Schaltliste","Probe 4","Kurz ein, lang dimmen"]) assert.ok(selectedPdf.includes(s));
+  for(const s of ["WLAN-Ger","Grundriss","Anschlussliste","Wandplan"]) assert.ok(!selectedPdf.includes(s));
   await click("Exportieren");
   await page.locator("input[type=file]").setInputFiles(join(dir, "tini.json"));
   await page.locator(".menu").waitFor({state:"hidden"});

@@ -20,6 +20,14 @@ export function Connections({p,i,save,rooms}:{p:Plan;i:number;save:(n:Plan)=>voi
       <Power/>{!rooms&&controls.length>1?c.label+" · ":""}{label} ({group.length})</button>
   });
   if(!rooms)return <div className="switchTest">{buttons}</div>;
+  const action=pt.actions?.find(a=>a.channel===channel.id)?.note??"";
+  function describe(value:string){
+    const note=value.trim();
+    if(note===action)return;
+    const actions=(pt.actions??[]).filter(a=>a.channel!==channel.id);
+    if(note)actions.push({channel:channel.id,note});
+    save({...p,electrical:p.electrical!.map((q,j)=>j===i?{...q,actions}:q)});
+  }
   return <div className="connections">
     <h3>Verbindungen</h3>
     {controls.length>1&&<select aria-label="Schalter wählen" value={channel.id} onChange={e=>choose(e.target.value)}>
@@ -37,6 +45,12 @@ export function Connections({p,i,save,rooms}:{p:Plan;i:number;save:(n:Plan)=>voi
       })}
     </div>}
     {buttons}
+    <label>Bedienwunsch im PDF
+      <input key={channel.id+action} maxLength={100} defaultValue={action}
+        placeholder={channel.type==="lamp"?"z. B. kurz ein/aus, lang dimmen":"z. B. oben auf, unten ab"}
+        onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}}
+        onBlur={e=>describe(e.target.value)}/>
+    </label>
     <small>Mehrere Ziele möglich. Im Rundgang den Schalter antippen und bedienen.</small>
   </div>
 }

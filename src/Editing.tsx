@@ -64,7 +64,7 @@ export function Multiple({p,save,select,notify,members}:{members:Member[]}&Edit)
     const id=next();
     for(const m of members){
       const f=entity(n,m); f.group=id;
-      if(!("w" in f)){delete f.uid;delete f.links}
+      if(!("w" in f)){delete f.uid;delete f.links;delete f.actions}
       copies.push({type:m.type,i:result[m.type].length});
       if("kind" in f && "w" in f)result.items.push(f);else result.electrical.push(f);
     }

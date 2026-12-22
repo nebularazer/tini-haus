@@ -20,12 +20,13 @@ export function ink(kind: ElectricalKind) {
   return "#115d9c";
 }
 
-export function FrameEditor({ frame, update }: { frame: Frame; update: (next: Frame) => void }) {
+export function FrameEditor({ frame, update }: { frame: Frame; update: (next: Frame, order?: number[]) => void }) {
   const { modules, vertical } = frame;
-  function move(i: number, step: number) {
-    const next = [...modules];
-    next.splice(i + step, 0, ...next.splice(i, 1));
-    update({ ...frame, modules: next });
+  function move(i: number, step?: number) {
+    const order = modules.map((_, j) => j);
+    order.splice(i, 1);
+    if (step !== undefined) order.splice(i + step, 0, i);
+    update({ ...frame, modules: order.map(j => modules[j]) }, order);
   }
   return <div className="frameEditor">
     <div className="orientation">
@@ -52,7 +53,7 @@ export function FrameEditor({ frame, update }: { frame: Frame; update: (next: Fr
       <button title={"Modul " + (i + 1) + " vorziehen"} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp/></button>
       <button title={"Modul " + (i + 1) + " nach hinten"} disabled={i === modules.length - 1} onClick={() => move(i, 1)}><ArrowDown/></button>
       <button title={"Modul " + (i + 1) + " entfernen"} disabled={modules.length === 1}
-        onClick={() => update({ ...frame, modules: modules.filter((_, j) => j !== i) })}><X/></button>
+        onClick={() => move(i)}><X/></button>
     </div>)}
     <button className="list" disabled={modules.length >= 12}
       onClick={() => update({ ...frame, modules: [...modules, "Steckdose"] })}><Plus/>Modul hinzufügen</button>
