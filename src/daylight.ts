@@ -5,7 +5,7 @@ import { contains, type Room } from "./rooms";
 
 // Relative daylight, not lux. Bake the room and aperture positions once per
 // layout. Only update the small light map when a blind actually changes.
-export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
+export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene, walk: boolean) {
 
   const {W,H}=slab(p);
   const sources = p.openings.flatMap((o, index) => {
@@ -58,15 +58,14 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
     lampMap.needsUpdate = true;
   }
   lamps(p.electrical ?? []);
-  const quickEnabled = { value: false };
   scene.traverse(obj => {
     if (!(obj instanceof T.Mesh) || !(obj.material instanceof T.MeshStandardMaterial) ||
         obj.material.transparent) return;
     const doorPlane: T.Vector4 | undefined = obj.userData.doorPlane;
+    if (walk) obj.material.defines = { ...obj.material.defines, WALKTHROUGH: 1 };
     if (doorPlane) obj.material.defines = { ...obj.material.defines, CLOSED_DOOR: 1 };
     obj.material.onBeforeCompile = shader => {
       if (doorPlane) shader.uniforms.doorPlane = { value: doorPlane };
-      shader.uniforms.quick = quickEnabled;
       shader.uniforms.roomLight = { value: map };
       shader.uniforms.lampLight = { value: lampMap };
       shader.vertexShader = `varying vec3 housePosition;
@@ -85,7 +84,7 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
           float offset = doorPlane.z + sideSign * (doorPlane.w + ${cellSize.toFixed(1)});
           housePosition.xz += axis * (offset - dot(housePosition.xz, axis));
         #endif`);
-      shader.fragmentShader = "varying vec3 housePosition; uniform sampler2D roomLight, lampLight; uniform bool quick;\n" +
+      shader.fragmentShader = "varying vec3 housePosition; uniform sampler2D roomLight, lampLight;\n" +
         shader.fragmentShader.replace("#include <opaque_fragment>", `
           vec2 floorUV = housePosition.xz / vec2(${(width*cellSize).toFixed(1)}, ${(height*cellSize).toFixed(1)});
           vec2 margin = min(housePosition.xz, vec2(${W.toFixed(4)}, ${H.toFixed(4)}) - housePosition.xz);
@@ -98,11 +97,11 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
             float interior = facing > 0.0 ? smoothstep(0.0, 3.0, depth) : smoothstep(18.0, 30.0, depth);
             // Approximate sky fill from the room's windows, leaving the
             // shadow-mapped solar beam and electric lights intact.
-            if (quick) {
+            #ifdef WALKTHROUGH
               float access = texture2D(roomLight, floorUV).g;
               vec3 fill = mix(vec3(.33,.31,.29),vec3(1.45,1.49,1.58),access);
               outgoingLight += reflectedLight.indirectDiffuse * (fill-1.) * interior;
-            }
+            #endif
             // Blinds dim incoming daylight, leaving light emitted by the fixture intact.
             float daylightFactor = mix(1.0, texture2D(roomLight, floorUV).r, interior);
             outgoingLight = mix(totalEmissiveRadiance, outgoingLight, daylightFactor);
@@ -141,5 +140,5 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
     }
     map.needsUpdate = true;
   }
-  return { update, lamps, quick(enabled: boolean) { quickEnabled.value = enabled; }, dispose() { map.dispose(); lampMap.dispose(); } };
+  return { update, lamps, dispose() { map.dispose(); lampMap.dispose(); } };
 }

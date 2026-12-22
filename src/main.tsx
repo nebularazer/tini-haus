@@ -7,7 +7,7 @@ import type {Home} from "./sweetHome";
 import { WifiPlanner } from "./WifiPlanner";
 import {batch,ItemOptions,MarkEditor,Multiple} from "./Editing";
 import {Blueprint} from "./Blueprint";
-import { Wifi, Columns2, Rows2, BoxSelect, ImagePlus } from "lucide-react";
+import { Wifi, BoxSelect, ImagePlus } from "lucide-react";
 import { PlotEditor } from "./PlotEditor";
 import { maxLength, readLink, shareLink } from "./share";
 import { defaultUnit, type OutdoorUnit, deckFor, facades,longest, span, type Deck } from "./deck";
@@ -83,7 +83,7 @@ import { rooms, contains, roomSize, roomCenter } from "./rooms";
 import { Canvas, type Props } from "./Canvas";
 import type { Sel } from "./Drawing";
 const Scene = lazy(() => import("./Scene"));
-const modes = ["Grundriss", "3D-Ansicht", "Rundgang", "Geteilt"];
+const modes = [["Grundriss", LayoutDashboard], ["3D-Ansicht", Box], ["Rundgang", Footprints]] as const;
 const tools = [
   ["Auswahl",MousePointer2],["Hand",Hand],["Mehrfach",BoxSelect],
   ["Wand",BrickWall],["Tür",DoorOpen],["Fenster",PanelsTopLeft],["Zone",SquareDashed],
@@ -879,7 +879,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   const idx=entries.indexOf(current),all=entries.map(e=>e.plan),p=current.plan;
   const previous=React.useRef(library);
   const [failure,failed]=useState(temporary);
-  const [multi,toggle]=useState(false),[split,divide]=useState(50),[columns,layout]=useState(innerWidth>1400);
+  const [multi,toggle]=useState(false);
   function toggleMulti(){
     T("Auswahl");
     if(multi&&sel?.members?.length===1)Q({...sel.members[0]});
@@ -894,7 +894,6 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     [tool, T] = useState("Auswahl"),
     [sel, Q] = useState<Sel>(),
     [show,setShow]=useState(initialLayers),
-    [splitWalk,setSplitWalk]=useState(false),
     [doorsOpen,setDoorsOpen]=useState(false),
     [menu, G] = useState(""),
     [msg, N] = useState(""),
@@ -930,7 +929,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   }
   function setTool(t: string, height?: number) {
     toggle(false);
-    if ((t.startsWith("@")||t==="Planvorlage")&&mode!==3) M(0);
+    if (t.startsWith("@") || t==="Planvorlage") M(0);
     setPlacementHeight(height);
     Q(undefined);
     T(t);
@@ -976,7 +975,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     select();
   }
   function resetEditor(){
-    select();setShow(initialLayers);setDoorsOpen(false);setSplitWalk(false);
+    select();setShow(initialLayers);setDoorsOpen(false);
     G("");toggle(false);
     U([]);
     F([]);
@@ -1097,17 +1096,18 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         </div>
         {mapActive?<button onClick={closeMap}>Abbrechen</button>:<>
         <nav>
-          {[LayoutDashboard, Box, Footprints, Columns2].map((Icon, j) => (
+          {modes.map(([label, Icon], j) => (
             <button
               key={j}
               className={j === mode ? "active" : ""}
               onClick={() => {
-                M(j);toggle(false);if(j===3&&mode===0&&sel)return;
+                M(j);
+                toggle(false);
                 if (!["Haus","Sonnenstand","Terrasse","Deckenlicht","Außengerät"].includes(tool)) setTool("Auswahl");
               }}
             >
               <Icon />
-              {modes[j]}
+              {label}
             </button>
           ))}
         </nav>
@@ -1230,7 +1230,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         {tool==="Grundform"?<StartProject edit={p} close={closeMap} apply={n=>{save(n);closeMap()}}/>:
         tool==="WLAN"?<WifiPlanner plan={p} rs={rs} save={save} close={closeMap}/>:
         tool==="Lageplan"?<PlotEditor p={p} save={save} close={closeMap}/>:<>
-        {(mode===0||mode===3)&&(
+        {mode===0&&(
             <div className="rail float">
               {tools.map(([t,Icon]) => {
                 return (
@@ -1247,29 +1247,15 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
               })}
             </div>
         )}
-        <div className={mode===3?"split "+(columns?"columns":"rows"):"single"} style={{"--split":split+"%"} as React.CSSProperties}>
-          {(mode===0||mode===3)&&<Canvas {...props} show={show} setShow={setShow}/>}
-          {mode===3&&<div className="divider" role="separator" aria-label="Ansichten aufteilen" tabIndex={0}
-            aria-orientation={columns?"vertical":"horizontal"} aria-valuenow={Math.round(split)}
-            onKeyDown={e=>{if(e.key.startsWith("Arrow"))divide(Math.min(75,Math.max(25,split+(/Left|Up/.test(e.key)?-5:5))))}}
-            onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
-            onPointerMove={e=>{
-              if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
-              const b=e.currentTarget.parentElement!.getBoundingClientRect();
-              divide(Math.max(25,Math.min(75,100*(columns?(e.clientX-b.left)/b.width:(e.clientY-b.top)/b.height))));
-            }}>
-            <button title="Teilung wechseln" onPointerDown={e=>e.stopPropagation()} onClick={()=>{layout(!columns);divide(50)}}>{columns?<Rows2/>:<Columns2/>}</button>
-          </div>}
-          {mode!==0&&<Suspense fallback={<p>3D wird geladen …</p>}>
+        {mode===0 ? <Canvas {...props} show={show} setShow={setShow}/> :
+          <Suspense fallback={<p>3D wird geladen …</p>}>
             <Scene selectItem={i=>{
               const m={type:"items" as const,i},group=batch(p,[m]);
               select(group?.members&&group.members.length>1?group:m);
             }} key={current.id} p={p} rs={rs} save={save} show={show} setShow={setShow}
               doorsOpen={doorsOpen} setDoorsOpen={setDoorsOpen}
-              splitWalk={mode===3?()=>setSplitWalk(!splitWalk):undefined}
-              walk={mode===2||(mode===3&&splitWalk)}/>
+              walk={mode===2}/>
           </Suspense>}
-        </div>
         {side && <Side {...props} close={() => D(false)} />}
         </>}
       </main>

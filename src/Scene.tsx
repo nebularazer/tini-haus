@@ -16,10 +16,9 @@ import {
   Grid3X3,
   DoorOpen,
   Lightbulb,
-  Sun,
   PanelsTopLeft,
   Trees,
-  SunDim,Hand,Footprints,Box,Plus,Minus,Maximize,
+  Hand, Plus, Minus, Maximize,
 } from "lucide-react";
 import { contactShadows } from "./contactShadows";
 import { AllBlinds, BlindControls } from "./Blinds";
@@ -49,9 +48,8 @@ export default function Scene({
   p,
   rs,
   walk,
-  save,selectItem,show,setShow,splitWalk,doorsOpen,setDoorsOpen,
+  save,selectItem,show,setShow,doorsOpen,setDoorsOpen,
 }: LayerProps & {
-  splitWalk?:()=>void;
   doorsOpen:boolean;
   setDoorsOpen:(open:boolean)=>void;
   selectItem?:(i:number)=>void;
@@ -63,8 +61,6 @@ export default function Scene({
 
   const {W,H}=slab(p);
   const choose=useRef(selectItem);choose.current=selectItem;
-  const quick = useRef((_: boolean) => {});
-  const [fast, setFast] = useState(true);
   const [pan,setPan]=useState(false);
   const orbitRef=useRef<OrbitControls|null>(null);
   const display=useRef(show);
@@ -89,7 +85,6 @@ export default function Scene({
     keys = useRef(new Set<string>()),
     moveDevices = useRef<(p: Plan) => void>(() => {}),
     light = useRef<(p: Plan) => void>(() => {}),
-    shadows = useRef((_: boolean) => {}),
     solarChange = useRef((_: boolean) => {}),
     fovChange = useRef((_: number) => {}),
     visibility = useRef((_: boolean, __: string, ___: Plan["openings"]) => {}),
@@ -97,7 +92,6 @@ export default function Scene({
     jump = useRef((_?: Room | "deck") => {});
   const [site, S] = useState(false),
     [roofEnabled, R] = useState(false),
-    [showShadows, setShowShadows] = useState(true),
     [showWindows, setShowWindows] = useState("zu"),
     [fov, setFov] = useState(73),
     [error, E] = useState(false);
@@ -129,12 +123,7 @@ export default function Scene({
     const footprint = bounds(p,deck, p.outdoor);
     const {move,fixtures} = devices3d(scene, p);
     move(p);
-    const daylightField = daylightMap(p, rs, scene);
-    quick.current = enabled => {
-      daylightField.quick(enabled && walk);
-      render();
-    };
-    daylightField.quick(fast && walk);
+    const daylightField = daylightMap(p, rs, scene, walk);
     let currentMode = showWindows;
     let currentOpenings = p.openings;
     const exceptions = new Set<number>();
@@ -213,12 +202,6 @@ export default function Scene({
       contact?.invalidate();
       render();
     };
-    shadows.current = (enabled) => {
-      sun.castShadow = enabled;
-      renderer.shadowMap.needsUpdate = true;
-      render();
-    };
-    shadows.current(showShadows);
     visibility.current(doorsOpen, showWindows, p.openings);
     if (orbit) {
       orbit.maxPolarAngle = Math.PI * 0.49;
@@ -397,7 +380,7 @@ export default function Scene({
       tap = undefined;
     };
     const press = (e: KeyboardEvent) => {
-      if (walk && !document.querySelector("dialog[open]") && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || (e.target as Element)?.closest?.(".divider")))
+      if (walk && !document.querySelector("dialog[open]") && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement))
         keys.current.add(e.code);
     };
     const release = (e: KeyboardEvent) => keys.current.delete(e.code),
@@ -448,7 +431,7 @@ export default function Scene({
       }
       if (dirty) {
         renderer.render(scene, camera);
-        if (sun.castShadow) contact?.draw();
+        contact?.draw();
         dirty = false;
       }
       frame = requestAnimationFrame(tick);
@@ -500,13 +483,12 @@ export default function Scene({
   useEffect(() => { if (walk) fovChange.current(fov); }, [walk, fov]);
   useEffect(() => moveDevices.current(p), [p.electrical]);
   useEffect(() => light.current(p), [p]);
-  useEffect(() => shadows.current(showShadows), [showShadows]);
   useEffect(() => {
     visibility.current(doorsOpen, showWindows, p.openings);
     if(device&&!show[deviceLayer(device)])pickDevice(undefined);
   }, [doorsOpen, showWindows, p.openings,show.Möbel,show.Türen,show.Leuchten,show.Elektroplan]);
   return (
-    <div className={"scene"+(splitWalk?" paired":"")+(pan&&!walk?" panning":"")} ref={ref}>
+    <div className={"scene"+(pan&&!walk?" panning":"")} ref={ref}>
       {error ? (
         <p>
           WebGL 2 ist nicht verfügbar. Bitte Hardwarebeschleunigung aktivieren.
@@ -514,14 +496,9 @@ export default function Scene({
       ) : (
         <>
           <div className="sceneTools float">
-            {splitWalk&&<button title={walk?"Zur 3D-Ansicht":"Zum Rundgang"} onClick={splitWalk}>
-              {walk?<Box/>:<Footprints/>}<span>{walk?"3D-Ansicht":"Rundgang"}</span>
-            </button>}
             <LayerControl show={show} setShow={setShow} scene/>
           </div>
           <div className="openingTools float">
-            <button title="Schatten" aria-label="Schatten" aria-pressed={showShadows} className={showShadows ? "active" : ""}
-              onClick={() => setShowShadows(!showShadows)}><Sun/><span>Schatten</span></button>
             <button title={doorsOpen?"Türen schließen":"Türen öffnen"} aria-label={doorsOpen?"Türen schließen":"Türen öffnen"} disabled={!show.Türen} aria-pressed={doorsOpen} className={doorsOpen ? "active" : ""}
               onClick={() => setDoorsOpen(!doorsOpen)}><DoorOpen/><span>{doorsOpen?"Türen schließen":"Türen öffnen"}</span></button>
             <label className="windowMode"><PanelsTopLeft/>
@@ -531,8 +508,6 @@ export default function Scene({
                 <option value="offen">Offen · 90°</option>
               </select>
             </label>
-            {walk && <button aria-label="Schnelllicht" title="Schätzt indirektes Tageslicht anhand der Fenster im Raum. Deckenlicht bleibt unverändert." aria-pressed={fast} className={fast ? "active" : ""}
-              onClick={() => { quick.current(!fast); setFast(!fast); }}><SunDim/><span>Schnelllicht</span></button>}
             <AllBlinds p={p} save={save}/>
             {lamps.length > 0 && <button aria-label="Licht" title="Licht" className={lit ? "active" : ""} aria-pressed={lit}
               onClick={() => save({ ...p, electrical: p.electrical?.map(pt =>

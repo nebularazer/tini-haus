@@ -365,11 +365,8 @@ try {
   assert.equal(await lighting.getAttribute("aria-pressed"), "true");
   await lighting.click();
   assert.equal(await lighting.getAttribute("aria-pressed"), "false");
-  const shadows = page.getByRole("button", { name: "Schatten", exact: true });
-  assert.equal(await shadows.getAttribute("aria-pressed"), "true");
-  await shadows.click();
-  assert.equal(await shadows.getAttribute("aria-pressed"), "false");
-  await shadows.click();
+  const removedLighting = page.getByRole("button", { name: /^(Schatten|Schnelllicht)$/ });
+  assert.equal(await removedLighting.count(),0);
   const windows = page.getByLabel("Fensterstellung");
   for (const mode of ["gekippt", "offen"]) {
     await windows.selectOption(mode);
@@ -424,11 +421,7 @@ try {
   assert.equal(await page.getByLabel("Sichtfeld").inputValue(), "85");
   assert.ok(await page.locator("aside .roomlist").isVisible());
   assert.equal(await scene.getByText(/dBm/).count(),0);
-  const quickLight = page.getByRole("button", { name: "Schnelllicht", exact: true });
-  assert.equal(await quickLight.getAttribute("aria-pressed"), "true");
-  await quickLight.click();
-  assert.equal(await quickLight.getAttribute("aria-pressed"), "false");
-  await quickLight.click();
+  assert.equal(await removedLighting.count(),0);
   // The bedroom viewpoint looks straight at its oak door. With all blinds
   // down, switching on ceiling lights must brighten the closed leaf itself.
   assert.equal(await doorButton.getAttribute("aria-label"),"Türen schließen");
@@ -517,19 +510,20 @@ try {
   assert.equal(stacked.items[2].lift,stacked.items[0].h);
   assert.equal(stacked.items[2].surface,"Holz");
   assert.equal(stacked.items[2].finish,"#c59967");
-  await click("Geteilt");
-  await page.locator(".split .scene canvas").waitFor({timeout:30000});
+  assert.deepEqual(await page.locator("nav button").allTextContents(), ["Grundriss","3D-Ansicht","Rundgang"]);
   const planLayers=page.locator(".canvas").getByTitle("Darstellung",{exact:true});
   const sceneLayers=scene.getByTitle("Darstellung 3D");
   await planLayers.click();
   await page.getByLabel("Möbel",{exact:true}).uncheck();
   assert.equal(await furniture.count(),0);
+  await click("3D-Ansicht");
+  await scene.locator("canvas").waitFor({timeout:30000});
+  assert.equal(await page.locator(".plan").count(),0);
   await sceneLayers.click();
-  assert.equal(await scene.getByLabel("Möbel",{exact:true}).isChecked(),false);
-  await scene.getByLabel("Möbel",{exact:true}).check();
-  assert.equal(await furniture.count(),stacked.items.length);
+  const furnitureLayer=scene.getByLabel("Möbel",{exact:true});
+  assert.equal(await furnitureLayer.isChecked(),false);
+  await furnitureLayer.check();
   await sceneLayers.click();
-  await page.getByTitle("Teilung wechseln").click();
   const pan=scene.getByTitle("Ansicht verschieben");
   await pan.click();
   assert.equal(await pan.getAttribute("aria-pressed"),"true");
@@ -538,12 +532,13 @@ try {
   await page.mouse.down();
   await page.mouse.move(pane.x+pane.width/2+62,pane.y+pane.height/2+30,{steps:4});
   await page.mouse.up();
-  await scene.getByTitle("Zum Rundgang").click();
+  await click("Rundgang");
   await scene.getByLabel("Standort",{exact:true}).waitFor();
-  await scene.getByTitle("Zur 3D-Ansicht").click();
+  await click("3D-Ansicht");
   await pan.waitFor();
-  assert.ok(await page.locator(".split .plan").isVisible());
   await click("Grundriss");
+  assert.equal(await furniture.count(),stacked.items.length);
+  assert.equal(await scene.count(),0);
   // A file share never embeds the private reference, coordinates or version history.
   await page.getByRole("button",{name:"Teilen",exact:true}).click();
   const zipDownload=page.waitForEvent("download");
@@ -661,15 +656,19 @@ try {
   await tablet.locator(`[data-hit="electrical ${lamps}"]`).waitFor();
   await tablet.getByText("Löschen", { exact: true }).tap();
   assert.equal(await tablet.locator(`[data-hit="electrical ${lamps}"]`).count(), 0);
-  await tablet.getByText("Geteilt",{exact:true}).tap();
+  await tablet.getByText("3D-Ansicht",{exact:true}).tap();
   const tabletScene=tablet.locator(".scene");
   await tabletScene.locator("canvas").waitFor({timeout:30000});
   await tabletScene.getByTitle("Darstellung 3D").tap();
   await tabletScene.getByLabel("Möbel",{exact:true}).uncheck();
-  assert.equal(await tablet.locator('.plan [data-hit^="items "]').count(),0);
-  await tabletScene.getByTitle("Darstellung 3D").tap();
-  await tabletScene.getByTitle("Zum Rundgang").tap();
+  await tablet.getByText("Rundgang",{exact:true}).tap();
   await tabletScene.getByLabel("Standort",{exact:true}).waitFor();
+  await tablet.getByText("Grundriss",{exact:true}).tap();
+  await tablet.locator(".plan").waitFor();
+  assert.equal(await tablet.locator('.plan [data-hit^="items "]').count(),0);
+  await tablet.getByTitle("Darstellung",{exact:true}).tap();
+  await tablet.getByLabel("Möbel",{exact:true}).check();
+  assert.equal(await tablet.locator('.plan [data-hit^="items "]').count(),base.items.length);
   await tablet.close();
   const large = {
     ...edited, name: "Groß & schön",

@@ -753,27 +753,6 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .radioLegend i {width:12px;height:12px;border-radius:3px}
 @media(max-width:850px){.radioMap{gap:5px;padding:7px}.radioLegend{font-size:10px;gap:5px}.radioMap .radioBar button{padding:0 6px;font-size:12px}.radioMenu{padding:12px 20px}}
 
-.single { display:contents }
-.split { display:grid;flex:1;min-width:0;min-height:0;grid-template-columns:100%;grid-template-rows:calc(var(--split) - 6px) 12px 1fr }
-.split.columns { grid-template-columns:calc(var(--split) - 6px) 12px 1fr;grid-template-rows:100% }
-.split .scene,.split .canvas { min-height:0;container-type:inline-size }
-.divider { position:relative;cursor:row-resize;background:#e4ebe3;touch-action:none;z-index:3;display:grid;place-items:center }
-.divider:after { content:"";width:64px;height:4px;border-radius:4px;background:#819689 }
-.divider button {position:absolute;right:16px;background:white;box-shadow:var(--shadow);border:1px solid var(--line);padding:6px;min-height:34px}
-.columns .divider {cursor:col-resize}
-.columns .divider:after {width:4px;height:64px}
-.columns .divider button {right:auto;top:15px}
-.split .walktools,.split .zoom,.split .layer {bottom:10px}
-.split .openingTools {top:10px}
-.split .hint {top:8px;white-space:normal;max-width:85%}
-@container (max-width: 640px){
- .split .canvas .layer {top:10px;bottom:auto;right:8px}
- .split .canvas .layers {top:52px;bottom:auto;right:0}
- .split .walktools span {display:none}
- .split .openingTools {max-width:calc(100% - 24px);left:12px}
- .split .hint {top:65px}
- .split .windowPanel {max-width:90%;max-height:65%;overflow:auto}
-}
 .rail button {font-size:10.5px;min-height:clamp(43px,calc(7.38dvh - 11px),58px)}
 .rail button:last-child {font-size:10px}
 .editRow,.finishes,.calibrateFoot {display:flex;gap:6px;align-items:center;margin:8px 0}
@@ -873,20 +852,14 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .sceneTools {position:absolute;top:18px;right:18px;padding:4px;gap:4px;z-index:3}
 .sceneTools button {white-space:nowrap}
 .scene .openingTools {max-width:calc(100% - 114px)}
-.scene.paired .openingTools {max-width:calc(100% - 220px)}
-.paired .sceneTools {top:10px}
 .scene.panning canvas {cursor:grab}
 .scene.panning canvas:active {cursor:grabbing}
 .layers {width:184px;bottom:calc(100% + 6px);right:0;max-height:calc(100dvh - 180px);overflow:auto;overscroll-behavior:contain}
 .layers label {min-height:26px;cursor:pointer}
 .layers small {border-top:1px solid var(--line);padding-top:10px;font-size:12px}
 .sceneTools .layers {top:calc(100% + 6px);bottom:auto}
-.split .scene,.split .canvas {container-type:size}
-.split .layers {max-height:calc(100cqh - 80px)}
 @container(max-width:760px){
-  .sceneTools button span {display:none}
   .sceneTools {right:10px}
-  .scene.paired .openingTools {max-width:calc(100% - 132px)}
   .walktools span {display:none}
   .scene .walktools {padding:4px;gap:2px}
   .scene .walktools button {padding:0 6px;min-width:36px}

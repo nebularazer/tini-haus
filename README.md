@@ -55,9 +55,9 @@ Die rechte Seitenleiste zeigt jeweils eine Seite. Oben führt der Pfeil zur vorh
 
 ## Schatten
 
-In der 3D-Ansicht und im Rundgang sind **Schatten** standardmäßig aktiv. Datum, Uhrzeit und Nordrichtung bestimmen das direkte Sonnenlicht. Auch das ausgeblendete Dach blockiert das direkte Sonnenlicht. Den tatsächlichen Lichteinfall durch die Öffnungen am besten im Rundgang beurteilen.
+In der 3D-Ansicht und im Rundgang werden Schatten automatisch berechnet. Datum, Uhrzeit und Nordrichtung bestimmen das direkte Sonnenlicht. Auch das ausgeblendete Dach blockiert das direkte Sonnenlicht. Den tatsächlichen Lichteinfall durch die Öffnungen am besten im Rundgang beurteilen.
 
-Für weichere Übergänge in Ecken und unter Möbeln ergänzt der Planer die Sonnenschatten auf unterstützten Geräten durch Umgebungsverdeckung (GTAO). Diese Schattierung berücksichtigt die aktuell sichtbaren Oberflächen. Auf langsameren Geräten lässt sich die Darstellung über **Schatten** vereinfachen.
+Für weichere Übergänge in Ecken und unter Möbeln ergänzt der Planer die Sonnenschatten auf unterstützten Geräten durch Umgebungsverdeckung (GTAO). Diese Schattierung berücksichtigt die aktuell sichtbaren Oberflächen.
 
 ## Projekte und Datenübernahme
 
@@ -104,9 +104,9 @@ Die Szene zeigt ein fiktives Beispielgrundstück. Fläche, Breite, Ausrichtung u
 
 ### Licht und Haustechnik
 
-- Im **Rundgang** ist **Schnelllicht** standardmäßig aktiv. Es schätzt das indirekte Tageslicht anhand der Fensterflächen, Abstände und Räume. Direkte Sonnenstrahlen und Deckenlicht bleiben unverändert. Bei geschlossenen Rollläden ist der Unterschied gering. Ein Klick schaltet es aus oder wieder ein.
+- Im **Rundgang** schätzt der Planer das indirekte Tageslicht automatisch anhand der Fensterflächen und der Abstände zu den Fenstern im jeweiligen Raum.
 - Unter **Deckenlicht** lassen sich Leuchten frei oder in der Raummitte platzieren. Die Position bezieht sich auf die linke obere Hausecke. „Auto“ folgt der Raumhöhe. Bei niedrigerer Montage zeigt die 3D-Ansicht eine Pendelleuchte.
-- **Licht** schaltet in 3D und im Rundgang alle Deckenleuchten. Einzelne Leuchten lassen sich direkt auswählen und schalten. Die warme Beleuchtung ist eine vereinfachte Vorschau je Raum ohne Luxberechnung. Bei aktivierten Schatten blockiert auch das ausgeblendete Dach die direkte Sonne.
+- **Licht** schaltet in 3D und im Rundgang alle Deckenleuchten. Einzelne Leuchten lassen sich direkt auswählen und schalten. Die warme Beleuchtung ist eine vereinfachte Vorschau je Raum ohne Luxberechnung. Auch das ausgeblendete Dach blockiert die direkte Sonne.
 - Die **Dunstabzugshaube** ist am Herd befestigt und lässt sich dort ausblenden.
 - **Wärmepumpe außen** zeigt ein verschiebbares Außengerät. Hausseite, Position, Wandabstand und Maße sind einstellbar. Die Vorgaben sind Beispielwerte.
 
@@ -120,7 +120,7 @@ Die Karte schätzt den Empfang in 1,20 m Höhe aus Entfernung, Frequenz, Leistun
 
 ## Zeichnen und Einrichten
 
-- **Geteilt** zeigt Grundriss und 3D gleichzeitig. Über das Fußspuren-Symbol wechselt nur der 3D-Bereich in den Rundgang. In der 3D-Ansicht zum Drehen ziehen oder mit dem Handsymbol auf Verschieben umschalten. Plus und Minus ändern den Zoom. Am Steg ziehen, mit dem Symbol die Teilung wechseln. Nach dem Loslassen übernimmt die 3D-Ansicht die Änderung. Auch in 3D lassen sich Möbel durch Antippen auswählen.
+- In der **3D-Ansicht** zum Drehen ziehen oder mit dem Handsymbol auf Verschieben umschalten. Plus und Minus ändern den Zoom. Möbel lassen sich durch Antippen auswählen.
 - **Messen** setzt eine bleibende Maßlinie. Zwei Punkte anklicken oder die Strecke ziehen. Die Länge verschiebt den zweiten Messpunkt, der Versatz die Beschriftung mit der Maßlinie. Diese Maße sind frei gezeichnet und folgen Wänden nicht automatisch. **Hinweispfeil** beginnt an der Pfeilspitze. Die Einträge sind einzeln für das Grundriss-PDF abschaltbar. Unter **Darstellung → Markierungen** lassen sie sich im Editor ausblenden.
 - **Mehrfach** oder Umschalttaste zum Auswählen von Möbeln und Elektropunkten. Objekte antippen oder auf freier Fläche einen Rahmen um die Mittelpunkte ziehen. Auf dem Tablet mit **Fertig** zur Bearbeitung. Die Seitenleiste bietet Ausrichten, gleichmäßige Abstände ab drei Objekten, Gruppieren, Kopieren und Auflösen. Beim gemeinsamen Verschieben bleibt die Anordnung erhalten. Die Wandzuordnung von Steckdosen danach prüfen.
 - Möbel unter **Über Boden** in der Höhe versetzen. **Aufstellen auf** übernimmt einmalig Mittelpunkt, Drehung und Oberkante des ausgewählten Möbels. Für gemeinsames Verschieben beide Objekte gruppieren. **Oberfläche** und Farbfelder verändern den 3D-Eindruck. Die Kollisionsprüfung berücksichtigt Höhen näherungsweise anhand der eingetragenen Maße. **Abstand zur Wand** bewegt ein Möbelstück relativ zur nächsten achsparallelen Wand entlang seiner Mittellinie.
