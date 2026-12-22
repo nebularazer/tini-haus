@@ -1,5 +1,5 @@
 import {slab} from "./slab";
-import { receiver, bandName } from "./wifi";
+import {LayerControl,deviceLayer,type LayerProps} from "./Layers";
 import { parcel, housePoint } from "./parcel";
 import { bounds, deckFor, deckRect } from "./deck";
 import { useEffect, useRef, useState } from "react";
@@ -19,7 +19,7 @@ import {
   Sun,
   PanelsTopLeft,
   Trees,
-  Maximize,
+  SunDim,Hand,Footprints,Box,Plus,Minus,Maximize,
 } from "lucide-react";
 import { contactShadows } from "./contactShadows";
 import { AllBlinds, BlindControls } from "./Blinds";
@@ -49,8 +49,11 @@ export default function Scene({
   p,
   rs,
   walk,
-  save,selectItem,
-}: {
+  save,selectItem,show,setShow,splitWalk,doorsOpen,setDoorsOpen,
+}: LayerProps & {
+  splitWalk?:()=>void;
+  doorsOpen:boolean;
+  setDoorsOpen:(open:boolean)=>void;
   selectItem?:(i:number)=>void;
   save: (p: Plan) => void;
   p: Plan;
@@ -62,11 +65,26 @@ export default function Scene({
   const choose=useRef(selectItem);choose.current=selectItem;
   const quick = useRef((_: boolean) => {});
   const [fast, setFast] = useState(true);
-  const meter = useRef<HTMLOutputElement>(null);
-  const radio = useRef<ReturnType<typeof receiver>>(null);
-  useEffect(()=>{ radio.current = receiver(p); },[p]);
+  const [pan,setPan]=useState(false);
+  const orbitRef=useRef<OrbitControls|null>(null);
+  const display=useRef(show);
+  display.current=show;
+  function zoomBy(factor:number){
+    const orbit=orbitRef.current;
+    if(!orbit)return;
+    const pos=orbit.object.position;
+    pos.sub(orbit.target).multiplyScalar(factor).add(orbit.target);
+    orbit.update();
+  }
+  function panMode(enabled:boolean){
+    const orbit=orbitRef.current;
+    if(!orbit)return;
+    orbit.mouseButtons.LEFT=enabled?T.MOUSE.PAN:T.MOUSE.ROTATE;
+    orbit.touches.ONE=enabled?T.TOUCH.PAN:T.TOUCH.ROTATE;
+  }
   const gpu=useRef<T.WebGLRenderer|null>(null);
-  const lastView=useRef<{site:boolean;roof:boolean;position:T.Vector3;target:T.Vector3}|undefined>(undefined);
+  const lastWalk=useRef<{position:T.Vector3;yaw:number;pitch:number}|undefined>(undefined);
+  const lastView=useRef<{aspect:number;site:boolean;roof:boolean;position:T.Vector3;target:T.Vector3}|undefined>(undefined);
   const ref = useRef<HTMLDivElement>(null),
     keys = useRef(new Set<string>()),
     moveDevices = useRef<(p: Plan) => void>(() => {}),
@@ -80,7 +98,6 @@ export default function Scene({
   const [site, S] = useState(false),
     [roofEnabled, R] = useState(false),
     [showShadows, setShowShadows] = useState(true),
-    [showDoors, setShowDoors] = useState(false),
     [showWindows, setShowWindows] = useState("zu"),
     [fov, setFov] = useState(73),
     [error, E] = useState(false);
@@ -107,10 +124,10 @@ export default function Scene({
       E(true);
       return;
     }
-    const { scene, openDoors, setWindows, solar: panels } = world(p, rs, walk, site, roof);
+    const { scene, furniture, openDoors, setWindows, solar: panels } = world(p, rs, walk, site, roof);
     const deck = deckFor(p);
     const footprint = bounds(p,deck, p.outdoor);
-    const move = devices3d(scene, p);
+    const {move,fixtures} = devices3d(scene, p);
     move(p);
     const daylightField = daylightMap(p, rs, scene);
     quick.current = enabled => {
@@ -121,13 +138,17 @@ export default function Scene({
     let currentMode = showWindows;
     let currentOpenings = p.openings;
     const exceptions = new Set<number>();
-    let previousDoors = showDoors;
-    visibility.current = (doorVisible, windowOpen, openings) => {
+    let previousDoors = doorsOpen;
+    visibility.current = (allOpen, windowOpen, openings) => {
       currentOpenings = openings;
       currentMode = windowOpen;
-      if (previousDoors !== doorVisible) exceptions.clear();
-      previousDoors = doorVisible;
-      setWindows(openings, windowOpen, doorVisible, exceptions);
+      if (previousDoors !== allOpen) exceptions.clear();
+      previousDoors = allOpen;
+      const layers=display.current;
+      furniture.visible=layers.Möbel;
+      fixtures.Leuchten.visible=layers.Leuchten;
+      fixtures.Elektroplan.visible=layers.Elektroplan;
+      setWindows(openings, windowOpen, allOpen, exceptions, layers.Türen);
       daylightField.update(openings);
       contact?.invalidate();
       renderer.shadowMap.needsUpdate = true;
@@ -166,6 +187,8 @@ export default function Scene({
     sun.shadow.bias = -0.00010;
     sun.shadow.radius = site ? 1.35 : 1.85;
     const orbit = walk ? null : new OrbitControls(camera, canvas);
+    orbitRef.current=orbit;
+    panMode(pan);
     let yaw = 0,
       pitch = 0,
       dirty = true;
@@ -196,7 +219,7 @@ export default function Scene({
       render();
     };
     shadows.current(showShadows);
-    visibility.current(showDoors, showWindows, p.openings);
+    visibility.current(doorsOpen, showWindows, p.openings);
     if (orbit) {
       orbit.maxPolarAngle = Math.PI * 0.49;
       orbit.minDistance = 120;
@@ -222,12 +245,21 @@ export default function Scene({
       render();
     };
     light.current(p);
+    // Keep the framing and the user's zoom relative to the pane as it resizes.
+    const fitDistance=(aspect:number)=>Math.max(2100,3040/aspect);
+    let sized=false;
     function resize() {
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h);
       contact?.resize(w, h);
+      if(orbit&&sized){
+        const scale=fitDistance(w/h)/fitDistance(camera.aspect);
+        camera.position.sub(orbit.target).multiplyScalar(scale).add(orbit.target);
+        orbit.update();
+      }
+      sized=true;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       render();
@@ -239,7 +271,7 @@ export default function Scene({
         const xs = corners.map(pt=>pt.x), zs = corners.map(pt=>pt.y);
         const cx=(Math.min(...xs)+Math.max(...xs))/2, cz=(Math.min(...zs)+Math.max(...zs))/2;
         const reach = Math.max(...corners.map(pt=>Math.hypot(pt.x-cx,pt.y-cz)));
-        const d = Math.max(2100, 3040 / camera.aspect) * (site ? Math.max(1.35,reach/880) :
+        const d = fitDistance(camera.aspect) * (site ? Math.max(1.35,reach/880) :
           Math.max(footprint.width / 1608, footprint.height / 832));
         orbit.target.set(site ? cx : footprint.left + footprint.width / 2, roof ? 185 : 70, site ? cz : footprint.top + footprint.height / 2);
         const direction = roof
@@ -261,7 +293,16 @@ export default function Scene({
     reset.current();
     const view=lastView.current;
     if(orbit&&view&&view.site===site&&view.roof===roof){
-      orbit.target.copy(view.target);camera.position.copy(view.position);orbit.update();
+      orbit.target.copy(view.target);
+      camera.position.copy(view.position).sub(view.target)
+        .multiplyScalar(fitDistance(camera.aspect)/fitDistance(view.aspect)).add(view.target);
+      orbit.update();
+    }else if(walk&&lastWalk.current){
+      const previous=lastWalk.current;
+      if(free(previous.position.x,previous.position.z)){
+        camera.position.copy(previous.position);
+        yaw=previous.yaw;pitch=previous.pitch;
+      }
     }
     jump.current = (r) => {
       if (r === "deck") {
@@ -356,7 +397,7 @@ export default function Scene({
       tap = undefined;
     };
     const press = (e: KeyboardEvent) => {
-      if (walk && !(e.target instanceof HTMLInputElement))
+      if (walk && !document.querySelector("dialog[open]") && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || (e.target as Element)?.closest?.(".divider")))
         keys.current.add(e.code);
     };
     const release = (e: KeyboardEvent) => keys.current.delete(e.code),
@@ -406,12 +447,6 @@ export default function Scene({
         camera.rotation.set(pitch, yaw, 0, "YXZ");
       }
       if (dirty) {
-        if (meter.current && radio.current) {
-          const {x,z} = camera.position;
-          const {db, index} = radio.current(x,z);
-          const label = index<0 ? "Kein Signal" : "AP "+(index+1)+" · "+Math.round(db)+" dBm";
-          if (meter.current.value !== label) meter.current.value = label;
-        }
         renderer.render(scene, camera);
         if (sun.castShadow) contact?.draw();
         dirty = false;
@@ -423,7 +458,9 @@ export default function Scene({
       cancelAnimationFrame(frame);
       clear();
       ro.disconnect();
-      lastView.current=orbit?{site,roof,position:camera.position.clone(),target:orbit.target.clone()}:undefined;
+      if(orbit)lastView.current={aspect:camera.aspect,site,roof,position:camera.position.clone(),target:orbit.target.clone()};
+      else lastWalk.current={position:camera.position.clone(),yaw,pitch};
+      orbitRef.current=null;
       orbit?.dispose();
       window.removeEventListener("keydown", press);
       window.removeEventListener("keyup", release);
@@ -464,20 +501,29 @@ export default function Scene({
   useEffect(() => moveDevices.current(p), [p.electrical]);
   useEffect(() => light.current(p), [p]);
   useEffect(() => shadows.current(showShadows), [showShadows]);
-  useEffect(() => visibility.current(showDoors, showWindows, p.openings), [showDoors, showWindows, p.openings]);
+  useEffect(() => {
+    visibility.current(doorsOpen, showWindows, p.openings);
+    if(device&&!show[deviceLayer(device)])pickDevice(undefined);
+  }, [doorsOpen, showWindows, p.openings,show.Möbel,show.Türen,show.Leuchten,show.Elektroplan]);
   return (
-    <div className="scene" ref={ref}>
+    <div className={"scene"+(splitWalk?" paired":"")+(pan&&!walk?" panning":"")} ref={ref}>
       {error ? (
         <p>
           WebGL 2 ist nicht verfügbar. Bitte Hardwarebeschleunigung aktivieren.
         </p>
       ) : (
         <>
+          <div className="sceneTools float">
+            {splitWalk&&<button title={walk?"Zur 3D-Ansicht":"Zum Rundgang"} onClick={splitWalk}>
+              {walk?<Box/>:<Footprints/>}<span>{walk?"3D-Ansicht":"Rundgang"}</span>
+            </button>}
+            <LayerControl show={show} setShow={setShow} scene/>
+          </div>
           <div className="openingTools float">
-            <button aria-pressed={showShadows} className={showShadows ? "active" : ""}
-              onClick={() => setShowShadows(!showShadows)}><Sun/>Schatten</button>
-            <button aria-pressed={showDoors} className={showDoors ? "active" : ""}
-              onClick={() => setShowDoors(!showDoors)}><DoorOpen/>Türen</button>
+            <button title="Schatten" aria-label="Schatten" aria-pressed={showShadows} className={showShadows ? "active" : ""}
+              onClick={() => setShowShadows(!showShadows)}><Sun/><span>Schatten</span></button>
+            <button title={doorsOpen?"Türen schließen":"Türen öffnen"} aria-label={doorsOpen?"Türen schließen":"Türen öffnen"} disabled={!show.Türen} aria-pressed={doorsOpen} className={doorsOpen ? "active" : ""}
+              onClick={() => setDoorsOpen(!doorsOpen)}><DoorOpen/><span>{doorsOpen?"Türen schließen":"Türen öffnen"}</span></button>
             <label className="windowMode"><PanelsTopLeft/>
               <select aria-label="Fensterstellung" value={showWindows} onChange={e => setShowWindows(e.target.value)}>
                 <option value="zu">Fenster zu</option>
@@ -485,14 +531,12 @@ export default function Scene({
                 <option value="offen">Offen · 90°</option>
               </select>
             </label>
-            {walk && <button aria-pressed={fast} className={fast ? "active" : ""}
-              onClick={() => { quick.current(!fast); setFast(!fast); }}>Schnelllicht</button>}
-            {walk && p.electrical?.some(pt=>pt.kind==="WLAN-Access-Point") &&
-              <div className="wifiMeter">{bandName(p.band ?? 5)} · <output ref={meter}/></div>}
+            {walk && <button aria-label="Schnelllicht" title="Schätzt indirektes Tageslicht anhand der Fenster im Raum. Deckenlicht bleibt unverändert." aria-pressed={fast} className={fast ? "active" : ""}
+              onClick={() => { quick.current(!fast); setFast(!fast); }}><SunDim/><span>Schnelllicht</span></button>}
             <AllBlinds p={p} save={save}/>
-            {lamps.length > 0 && <button className={lit ? "active" : ""} aria-pressed={lit}
+            {lamps.length > 0 && <button aria-label="Licht" title="Licht" className={lit ? "active" : ""} aria-pressed={lit}
               onClick={() => save({ ...p, electrical: p.electrical?.map(pt =>
-                pt.kind === "Deckenleuchte" ? { ...pt, on: !lit } : pt) })}><Lightbulb/>Licht</button>}
+                pt.kind === "Deckenleuchte" ? { ...pt, on: !lit } : pt) })}><Lightbulb/><span>Licht</span></button>}
           </div>
           {device && <div className="windowPanel float">
             <div className="row"><strong>{device.kind}</strong>
@@ -541,7 +585,7 @@ export default function Scene({
                   const code = ["KeyA", "KeyW", "KeyS", "KeyD"][i];
                   return (
                     <button
-                      key={i}
+                      key={i} aria-label={["Nach links","Vorwärts","Rückwärts","Nach rechts"][i]}
                       onPointerDown={(e) => {
                         e.currentTarget.setPointerCapture(e.pointerId);
                         keys.current.add(code);
@@ -555,25 +599,27 @@ export default function Scene({
               </>
             ) : (
               <>
+                <button title="Ansicht verschieben" aria-pressed={pan} className={pan?"active":""}
+                  onClick={()=>{panMode(!pan);setPan(!pan)}}><Hand/></button>
+                <button title="Verkleinern" onClick={()=>zoomBy(1.25)}><Minus/></button>
+                <button title="Vergrößern" onClick={()=>zoomBy(.8)}><Plus/></button>
                 <button
                   className={site ? "active" : ""}
-                  aria-pressed={site}
+                  title="Grundstück" aria-label="Grundstück" aria-pressed={site}
                   onClick={() => S(!site)}
                 >
-                  <Trees />
-                  Grundstück
+                  <Trees /><span>Grundstück</span>
                 </button>
                 <button
                   className={roof ? "active" : ""}
-                  aria-pressed={roof}
+                  title="Dach" aria-label="Dach" aria-pressed={roof}
                   onClick={() => R(!roof)}
                 >
-                  <House />
-                  Dach
+                  <House /><span>Dach</span>
                 </button>
-                {roof && !p.outline && <button className={p.solar ? "active" : ""} aria-pressed={!!p.solar}
+                {roof && !p.outline && <button className={p.solar ? "active" : ""} title="Solarmodule" aria-label="Solarmodule" aria-pressed={!!p.solar}
                   onClick={() => save({...p, solar: !p.solar})}>
-                  <Grid3X3/>Solarmodule
+                  <Grid3X3/><span>Solarmodule</span>
                 </button>}
               </>
             )}

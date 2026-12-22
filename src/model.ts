@@ -75,7 +75,6 @@ export type Plan = {
   turn?: number;
   outdoor?: import("./deck").OutdoorUnit;
   electrical?: Electrical[];
-  clearance?: number;
   deck?: import("./deck").Deck;
   name: string;
   walls: Wall[];

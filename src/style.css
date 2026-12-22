@@ -675,14 +675,8 @@ input[type="checkbox"] {
 .edge { padding: 5px 0; font-variant-numeric: tabular-nums; }
 .plan [data-hit^="electrical"] { cursor: move; }
 @media (max-width: 1050px) {
-  .checkPanel { width: min(268px, 42vw); }
-  .checkPanel section { padding: 14px; }
-  .checkPanel h2 { font-size: 19px; }
-  aside:has(.device, .frameEditor) .hideSide, .checkPanel .hideSide { display: none; }
-  aside:has(.device, .frameEditor), .checkPanel { padding-top: 0; }
-}
-@media (min-width: 760px) and (max-width: 1050px) {
-  .checkPanel { position: static; }
+  aside:has(.device, .frameEditor) .hideSide { display: none; }
+  aside:has(.device, .frameEditor) { padding-top: 0; }
 }
 .orientation, .moduleRow, .framePreview, .framePreview > div, .framePreview span {
   display: flex;
@@ -726,9 +720,6 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .mountHeight button { padding: 0 4px; flex: 1; min-height: 36px; font-size: 13px; background: #f3f5f2; }
 .mountHeight button.tint { color: white; background: var(--green); }
 .mountInfo { margin-block: 12px; }
-.plotDialog {padding:0; border:none; border-radius:18px; color:#27372e; width:min(1130px,96vw); max-width:96vw; max-height:94dvh}
-.plotDialog::backdrop {background:#162c25a6}
-.plotBody {display:grid; grid-template-columns: minmax(0,1fr) 302px; height:min(850px,92dvh)}
 .parcel {background:#f3f6ed; width:100%; height:100%; touch-action:none; user-select:none; -webkit-user-select:none}
 .plotControls {overflow:auto; padding:20px; background:white}
 .plotControls h3 {margin:16px 0 6px}
@@ -739,26 +730,13 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .plotControls input {display:block; width:100%; min-width:0}
 .plotXY {display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .plotControls button.active {background:#295940;color:white}
-@media(max-width:740px){.plotBody{grid-template-columns:1fr;grid-template-rows:52% 48%}.plotControls {padding:12px 20px}}
 
 .windowMode {display:flex; align-items:center; gap:5px; padding:0 6px; flex:none}
 .windowMode select {font:inherit; background:white; color:inherit; border:0; padding:9px 0}
 .walktools {max-width:calc(100% - 24px); overflow-x:auto}
 .walktools select {flex-shrink:0}
 
-.shadeMenu summary { display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; list-style:none }
-.shadeMenu summary::-webkit-details-marker {display:none}
-.shadeMenu[open] summary svg:last-child {transform:rotate(90deg)}
-.shadeMenu summary:hover {background:#f1f5ef}
-.radioPlan {width:min(1280px,96vw);height:min(880px,94dvh);max-width:96vw;max-height:94dvh;border:0;border-radius:18px;padding:0;color:inherit}
-.radioPlan::backdrop {background:#13291f80}
-.radioPlan[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
-.radioHead,.radioFoot,.radioBar,.radioLegend,.radioLegend span {display:flex;align-items:center;gap:8px}
-.radioHead,.radioFoot {padding:10px 20px;border-bottom:1px solid var(--line);font-size:17px}
-.radioHead button {margin-left:auto}
-.radioFoot {justify-content:flex-end;border-top:1px solid var(--line);font-size:14px}
-.radioFoot button {padding:0 18px}
-.radioBody {display:grid;grid-template-columns:minmax(0,1fr) 286px;min-height:0}
+.radioBar,.radioLegend,.radioLegend span {display:flex;align-items:center;gap:8px}
 .radioMenu {overflow:auto;padding:20px;border-left:1px solid var(--line)}
 .radioMenu p,.radioMenu small {color:#627268;line-height:1.5;font-size:13px}
 .radioMenu label,.radioMenu select,.radioMenu input {display:block;width:100%;margin:12px 0}
@@ -773,8 +751,7 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .radioMenu .radioBar {font-size:12px;max-height:130px;overflow:auto}
 .radioLegend {gap:12px;font-size:12px}
 .radioLegend i {width:12px;height:12px;border-radius:3px}
-.wifiMeter {font-size:12px;line-height:40px;padding:0 10px;white-space:nowrap;font-weight:600}
-@media(max-width:850px){.radioBody{grid-template-columns:1fr;grid-template-rows:55% 45%}.radioMap{gap:5px;padding:7px}.radioLegend{font-size:10px;gap:5px}.radioMap .radioBar button{padding:0 6px;font-size:12px}.radioMenu{padding:12px 20px}}
+@media(max-width:850px){.radioMap{gap:5px;padding:7px}.radioLegend{font-size:10px;gap:5px}.radioMap .radioBar button{padding:0 6px;font-size:12px}.radioMenu{padding:12px 20px}}
 
 .single { display:contents }
 .split { display:grid;flex:1;min-width:0;min-height:0;grid-template-columns:100%;grid-template-rows:calc(var(--split) - 6px) 12px 1fr }
@@ -790,9 +767,9 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .split .openingTools {top:10px}
 .split .hint {top:8px;white-space:normal;max-width:85%}
 @container (max-width: 640px){
- .split .layer {top:10px;bottom:auto;right:8px}
- .split .layers {top:60px;bottom:auto;right:8px}
- .split .walktools span,.split .openingTools button span {display:none}
+ .split .canvas .layer {top:10px;bottom:auto;right:8px}
+ .split .canvas .layers {top:52px;bottom:auto;right:0}
+ .split .walktools span {display:none}
  .split .openingTools {max-width:calc(100% - 24px);left:12px}
  .split .hint {top:65px}
  .split .windowPanel {max-width:90%;max-height:65%;overflow:auto}
@@ -849,11 +826,6 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .menu.share details p {margin:10px 0}
 .storageError {position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:6;background:#892d23;color:white;border-radius:12px;padding:12px 18px;font-weight:600;max-width:90vw}
 @media(max-width:670px){.importGrid {grid-template-columns:1fr}.library {padding:14px}.libraryToolbar .editRow {min-width:0;width:100%}.importGrid .thumb {max-height:30vh}}
-.navGroup>summary {display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;list-style:none}
-.navGroup>summary::-webkit-details-marker {display:none}
-.navGroup>summary:hover,.navGroup[open]>summary {background:#edf2eb;color:var(--green)}
-.navGroup[open]>summary svg:last-child {transform:rotate(90deg)}
-.navGroup button.deckLink,.navGroup .shadeMenu summary {padding-left:42px;font-weight:500;min-height:42px;font-size:13px}
 .rail button {font-size:11px;min-height:clamp(43px,calc(8.7dvh - 13px),60px)}
 .wizard ol,.shapeModes,.wizardActions,.wizardPair,.wizard li,.wizard li b,.starts strong {display:flex;align-items:center;gap:10px}
 .wizard ol {padding:0;margin:18px 0 24px;color:#798279}
@@ -889,3 +861,53 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
   .wizardActions strong {order:-1;width:100%}
   .wizardFile {flex-wrap:wrap}
 }
+.sidebarHeading {margin-bottom:20px}
+.sidebarHeading button {font-size:13px;color:var(--green);margin:-8px 0 6px -9px;gap:4px}
+.sidebarHeading button svg {width:16px}
+.groupTitle {padding-bottom:0;border-bottom:1px solid var(--line)}
+.mapWorkspace {display:flex;flex:1;min-width:0}
+.mapWorkspace>aside {position:static;width:clamp(290px,22vw,340px);box-shadow:none;padding:20px 23px}
+.mapWorkspace>.parcel,.mapWorkspace>.radioMap {flex:1;min-width:0}
+.mapWorkspace>aside>button.active:last-child {width:100%;margin-top:16px;position:sticky;bottom:0;box-shadow:0 10px 0 12px white}
+.scene {container-type:inline-size}
+.sceneTools {position:absolute;top:18px;right:18px;padding:4px;gap:4px;z-index:3}
+.sceneTools button {white-space:nowrap}
+.scene .openingTools {max-width:calc(100% - 114px)}
+.scene.paired .openingTools {max-width:calc(100% - 220px)}
+.paired .sceneTools {top:10px}
+.scene.panning canvas {cursor:grab}
+.scene.panning canvas:active {cursor:grabbing}
+.layers {width:184px;bottom:calc(100% + 6px);right:0;max-height:calc(100dvh - 180px);overflow:auto;overscroll-behavior:contain}
+.layers label {min-height:26px;cursor:pointer}
+.layers small {border-top:1px solid var(--line);padding-top:10px;font-size:12px}
+.sceneTools .layers {top:calc(100% + 6px);bottom:auto}
+.split .scene,.split .canvas {container-type:size}
+.split .layers {max-height:calc(100cqh - 80px)}
+@container(max-width:760px){
+  .sceneTools button span {display:none}
+  .sceneTools {right:10px}
+  .scene.paired .openingTools {max-width:calc(100% - 132px)}
+  .walktools span {display:none}
+  .scene .walktools {padding:4px;gap:2px}
+  .scene .walktools button {padding:0 6px;min-width:36px}
+}
+@media(max-width:680px){
+  .mapWorkspace {flex-direction:column}
+  .mapWorkspace>aside {width:100%;height:46%;border-top:1px solid var(--line);padding:16px}
+}
+@container(max-width:890px){
+  .scene .openingTools button span {display:none}
+  .scene .openingTools button {min-width:37px;padding:0 6px}
+  .scene .openingTools {scrollbar-width:thin}
+  .scene .walktools span {display:none}
+}
+@container(max-width:550px){
+  .scene .openingTools,.scene .walktools {gap:1px}
+  .scene .openingTools .windowMode {padding:0 2px}
+  .windowMode svg {display:none}
+  .scene .walktools select {max-width:96px;font-size:12px;padding:6px 2px}
+}
+.editSlab .shapePad {flex:1;min-width:0;height:100%;border-radius:0}
+.editSlab .shapeModes {flex-wrap:wrap;margin-bottom:20px}
+.editSlab .shapeModes button {font-size:13px;padding:0 6px}
+.editSlab .wizardPair {margin-bottom:10px}

@@ -30,9 +30,13 @@ try {
   const click = (label) =>
     page.getByText(label, { exact: true }).first().click();
   async function sidebar(label) {
-    const group=page.locator("aside details.navGroup").filter({has:page.getByText(label,{exact:true})});
-    if(!await group.evaluate(el=>el.open))await group.locator(":scope > summary").click();
-    await group.getByText(label,{exact:true}).click();
+    const side=page.locator("aside");
+    const link=side.getByRole("button",{name:label,exact:true});
+    if(!await link.isVisible()){
+      const section=label==="Sonnenschutz"?"Licht & Schatten":"Haus & Grundstück";
+      await side.getByRole("button",{name:section,exact:true}).click();
+    }
+    await link.click();
   }
   async function startPlan(template){
     await click("Neues Projekt");
@@ -90,7 +94,7 @@ try {
   assert.equal(await page.locator(".plan [data-hit^='rooms '] text").count(), 22);
   assert.equal(base.electrical.filter(pt => pt.kind === "WLAN-Access-Point").length, 2);
   await click("WLAN-Planung");
-  const wifi = page.locator("dialog.radioPlan");
+  const wifi = page.locator(".radioPlan");
   assert.equal(await wifi.locator("[data-ap]").count(), 2);
   await wifi.getByText("6 GHz", {exact:true}).click();
   await wifi.getByLabel("Geräteprofil").selectOption("UniFi U6 Pro");
@@ -108,7 +112,7 @@ try {
   await wifi.getByText("3 AP",{exact:true}).click();
   await wifi.getByText("Positionen vorschlagen").click();
   assert.equal(await wifi.locator("[data-ap]").count(), 3);
-  await wifi.getByText("Abbrechen",{exact:true}).click();
+  await wifi.getByTitle("Zurück",{exact:true}).click();
   assert.deepEqual((await plans())[0],base);
   const lamps = base.electrical.length;
   const lights = base.electrical.filter(pt => pt.kind === "Deckenleuchte");
@@ -123,7 +127,7 @@ try {
   assert.equal(base.deck.width, 832);
   await sidebar("Lageplan bearbeiten");
   await page.getByLabel("Norden im Lageplan").press("ArrowRight");
-  await page.locator(".plotControls [title=Abbrechen]").click();
+  await page.locator(".plotControls [title=Zurück]").click();
   assert.equal((await plans())[0].north, base.north);
   await sidebar("Lageplan bearbeiten");
   await click("Neu zeichnen");
@@ -151,8 +155,7 @@ try {
   assert.ok(base.openings.some(o => o.wall === 5 && o.at === 699 && !o.hingeRight));
   assert.ok(base.openings.some(o => o.wall === 15 && !o.hingeRight));
   assert.ok(base.openings.some(o => o.wall === 11 && o.flip && o.hingeRight && o.w === 84));
-  await click("Prüfen");
-  assert.equal(await page.locator(".finding").filter({hasText:"Tür blockiert"}).count(), 0);
+  assert.equal(await page.getByTitle("Prüfen").count(),0);
   await click("Auswahl");
   assert.equal(base.labels.find(l => l.name === "Ankleide").x <
     base.labels.find(l => l.name === "Schlafzimmer").x, true);
@@ -242,12 +245,6 @@ try {
   await page.getByLabel("Innenmaße").check();
   assert.ok(await page.locator(".plan text").filter({ hasText: "×" }).count() >= 10);
   await page.getByTitle("Darstellung").click();
-  await click("Prüfen");
-  const limit = page.getByLabel("Zielabstand (cm)");
-  await limit.fill("90");
-  await limit.press("Enter");
-  await page.locator(".finding").first().click();
-  assert.equal(await page.locator("[data-warning]").count(), 1);
   for (const [kind, x] of [["Steckdose", 210], ["Netzwerkdose", 310]]) {
     await click("Elektro");
     await page.locator(".device").filter({ hasText: new RegExp("^" + kind) }).first().click();
@@ -279,7 +276,10 @@ try {
   assert.equal(await points.count(), lamps+2);
   await page.getByTitle("Darstellung").click();
   await page.getByLabel("Elektroplan", { exact: true }).uncheck();
-  assert.equal(await points.count(), 0);
+  assert.equal(await points.count(),lights.length);
+  await page.getByLabel("Leuchten",{exact:true}).uncheck();
+  assert.equal(await points.count(),0);
+  await page.getByLabel("Leuchten",{exact:true}).check();
   await page.getByLabel("Elektroplan", { exact: true }).check();
   await page.getByTitle("Darstellung").click();
   await click("Elektro");
@@ -328,7 +328,6 @@ try {
   assert.deepEqual(edited.electrical[lamps+2].frame, {
     vertical: true, modules: ["Steckdose", "TV-Dose", "Lichtschalter", "Jalousieschalter", "Netzwerkdose"],
   });
-  assert.equal(edited.clearance, 90);
   assert.deepEqual(edited.electrical.slice(lamps).map(pt => pt.kind), ["Steckdose", "Netzwerkdose", "Kombirahmen", "Deckenleuchte"]);
   assert.equal(edited.electrical[lamps+1].note, "Büro");
   assert.equal(edited.electrical[lamps+0].height, 115);
@@ -376,11 +375,17 @@ try {
     await windows.selectOption(mode);
     assert.equal(await windows.inputValue(), mode);
   }
-  for (const name of ["Türen"]) {
-    const toggle = page.getByRole("button", { name, exact: true });
-    await toggle.click();
-    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
-  }
+  const scene=page.locator(".scene");
+  const doorButton=scene.locator(".openingTools button").filter({hasText:"Türen"});
+  await doorButton.click();
+  assert.equal(await doorButton.getAttribute("aria-label"),"Türen schließen");
+  await scene.getByTitle("Darstellung 3D").click();
+  const doorLayer=scene.getByLabel("Türen",{exact:true});
+  await doorLayer.uncheck();
+  assert.ok(await doorButton.isDisabled());
+  await doorLayer.check();
+  assert.equal(await doorButton.getAttribute("aria-pressed"),"true");
+  await scene.getByTitle("Darstellung 3D").click();
   const shadeButton = page.getByRole("button", { name: "Alle schließen", exact: true });
   const originalCanvas = await page.locator(".scene canvas").elementHandle();
   await shadeButton.click();
@@ -418,7 +423,7 @@ try {
   await page.getByLabel("Sichtfeld").selectOption("85");
   assert.equal(await page.getByLabel("Sichtfeld").inputValue(), "85");
   assert.ok(await page.locator("aside .roomlist").isVisible());
-  await page.locator(".wifiMeter output").filter({hasText:"dBm"}).waitFor();
+  assert.equal(await scene.getByText(/dBm/).count(),0);
   const quickLight = page.getByRole("button", { name: "Schnelllicht", exact: true });
   assert.equal(await quickLight.getAttribute("aria-pressed"), "true");
   await quickLight.click();
@@ -426,8 +431,9 @@ try {
   await quickLight.click();
   // The bedroom viewpoint looks straight at its oak door. With all blinds
   // down, switching on ceiling lights must brighten the closed leaf itself.
-  const doors=page.getByRole("button",{name:"Türen",exact:true});
-  if(await doors.getAttribute("aria-pressed")==="true")await doors.click();
+  assert.equal(await doorButton.getAttribute("aria-label"),"Türen schließen");
+  await doorButton.click();
+  assert.equal(await doorButton.getAttribute("aria-label"),"Türen öffnen");
   await page.getByLabel("Standort",{exact:true}).selectOption({label:"Schlafzimmer"});
   async function doorBrightness(){
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
@@ -513,7 +519,29 @@ try {
   assert.equal(stacked.items[2].finish,"#c59967");
   await click("Geteilt");
   await page.locator(".split .scene canvas").waitFor({timeout:30000});
+  const planLayers=page.locator(".canvas").getByTitle("Darstellung",{exact:true});
+  const sceneLayers=scene.getByTitle("Darstellung 3D");
+  await planLayers.click();
+  await page.getByLabel("Möbel",{exact:true}).uncheck();
+  assert.equal(await furniture.count(),0);
+  await sceneLayers.click();
+  assert.equal(await scene.getByLabel("Möbel",{exact:true}).isChecked(),false);
+  await scene.getByLabel("Möbel",{exact:true}).check();
+  assert.equal(await furniture.count(),stacked.items.length);
+  await sceneLayers.click();
   await page.getByTitle("Teilung wechseln").click();
+  const pan=scene.getByTitle("Ansicht verschieben");
+  await pan.click();
+  assert.equal(await pan.getAttribute("aria-pressed"),"true");
+  const pane=await scene.locator("canvas").boundingBox();
+  await page.mouse.move(pane.x+pane.width/2,pane.y+pane.height/2);
+  await page.mouse.down();
+  await page.mouse.move(pane.x+pane.width/2+62,pane.y+pane.height/2+30,{steps:4});
+  await page.mouse.up();
+  await scene.getByTitle("Zum Rundgang").click();
+  await scene.getByLabel("Standort",{exact:true}).waitFor();
+  await scene.getByTitle("Zur 3D-Ansicht").click();
+  await pan.waitFor();
   assert.ok(await page.locator(".split .plan").isVisible());
   await click("Grundriss");
   // A file share never embeds the private reference, coordinates or version history.
@@ -556,6 +584,9 @@ try {
   assert.equal(imported.items[0].x,760);
   assert.equal(imported.north,90);
   await sidebar("Hauseinstellungen");
+  await click("Grundform bearbeiten");
+  await page.locator(".editSlab .shapePad").waitFor();
+  await page.locator(".editSlab").getByTitle("Zurück").click();
   await page.getByLabel("Breite (cm)",{exact:true}).fill("2110");
   await click("Bodenplatte ändern");
   assert.equal((await plans()).at(-1).walls[0].end.x,2110);
@@ -608,20 +639,6 @@ try {
   const traced=(await plans()).at(-1);
   assert.equal(traced.outline.length,6);
   assert.equal(Math.max(...traced.outline.map(q=>q.x)),920);
-  const cabinet = { kind: "Schrank", x: 500, y: 380, r: 90, w: 100, d: 60, h: 210 };
-  const collisionPlan = { ...blank,
-    items: [cabinet, { ...cabinet, x: 612 }, { ...cabinet, x: 190, y: 85, w: 40, d: 40 },
-      { ...cabinet, x: 900 }, { ...cabinet, x: 925, r: 45 }],
-    openings: [{ wall: 0, at: 210, door: true, w: 100, h: 210, s: 0 }],
-  };
-  await migrate(collisionPlan);
-  await click("Prüfen");
-  const notices = await page.locator(".finding").allInnerTexts();
-  for (const kind of ["Tür blockiert", "52 cm Abstand", "Überschneidung"])
-    assert.ok(notices.some(text => text.includes(kind)), kind);
-  await limit.fill("50");
-  await limit.press("Enter");
-  assert.equal(await page.locator(".finding").filter({ hasText: "52 cm Abstand" }).count(), 0);
   await migrate(edited,true);
   assert.deepEqual(await plans(), [base, edited]);
   const tablet = await browser.newPage({
@@ -644,6 +661,16 @@ try {
   await tablet.locator(`[data-hit="electrical ${lamps}"]`).waitFor();
   await tablet.getByText("Löschen", { exact: true }).tap();
   assert.equal(await tablet.locator(`[data-hit="electrical ${lamps}"]`).count(), 0);
+  await tablet.getByText("Geteilt",{exact:true}).tap();
+  const tabletScene=tablet.locator(".scene");
+  await tabletScene.locator("canvas").waitFor({timeout:30000});
+  await tabletScene.getByTitle("Darstellung 3D").tap();
+  await tabletScene.getByLabel("Möbel",{exact:true}).uncheck();
+  assert.equal(await tablet.locator('.plan [data-hit^="items "]').count(),0);
+  await tabletScene.getByTitle("Darstellung 3D").tap();
+  await tabletScene.getByTitle("Zum Rundgang").tap();
+  await tabletScene.getByLabel("Standort",{exact:true}).waitFor();
+  await tablet.close();
   const large = {
     ...edited, name: "Groß & schön",
     items: Array.from({ length: 500 }, (_, i) => ({

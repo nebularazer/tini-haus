@@ -1,3 +1,4 @@
+import {SidebarHeading} from "./SidebarHeading";
 import {useRef,useState} from "react";
 import {ArrowLeft,ArrowRight,Check,FileUp,Plus,Trash2,Undo2} from "lucide-react";
 import {clamp,dist,fits,fmt,type Plan,type Point} from "./model";
@@ -58,25 +59,9 @@ export function StartProject({edit,templates,close,apply,upload}:Props){
   const corner=(index:number)=>points[(index+1)%points.length];
   const dims=points.length?boundsOf(points):undefined;
   const summary=custom&&dims?`${fmt(dims.W/100)} × ${fmt(dims.H/100)} m · ${fmt(area)} m²`:base.name;
-  return <Modal title={edit?"Bodenplatte bearbeiten":"Neues Projekt"} close={close}>
-    <div className="wizard">
-      {!edit&&<ol>{["Start","Grundform","Details"].map((title,i)=>
-        <li key={title} aria-current={step===i?"step":undefined}><b>{step>i?<Check size={15}/>:i+1}</b>{title}</li>)}</ol>}
-      {step===0&&<><h3>Wie möchtest du starten?</h3>
-        <div className="starts">{templates!.map((t,i)=><button key={t.name} onClick={()=>{
-          choose(i);rename(t.name);setHeight(String(t.height));go(1);
-        }}>
-          <Thumbnail p={t}/>
-          <strong>{t.name}<ArrowRight/></strong>
-          <small>{["Eigene Maße und Außenform","Eingerichtet mit Elektroplan","Grundriss nach Hausvorlage"][i]}</small>
-        </button>)}</div>
-        <label className="wizardFile upload"><FileUp/>Datei importieren <small>JSON · Tini ZIP · Sweet Home 3D</small>{upload}</label>
-      </>}
-      {step===1&&custom&&<>
-        <div className="shapeModes">{(["Rechteck","L-Form","Frei zeichnen"] as Shape[]).map(k=>
-          <button key={k} className={kind===k?"active":""} onClick={()=>reset(k)}>{k==="Frei zeichnen"&&kind===k?"Neu zeichnen":k}</button>)}</div>
-        <div className="shapeGrid">
-          <svg className="shapePad" aria-label="Umriss der Bodenplatte" viewBox={`${-30*scale} ${-30*scale} ${w+60*scale} ${h+60*scale}`}
+  const shapeModes=<div className="shapeModes">{(["Rechteck","L-Form","Frei zeichnen"] as Shape[]).map(k=>
+          <button key={k} className={kind===k?"active":""} onClick={()=>reset(k)}>{k==="Frei zeichnen"&&kind===k?"Neu zeichnen":k}</button>)}</div>;
+  const pad=<svg className="shapePad" aria-label="Umriss der Bodenplatte" viewBox={`${-30*scale} ${-30*scale} ${w+60*scale} ${h+60*scale}`}
             onPointerDown={e=>{
               if(!open||points.length>=64||e.button!==0||!e.isPrimary)return;
               const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse());
@@ -108,8 +93,8 @@ export function StartProject({edit,templates,close,apply,upload}:Props){
               <circle r={10} stroke="#295940" strokeWidth="2" fill={i===selected?"#295940":"white"}/>
               <text fontSize={11} y={4} textAnchor="middle" fill={i===selected?"white":"#295940"}>{i+1}</text>
             </g>)}
-          </svg>
-          <div>
+          </svg>;
+  const dimensions=<div>
             <h3>{kind==="Rechteck"?"Außenmaße":"Zeichenfläche"} in cm</h3>
             <div className="wizardPair">
               <label>Breite<input type="number" min={200} max={5000} value={width} onChange={e=>resize(e.target.value,depth)}/></label>
@@ -131,9 +116,33 @@ export function StartProject({edit,templates,close,apply,upload}:Props){
               <button disabled={points.length<=3} onClick={()=>{remove(selected);pick("Frei zeichnen")}}><Trash2/>Entfernen</button></>}
             </div>
             {candidate?.outline&&<small>Freie Konturen erhalten ein Flachdach ohne Solarmodule.</small>}
-          </div>
-        </div>
-        {!candidate&&!open&&<p role="alert">{!sizeOK?"Breite und Tiefe zwischen 200 und 5000 cm wählen.":"Kontur prüfen. Die Außenwände brauchen ausreichend Platz und dürfen sich nicht kreuzen."}{edit&&" Bestehende Öffnungen, Anbauten und Einrichtung müssen weiterhin passen."}</p>}
+          </div>;
+  const error=!candidate&&!open&&<p role="alert">{!sizeOK?"Breite und Tiefe zwischen 200 und 5000 cm wählen.":"Kontur prüfen. Die Außenwände brauchen ausreichend Platz und dürfen sich nicht kreuzen."}{edit&&" Bestehende Öffnungen, Anbauten und Einrichtung müssen weiterhin passen."}</p>;
+  if(edit)return <div className="mapWorkspace wizard editSlab">
+    {pad}
+    <aside>
+      <SidebarHeading title="Grundform bearbeiten" parent="Hauseinstellungen" back={close}/>
+      {shapeModes}{dimensions}{error}
+      <p>{open?points.length+" Ecken":summary}</p>
+      <button className="active" disabled={!candidate} onClick={()=>candidate&&apply(candidate)}>Übernehmen</button>
+    </aside>
+  </div>;
+  return <Modal title="Neues Projekt" close={close}>
+    <div className="wizard">
+      <ol>{["Start","Grundform","Details"].map((title,i)=>
+        <li key={title} aria-current={step===i?"step":undefined}><b>{step>i?<Check size={15}/>:i+1}</b>{title}</li>)}</ol>
+      {step===0&&<><h3>Wie möchtest du starten?</h3>
+        <div className="starts">{templates!.map((t,i)=><button key={t.name} onClick={()=>{
+          choose(i);rename(t.name);setHeight(String(t.height));go(1);
+        }}>
+          <Thumbnail p={t}/>
+          <strong>{t.name}<ArrowRight/></strong>
+          <small>{["Eigene Maße und Außenform","Eingerichtet mit Elektroplan","Grundriss nach Hausvorlage"][i]}</small>
+        </button>)}</div>
+        <label className="wizardFile upload"><FileUp/>Datei importieren <small>JSON · Tini ZIP · Sweet Home 3D</small>{upload}</label>
+      </>}
+      {step===1&&custom&&<>
+        {shapeModes}<div className="shapeGrid">{pad}{dimensions}</div>{error}
       </>}
       {(step===2||step===1&&!custom)&&<div className="shapeGrid">
         <Thumbnail p={candidate??base}/>
@@ -149,11 +158,11 @@ export function StartProject({edit,templates,close,apply,upload}:Props){
         </div>}
       </div>}
       {step>0&&<div className="wizardActions">
-        <button onClick={()=>edit?close():go(step-1)}><ArrowLeft/>{edit?"Abbrechen":"Zurück"}</button>
+        <button onClick={()=>go(step-1)}><ArrowLeft/>Zurück</button>
         <strong>{open?points.length+" Ecken":summary}</strong>
         <button className="active" disabled={step===2?!final:!candidate} onClick={()=>{
-          if(edit)apply(candidate!);else if(step===1)go(2);else if(final)apply(final);
-        }}>{edit?"Übernehmen":step===1?"Weiter":"Projekt erstellen"}<ArrowRight/></button>
+          if(step===1)go(2);else if(final)apply(final);
+        }}>{step===1?"Weiter":"Projekt erstellen"}<ArrowRight/></button>
       </div>}
     </div>
   </Modal>

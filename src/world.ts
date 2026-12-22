@@ -264,7 +264,7 @@ export function world(
         const count = doubleLeaf(o) ? 2 : 1;
         const width = (o.w - 8) / count, height = o.h - (o.door ? 6 : 9);
         const base = o.s + (o.door ? 2 : 5);
-        const poses = o.door ? (walk || (roof && isEntrance(o,p)) ? [open, shut] : [open]) : [open, tilt];
+        const poses = o.door ? [open, shut] : [open, tilt];
         for (const pose of poses) {
           batch = [];
           for (let leaf = 0; leaf < count; leaf++) {
@@ -342,6 +342,10 @@ export function world(
     }
     wall(start, len(v) + cap);
   });
+  const furniture=new T.Group();
+  scene.add(furniture);
+  const furnishings:T.BufferGeometry[]=[];
+  batch=furnishings;
   const counters = p.items.filter(f => f.kind === "Küchenzeile");
   const sinks = p.items.filter(f => f.kind === "Spüle");
   for (const f of [...p.items,...deckFurniture(p,deck)]) {
@@ -466,7 +470,7 @@ export function world(
           const x = side*(w/2-1);
           transform.multiply(new T.Matrix4().makeTranslation(x,0,0))
             .multiply(new T.Matrix4().makeRotationY(Math.PI/2));
-          pane(scene, 0, (top+h)/2, d, top-h);
+          pane(furniture, 0, (top+h)/2, d, top-h);
           origin(f.x, f.y, (f.r * Math.PI) / 180);
           for (const z of [-1,1]) box(x, h, z*(d/2-1), 2, top-h, 2, rail);
           box(x, top, 0, 2, 2, d, rail);
@@ -611,6 +615,7 @@ export function world(
       }
     }
   }
+  batch=parts;
   lift=0; finish=undefined; surface=undefined;itemIndex=-1;
   origin();
 
@@ -893,7 +898,7 @@ export function world(
     });
   } else box(W / 2, -34, H / 2, 18000, 11, 18000, "#e2e7df");
   // Track face ranges so picking works without one draw call per piece.
-  function addBatch(parts:T.BufferGeometry[],params:T.MeshStandardMaterialParameters){
+  function addBatch(parts:T.BufferGeometry[],params:T.MeshStandardMaterialParameters,parent:T.Object3D){
     const mesh=new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,...params}));
     let start=0;
     const ranges=parts.flatMap(g=>{
@@ -903,9 +908,10 @@ export function world(
     });
     mesh.userData.itemAt=(face:number)=>ranges.find(r=>face>=r.first&&face<r.end)?.index;
     mesh.castShadow=mesh.receiveShadow=true;
-    scene.add(mesh);
+    parent.add(mesh);
   }
-  addBatch(parts,{});
+  addBatch(parts,{},scene);
+  if(furnishings.length)addBatch(furnishings,{},furniture);
   for(const [surface,list] of surfaces){
     const metal=surface==="Metall";
     const params:T.MeshStandardMaterialParameters={roughness:metal?.36:surface==="Lack"?.23:.87,metalness:metal?.55:0};
@@ -922,7 +928,7 @@ export function world(
       map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
       map.needsUpdate=true;params.map=map;
     }
-    addBatch(list,params);
+    addBatch(list,params,furniture);
   }
   function addLeaves(group: T.Group, geometries: T.BufferGeometry[]) {
     const leaves = new T.Mesh(mergeGeometries(geometries),
@@ -932,7 +938,7 @@ export function world(
     return leaves;
   }
   const openDoors = new Set<number>();
-  function setWindows(openings: Plan["openings"], mode: string, allOpen: boolean, exceptions: Set<number>) {
+  function setWindows(openings: Plan["openings"], mode: string, allOpen: boolean, exceptions: Set<number>, showDoors:boolean) {
     openDoors.clear();
     for (const [index, { open, shut, tilt, outward, blind }] of leaves) {
       const o = openings[index];
@@ -943,11 +949,16 @@ export function world(
         blind.screen.visible = !blind.solid.visible;
       }
       const movable = sashType(o) !== "Fest" && !(outward && lowered);
+      if(o.door&&!showDoors){
+        open.visible=shut.visible=tilt.visible=false;
+        openDoors.add(index);
+        continue;
+      }
       open.visible = o.door ? (allOpen !== exceptions.has(index)) && !lowered : movable && mode === "offen";
       tilt.visible = !o.door && movable && mode === "gekippt";
       shut.visible = !open.visible && !tilt.visible;
       if (open.visible && o.door) openDoors.add(index);
     }
   }
-  return { scene, openDoors, setWindows, solar };
+  return { scene, furniture, openDoors, setWindows, solar };
 }

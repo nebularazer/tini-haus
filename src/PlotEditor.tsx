@@ -1,22 +1,14 @@
 import {rectangle as slabRect} from "./outline";
 import {slab} from "./slab";
-import {useEffect, useRef, useState, type PointerEvent} from "react";
-import {MapPin, X, ChevronRight, Pencil, Plus, Undo2} from "lucide-react";
+import {useRef, useState, type PointerEvent} from "react";
+import {Pencil, Plus, Undo2} from "lucide-react";
 import {areaOf, outside, parcel, validParcel} from "./parcel";
 import { exteriorCount, clamp,dist,fmt,type Plan,type Point} from "./model";
 import {deckFurniture,deckFor,deckRect,unitPosition} from "./deck";
 import type {Props} from "./Canvas";
 
-export function PlotButton({p,save}:Pick<Props,"p"|"save">) {
-  const [open,setOpen]=useState(false);
-  return <>
-    <button className="deckLink" onClick={()=>setOpen(true)}><MapPin/>Lageplan bearbeiten<ChevronRight/></button>
-    {open && <Editor p={p} save={save} close={()=>setOpen(false)}/>}
-  </>;
-}
-
-function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
-  const dialog=useRef<HTMLDialogElement>(null);
+import {SidebarHeading} from "./SidebarHeading";
+export function PlotEditor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
   const drag=useRef<{i:number,start:Point,at:Point}|null>(null);
 
   const {W,H}=slab(p);
@@ -41,7 +33,6 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
   const [center,move]=useState({x:-p.side,y:p.offset}), [turn,rotate]=useState(p.turn??0);
   const [extent,fit]=useState(()=>Math.max(14,...points.flatMap(q=>[Math.abs(q.x),Math.abs(q.y)]),
     Math.abs(p.offset)+8,Math.abs(p.side)+5)+4);
-  useEffect(()=>{dialog.current!.showModal()},[]);
   const good=validParcel(points), area=areaOf(points);
   const next={...p,offset:center.y,side:-center.x,boundary:outline,plot:width,turn,area:outline?+area.toFixed(2):size,
     north:(north-90-turn+720)%360};
@@ -83,8 +74,7 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
           if(Number.isFinite(n))change({...q,[k]:clamp(n,-300,300)})}}/></label>)}</div>;
   }
   const corner=points[selected], after=points[(selected+1)%points.length];
-  return <dialog ref={dialog} className="plotDialog" onCancel={close}>
-    <div className="plotBody">
+  return <div className="plotBody mapWorkspace">
       <svg className="parcel" viewBox={[-extent,-extent,2*extent,2*extent].join(" ")}
         onPointerDown={down} onPointerMove={edit} onPointerUp={()=>drag.current=null} onPointerCancel={()=>drag.current=null}>
         <defs><pattern id="landGrid" width="1" height="1" patternUnits="userSpaceOnUse">
@@ -126,8 +116,8 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
           <path transform={`scale(${text})`} d="M0 -.8L.45 .65 0 .4 -.45 .65Z"/>
         </g>
       </svg>
-      <div className="plotControls">
-        <div className="row"><h2>Lageplan</h2><button title="Abbrechen" onClick={close}><X/></button></div>
+      <aside className="plotControls">
+        <SidebarHeading title="Lageplan" parent="Haus & Grundstück" back={close}/>
         <strong>{good&&!drawing?fmt(area)+" m²":points.length+" Eckpunkte"}</strong>
         <p>Raster 1 m · X nach rechts, Y nach unten. Bezugspunkt ist die Rastermitte.</p>
         <div className="row"><button onClick={()=>fit(extent*.8)} disabled={extent<6}>Vergrößern</button>
@@ -157,7 +147,6 @@ function Editor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
         {!good&&points.length>=3 && <p role="alert">Grenze prüfen. Kanten dürfen sich nicht kreuzen.</p>}
         {escaped && !drawing && <p role="alert">Bodenplatte ragt über die Grenze hinaus.</p>}
         <button className="active" disabled={!good||drawing} onClick={()=>{save(next);close()}}>Lageplan übernehmen</button>
-      </div>
+      </aside>
     </div>
-  </dialog>
 }

@@ -1,3 +1,4 @@
+import {deviceLayer} from "./Layers";
 import {inner,rectangle} from "./outline";
 import {slab} from "./slab";
 import { deckFurniture, deckFor, deckRect, bounds, unitPosition } from "./deck";
@@ -59,7 +60,7 @@ export function Drawing({
   sel,
   dims = true,
   inside = false,
-  electric = false,
+  electric = false, lamps=electric, doors=true,
   zoom = 1,
   furn = true,
   names = true,
@@ -73,7 +74,7 @@ export function Drawing({
   sel?: Sel;
   dims?: boolean;
   inside?: boolean;
-  electric?: boolean;
+  electric?: boolean; lamps?:boolean; doors?:boolean;
   zoom?: number;
   furn?: boolean;
   names?: boolean;
@@ -259,7 +260,7 @@ export function Drawing({
             />
             {hasBlind(o,p) && o.blindClosed && <path d={`M0 ${(!p.outline && (wall === 2 || wall === 3) ? 1 : -1) * (flip ? -1 : 1) * (t/2+2)}H${w}`} strokeWidth="7" stroke="#394a55"
               strokeDasharray={o.blind === "ZIP-Screen" ? "8 4" : undefined}/>}
-            {style === "Durchgang" ? null : style === "Schiebetür" ? (
+            {(door&&!doors)||style === "Durchgang" ? null : style === "Schiebetür" ? (
               <g transform={hingeRight ? `translate(${w} 0) scale(-1 1)` : undefined}>
                 <rect y={t / 2 + 2} width={w} height={5} fill={doorColors[doorFinish(o,p)]}/>
                 <path d={`M${w} ${t / 2 + 4}h${w}m-8 -5l8 5-8 5`} fill="none" />
@@ -388,7 +389,7 @@ export function Drawing({
       {dims && sel?.type === "rooms" && rs[sel.i] &&
         <EdgeLengths room={rs[sel.i]} names={names}/>}
       {dims && selected && <Dim a={selected} b={selected.end}/>}
-      {electric && p.electrical?.map((point, i) =>
+      {p.electrical?.map((point, i) => (deviceLayer(point)==="Leuchten"?lamps:electric)&&
         <Marker zoom={zoom} key={i} point={point} i={i} print={print} active={active("electrical", i)} />)}
       {annotations && p.marks?.map((m,i)=>{
         if(print && (!m.print || electric)) return null;

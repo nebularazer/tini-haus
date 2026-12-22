@@ -4,7 +4,7 @@ import {Underlay} from "./Blueprint";
 import {allMembers,batch,entity,same,translate} from "./Editing";
 import type {Member} from "./Drawing";
 import { snapDevice } from "./mounting";
-import type { Warning } from "./checks";
+import {LayerControl, deviceLayer, type LayerProps} from "./Layers";
 import { bounds, deckFor, span, unitAt, unitPosition } from "./deck";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Drawing, Dim, green, type Sel } from "./Drawing";
@@ -20,13 +20,13 @@ import { exteriorCount, tvStand,
   type Point,
 } from "./model";
 import { contains, type Room } from "./rooms";
-import { Minus, Plus, Maximize, Layers, Magnet } from "lucide-react";
+import { Minus, Plus, Maximize, Magnet } from "lucide-react";
 export type Props = {
   multi:boolean; toggleMulti:()=>void;
   frameConfig: Frame;
   placementHeight?: number;
   configure: (frame: Frame) => void;
-  warnings: Warning[];
+
   p: Plan;
   rs: Room[];
   sel?: Sel;
@@ -40,7 +40,7 @@ type Drag = { rect?:boolean; outdoor?: boolean; deck?: boolean; start: Point; sc
 export function Canvas({
   multi,toggleMulti,frameConfig,
   placementHeight,
-  warnings,
+  show,setShow,
   p,
   rs,
   sel,
@@ -49,7 +49,7 @@ export function Canvas({
   tool,
   setTool,
   notify,
-}: Props) {
+}: Props & LayerProps) {
   const {W,H}=slab(p);
   const svg = useRef<SVGSVGElement>(null),
     drag = useRef<Drag | null>(null),
@@ -59,15 +59,14 @@ export function Canvas({
     [preview, V] = useState<Plan>(),
     [a, A] = useState<Point>(),
     [b, B] = useState<Point>(),
-    [snap, S] = useState(true),
-    [layers, L] = useState(false),
-    [show, setShow] = useState({ Maße: true, Raumnamen: true, Möbel: true, Innenmaße: false, Elektroplan: true, Markierungen:true });
+    [snap, S] = useState(true);
   const [rect,box]=useState<{a:Point;b:Point}>();
   const placing = tool.startsWith("@");
-  const checking = tool.startsWith("Prüfen");
-  const focus = Number(tool.split(":")[1]);
   useEffect(() => {
-    if (placing || tool === "Deckenlicht" || tool === "Elektro" || sel?.type === "electrical") setShow(prev => ({ ...prev, Elektroplan: true }));
+    const pt=sel?.type==="electrical"?p.electrical?.[sel.i]:undefined;
+    const layer=pt?deviceLayer(pt):tool==="Deckenlicht"||tool==="@Deckenleuchte"||tool==="@Wandleuchte"?"Leuchten":
+      placing||tool==="Elektro"?"Elektroplan":tool==="Tür"?"Türen":tool.startsWith("+")?"Möbel":undefined;
+    if(layer)setShow(prev=>prev[layer]?prev:{...prev,[layer]:true});
   }, [tool, sel?.type]);
   useEffect(() => {
     A(undefined);
@@ -359,7 +358,7 @@ export function Canvas({
       const a=drag.current.start,b=pos(e);
       const hits=allMembers(p).filter(m=>{
         const pt=entity(p,m);
-        return (m.type==="items"?show.Möbel:show.Elektroplan)&&(pt.x-a.x)*(pt.x-b.x)<=0&&(pt.y-a.y)*(pt.y-b.y)<=0;
+        return (m.type==="items"?show.Möbel:show[deviceLayer(p.electrical![m.i])])&&(pt.x-a.x)*(pt.x-b.x)<=0&&(pt.y-a.y)*(pt.y-b.y)<=0;
       });
       select(batch(p,[...(e.shiftKey?sel?.members??[]:[]),...hits]));
       box(undefined);drag.current=null;return;
@@ -452,7 +451,7 @@ export function Canvas({
           sel={sel}
           dims={show.Maße}
           inside={show.Innenmaße}
-          electric={show.Elektroplan}
+          electric={show.Elektroplan} lamps={show.Leuchten} doors={show.Türen}
           zoom={zoom}
           names={show.Raumnamen}
           furn={show.Möbel}
@@ -460,15 +459,6 @@ export function Canvas({
         {rect&&<rect x={Math.min(rect.a.x,rect.b.x)} y={Math.min(rect.a.y,rect.b.y)}
           width={Math.abs(rect.a.x-rect.b.x)} height={Math.abs(rect.a.y-rect.b.y)}
           stroke={green} strokeWidth="3" fill={green} fillOpacity=".14" strokeDasharray="9 5"/>}
-        {checking && warnings.slice(0, 100).map((warning, i) => {
-          if (Number.isFinite(focus) && focus !== i) return null;
-          const color = warning.gap ? "#b35b09" : "#b1352b";
-          return <g key={i} pointerEvents="none" data-warning={i}>
-            {warning.shapes.map((shape, j) => <polygon key={j}
-              points={shape.map(pt => pt.x + "," + pt.y).join(" ")}
-              stroke={color} strokeWidth="4" fill={color} fillOpacity=".21"/>)}
-          </g>;
-        })}
         {line && a && b && (
           <g stroke={green}>
             <circle cx={a.x} cy={a.y} r="9" fill={green} />
@@ -522,30 +512,14 @@ export function Canvas({
         >
           <Magnet />
         </button>
-        <button onClick={() => L(!layers)} title="Darstellung">
-          <Layers />
-        </button>
+        <LayerControl show={show} setShow={setShow}/>
       </div>
-      {layers && (
-        <div className="layers float">
-          {(Object.keys(show) as (keyof typeof show)[]).map((s) => (
-            <label key={s}>
-              <input
-                type="checkbox"
-                checked={show[s]}
-                onChange={() => setShow((prev) => ({ ...prev, [s]: !prev[s] }))}
-              />
-              {s}
-            </label>
-          ))}
-        </div>
-      )}
       {multi&&<button className="hint" onClick={toggleMulti}>Antippen oder Rahmen ziehen · Fertig</button>}
       {tool !== "Auswahl" &&
         tool !== "Hand" &&
         tool !== "Haus" && tool !== "Sonnenstand" && tool !== "Planvorlage" &&
         tool !== "Terrasse" && tool !== "Außengerät" && tool !== "Deckenlicht" &&
-        tool !== "Möbel" && tool !== "Elektro" && tool !== "Rahmen" && !checking && (
+        tool !== "Möbel" && tool !== "Elektro" && tool !== "Rahmen" && !["Haus & Grundstück","Licht & Schatten","Sonnenschutz"].includes(tool) && (
           <button
             className="hint"
             onClick={() => {

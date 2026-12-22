@@ -8,7 +8,7 @@ import { WifiPlanner } from "./WifiPlanner";
 import {batch,ItemOptions,MarkEditor,Multiple} from "./Editing";
 import {Blueprint} from "./Blueprint";
 import { Wifi, Columns2, Rows2, BoxSelect, ImagePlus } from "lucide-react";
-import { PlotButton } from "./PlotEditor";
+import { PlotEditor } from "./PlotEditor";
 import { maxLength, readLink, shareLink } from "./share";
 import { defaultUnit, type OutdoorUnit, deckFor, facades,longest, span, type Deck } from "./deck";
 import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
@@ -53,7 +53,6 @@ import {
   House,
   SquareDashed,
   Plug,
-  ClipboardCheck,
   Check,
   Sun,
   TriangleAlert,
@@ -75,7 +74,9 @@ import { exteriorCount, original,
   type Plan,
 } from "./model";
 import { BlindSettings, BlindControls } from "./Blinds";
-import { inspectPlan } from "./checks";
+import {initialLayers} from "./Layers";
+import {SidebarHeading} from "./SidebarHeading";
+import {Blinds} from "lucide-react";
 import { snapDevice, mounting, mountSize } from "./mounting";
 import { FrameEditor, MountHeight, ink, symbols } from "./Electrical";
 import { rooms, contains, roomSize, roomCenter } from "./rooms";
@@ -87,7 +88,7 @@ const tools = [
   ["Auswahl",MousePointer2],["Hand",Hand],["Mehrfach",BoxSelect],
   ["Wand",BrickWall],["Tür",DoorOpen],["Fenster",PanelsTopLeft],["Zone",SquareDashed],
   ["Möbel",Sofa],["Elektro",Plug],
-  ["Messen",Ruler],["Prüfen",ClipboardCheck],
+  ["Messen",Ruler],
 ] as const;
 const roomIcons: Record<string, typeof Sofa> = {
   Wohnen: Sofa,
@@ -213,16 +214,14 @@ function OpeningControls({ p, o, wall, change }: { p:Plan;
   </>;
 }
 
-function SlabForm({p,save}:Pick<Props,"p"|"save">){
+function SlabForm({p,save,setTool}:Pick<Props,"p"|"save"|"setTool">){
   const {W,H}=slab(p);
   const [width,x]=useState(String(W)),[depth,y]=useState(String(H));
   const valid=[+width,+depth].every(n=>n>=200&&n<=5000);
-  const [editing,show]=useState(false);
   const next=valid?resizeSlab(p,+width,+depth):undefined;
   return <>
     <h3>Bodenplatte</h3>
-    <button className="list tint" onClick={()=>show(true)}><SquareDashed/>Grundform bearbeiten<ChevronRight/></button>
-    {editing&&<StartProject edit={p} close={()=>show(false)} apply={n=>{save(n);show(false)}}/>}
+    <button className="list tint" onClick={()=>setTool("Grundform")}><SquareDashed/>Grundform bearbeiten<ChevronRight/></button>
     {p.outline?<p>{p.outline.length} Ecken · {fmt(signedArea(p.outline)/10000)} m² · Flachdach</p>:
     <form onSubmit={e=>{e.preventDefault();if(next)save(next)}}>
     <p>Die obere linke Ecke bleibt fest. Angeschlossene Innenwände folgen den Außenwänden. Möbel bleiben an ihrer Position.</p>
@@ -303,9 +302,25 @@ function RoomDimensions({ room }: { room: Props["rs"][number] }) {
   </details>;
 }
 
+const houseGroup="Haus & Grundstück", lightGroup="Licht & Schatten";
+const sections:Record<string,readonly (readonly [string,string,typeof House])[]>={
+  [houseGroup]:[
+    ["Haus","Hauseinstellungen",House],["Planvorlage","Planvorlage",ImagePlus],
+    ["Lageplan","Lageplan bearbeiten",MapPin],["Terrasse","Terrasse",PanelsTopLeft],
+    ["Außengerät","Wärmepumpe außen",Fan],
+  ],
+  [lightGroup]:[
+    ["Sonnenstand","Sonnenstand",Sun],["Sonnenschutz","Sonnenschutz",Blinds],
+    ["Deckenlicht","Deckenlicht",Lightbulb],
+  ],
+};
+function parentSection(tool:string){
+  if(tool==="Grundform")return "Haus";
+  return Object.keys(sections).find(key=>sections[key].some(([name])=>name===tool));
+}
+
 function Side({
   notify,frameConfig, configure,
-  warnings,
   p,
   rs,
   sel,
@@ -364,30 +379,22 @@ function Side({
     select();
     save(n);
   };
-  const heading = (name: string) => (
-    <div className="row">
-      <h2>{name}</h2>
-      <button
-        title="Zurück"
-        onClick={() => {
-          select();
-          setTool("Auswahl");
-        }}
-      >
-        <X />
-      </button>
-    </div>
-  );
-  const checking = tool.startsWith("Prüfen");
-  const focus = Number(tool.split(":")[1]);
+  const parent=parentSection(tool);
+  const heading = (name:string) => <SidebarHeading title={name} parent={parent}
+    back={()=>{if(parent)setTool(parent);else select()}}/>;
 
   const furniture = tool === "Möbel" || tool.startsWith("+");
   return (
-    <aside className={checking ? "checkPanel" : undefined} key={checking ? "checks" : t ?? tool}>
+    <aside key={t ?? tool}>
       <button className="hideSide" onClick={close}>
         <X />
       </button>
-      {sel?.members?.length ? <section>
+      {Object.hasOwn(sections,tool)?<>
+        <section className="groupTitle">{heading(tool)}</section>
+        {sections[tool].map(([key,title,Icon])=>
+          <button key={key} className="deckLink" onClick={()=>setTool(key)}><Icon/>{title}<ChevronRight/></button>)}
+      </>:tool==="Sonnenschutz"?<section>{heading(tool)}<BlindSettings p={p} save={save}/></section>:
+      sel?.members?.length ? <section>
         {heading("Mehrfachauswahl")}
         <Multiple p={p} members={sel.members} save={save} select={select} notify={notify}/>
       </section> : tool==="Planvorlage"||tool==="Vorlage bewegen"?<section>
@@ -441,7 +448,7 @@ function Side({
             min={200}
             max={500}
           />
-          <SlabForm key={W+"-"+H} p={p} save={save}/>
+          <SlabForm setTool={setTool} key={W+"-"+H} p={p} save={save}/>
         </section>
       ) : tool === "Sonnenstand" ? (
         <section>
@@ -481,24 +488,6 @@ function Side({
             Fiktive Umgebung. Die Sonnenvorschau nutzt mitteleuropäische Zeit.
             Eigene Koordinaten bleiben im Browser und in exportierten Projektdateien.
           </p>
-        </section>
-      ) : checking ? (
-        <section>
-          {heading("Abstände prüfen")}
-          <Num name="Zielabstand (cm)" min={20} max={200} v={p.clearance ?? 80}
-            set={clearance => { save({ ...p, clearance }); setTool("Prüfen"); }} />
-          <p>Rot zeigt Kollisionen, Orange schmale Zwischenräume ab 20 cm zwischen parallelen Kanten. Nicht jede Lücke ist ein Laufweg.</p>
-          <div className="row"><strong>{warnings.length} Hinweise</strong>
-            {Number.isFinite(focus) && <button onClick={() => setTool("Prüfen")}>Alle zeigen</button>}
-          </div>
-          {warnings.slice(0, 100).map((w, j) =>
-            <button key={j} className={"list finding " + (j === focus ? "tint" : "")}
-              aria-pressed={j === focus} onClick={() => setTool(j === focus ? "Prüfen" : "Prüfen:" + j)}>
-              <TriangleAlert style={{ color: w.gap ? "#b35b09" : "#b1352b" }} />
-              <span>{w.title}<small>{w.detail}</small></span>
-            </button>)}
-          {warnings.length > 100 && <p>Die ersten 100 Hinweise sind aufgelistet.</p>}
-          <p>Geometrische Näherung für die Planung. Türschwenkbereiche, Möbel und Wände vor Ort prüfen.</p>
         </section>
       ) : tool === "Rahmen" || tool === "@Kombirahmen" ? (
         <section>
@@ -670,9 +659,6 @@ function Side({
             </>
           ) : (
             <>
-              {warnings.length > 0 && <button className="list danger" onClick={() => setTool("Prüfen")}>
-                <TriangleAlert />{warnings[0].title} · Prüfen
-              </button>}
               <p>Alle Maße in Zentimetern</p>
               {t === "items" ? (
                 <>
@@ -806,20 +792,8 @@ function Side({
               </div>
             </div>
           </section>
-          <details className="navGroup">
-            <summary className="deckLink"><House/>Haus &amp; Grundstück<ChevronRight/></summary>
-            <button className="deckLink" onClick={()=>setTool("Haus")}><House/>Hauseinstellungen<ChevronRight/></button>
-            <button className="deckLink" onClick={()=>{setTool("Planvorlage")}}><ImagePlus/>Planvorlage<ChevronRight/></button>
-            <PlotButton p={p} save={save}/>
-            <button className="deckLink" onClick={()=>setTool("Terrasse")}><PanelsTopLeft/>Terrasse<ChevronRight/></button>
-            <button className="deckLink" onClick={()=>setTool("Außengerät")}><Fan/>Wärmepumpe außen<ChevronRight/></button>
-          </details>
-          <details className="navGroup">
-            <summary className="deckLink"><Sun/>Licht &amp; Schatten<ChevronRight/></summary>
-            <button className="deckLink" onClick={()=>setTool("Sonnenstand")}><Sun/>Sonnenstand<ChevronRight/></button>
-            <BlindSettings p={p} save={save}/>
-            <button className="deckLink" onClick={()=>setTool("Deckenlicht")}><Lightbulb/>Deckenlicht<ChevronRight/></button>
-          </details>
+          <button className="deckLink" onClick={()=>setTool(houseGroup)}><House/>{houseGroup}<ChevronRight/></button>
+          <button className="deckLink" onClick={()=>setTool(lightGroup)}><Sun/>{lightGroup}<ChevronRight/></button>
           <button className="deckLink" onClick={()=>setTool("WLAN")}><Wifi/>WLAN-Planung<ChevronRight/></button>
           <section className="roomlist">
             <div className="row">
@@ -919,19 +893,16 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     [mode, M] = useState(0),
     [tool, T] = useState("Auswahl"),
     [sel, Q] = useState<Sel>(),
-    [wifi, showWifi] = useState(false),
+    [show,setShow]=useState(initialLayers),
+    [splitWalk,setSplitWalk]=useState(false),
+    [doorsOpen,setDoorsOpen]=useState(false),
     [menu, G] = useState(""),
     [msg, N] = useState(""),
     [side, D] = useState(innerWidth > 1050),
     [ok, O] = useState(true);
   const rs = useMemo(() => rooms(p), [p.walls, p.labels]);
-  const checking = tool.startsWith("Prüfen");
-  const warnings = useMemo(() => {
-    if (checking) return inspectPlan(p);
-    if (sel?.type === "items" || sel?.type === "openings")
-      return inspectPlan(p).filter(w => sel.type === "items" ? w.item === sel.i || w.other === sel.i : w.opening === sel.i);
-    return [];
-  }, [p, checking, sel]);
+  const mapActive=["WLAN","Lageplan","Grundform"].includes(tool);
+  function closeMap(){setTool(parentSection(tool)??"Auswahl");D(true)}
   useEffect(()=>{
     const before=previous.current;
     if(before===library||temporary||failure)return;
@@ -959,12 +930,11 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   }
   function setTool(t: string, height?: number) {
     toggle(false);
-    if (t === "WLAN") { showWifi(true); return; }
     if ((t.startsWith("@")||t==="Planvorlage")&&mode!==3) M(0);
     setPlacementHeight(height);
     Q(undefined);
     T(t);
-    if (t.startsWith("Prüfen") || ["Messen","Hinweis","Planvorlage","Möbel", "Haus", "Sonnenstand", "Terrasse", "Außengerät", "Deckenlicht", "Elektro", "Rahmen"].includes(t)) D(true);
+    if (Object.hasOwn(sections,t) || parentSection(t) || ["WLAN","Messen","Hinweis","Planvorlage","Möbel", "Haus", "Sonnenstand", "Terrasse", "Außengerät", "Deckenlicht", "Elektro", "Rahmen"].includes(t)) D(true);
     else if (innerWidth <= 1050) D(false);
   }
   function modify(row:Project){
@@ -1006,7 +976,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     select();
   }
   function resetEditor(){
-    select();
+    select();setShow(initialLayers);setDoorsOpen(false);setSplitWalk(false);
     G("");toggle(false);
     U([]);
     F([]);
@@ -1047,6 +1017,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
       if (document.querySelector("dialog[open]")) return;
+      if(mapActive){if(e.key==="Escape")closeMap();return}
       if (menu === "share") {
         if (e.key === "Escape") G("");
         return;
@@ -1054,8 +1025,9 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (e.key === "Escape") {
         G("");
-        setTool("Auswahl");
-        M(0);
+        if(parentSection(tool))setTool(parentSection(tool)!);
+        else if(tool!=="Auswahl"||sel)select();
+        else M(0);
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -1073,7 +1045,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     q.addEventListener("change", resize);
     return () => q.removeEventListener("change", resize);
   }, []);
-  const props = { multi,toggleMulti,p, rs, frameConfig, placementHeight, configure, warnings, sel, select, save, tool, setTool, notify: N };
+  const props = { multi,toggleMulti,p, rs, frameConfig, placementHeight, configure, sel, select, save, tool, setTool, notify: N };
   const fileInput=<input
                 hidden
                 type="file"
@@ -1113,7 +1085,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
             Tini Haus
           </div>
           <i />
-          <button className="project" onClick={() => G("projects")}>
+          <button disabled={mapActive} className="project" onClick={() => G("projects")}>
             {p.name}
             <ChevronDown />
           </button>
@@ -1123,6 +1095,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
             <TriangleAlert aria-label="Nicht gespeichert"/>
           )}
         </div>
+        {mapActive?<button onClick={closeMap}>Abbrechen</button>:<>
         <nav>
           {[LayoutDashboard, Box, Footprints, Columns2].map((Icon, j) => (
             <button
@@ -1169,6 +1142,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
             <PanelRight />
           </button>
         </div>
+        </>}
       </header>
       {menu && (
         <>
@@ -1253,6 +1227,9 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         </>
       )}
       <main>
+        {tool==="Grundform"?<StartProject edit={p} close={closeMap} apply={n=>{save(n);closeMap()}}/>:
+        tool==="WLAN"?<WifiPlanner plan={p} rs={rs} save={save} close={closeMap}/>:
+        tool==="Lageplan"?<PlotEditor p={p} save={save} close={closeMap}/>:<>
         {(mode===0||mode===3)&&(
             <div className="rail float">
               {tools.map(([t,Icon]) => {
@@ -1260,7 +1237,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
                   <button
                     title={t === "Zone" ? "Raumgrenze ohne Wand" : t}
                     key={t}
-                    className={(multi?t==="Mehrfach":tool===t) || (t==="Messen"&&tool==="Hinweis") || (t === "Elektro" && (tool.startsWith("@") || tool === "Rahmen" || tool === "Deckenlicht")) || (t === "Prüfen" && checking) ? "active" : ""}
+                    className={(multi?t==="Mehrfach":tool===t) || (t==="Messen"&&tool==="Hinweis") || (t === "Elektro" && (tool.startsWith("@") || tool === "Rahmen" || tool === "Deckenlicht")) ? "active" : ""}
                     onClick={() => t==="Mehrfach"?toggleMulti():setTool(t)}
                   >
                     <Icon />
@@ -1271,7 +1248,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
             </div>
         )}
         <div className={mode===3?"split "+(columns?"columns":"rows"):"single"} style={{"--split":split+"%"} as React.CSSProperties}>
-          {(mode===0||mode===3)&&<Canvas {...props}/>}
+          {(mode===0||mode===3)&&<Canvas {...props} show={show} setShow={setShow}/>}
           {mode===3&&<div className="divider" role="separator" aria-label="Ansichten aufteilen" tabIndex={0}
             aria-orientation={columns?"vertical":"horizontal"} aria-valuenow={Math.round(split)}
             onKeyDown={e=>{if(e.key.startsWith("Arrow"))divide(Math.min(75,Math.max(25,split+(/Left|Up/.test(e.key)?-5:5))))}}
@@ -1287,10 +1264,14 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
             <Scene selectItem={i=>{
               const m={type:"items" as const,i},group=batch(p,[m]);
               select(group?.members&&group.members.length>1?group:m);
-            }} key={current.id} p={p} rs={rs} save={save} walk={mode===2}/>
+            }} key={current.id} p={p} rs={rs} save={save} show={show} setShow={setShow}
+              doorsOpen={doorsOpen} setDoorsOpen={setDoorsOpen}
+              splitWalk={mode===3?()=>setSplitWalk(!splitWalk):undefined}
+              walk={mode===2||(mode===3&&splitWalk)}/>
           </Suspense>}
         </div>
         {side && <Side {...props} close={() => D(false)} />}
+        </>}
       </main>
       {failure&&<div role="alert" className="storageError">Nicht gespeichert. {temporary?"Lokale Projekte konnten nicht geladen werden.":"Speicherfehler oder gleichzeitige Bearbeitung."} Bitte als JSON sichern und neu laden.</div>}
       {wizard&&<StartProject templates={templates} close={()=>start(false)}
@@ -1302,7 +1283,6 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
       {home&&<Suspense fallback={<div className="toast">Import wird vorbereitet …</div>}>
         <ImportHome home={home} blank={blank} close={()=>review(undefined)} add={addPlan}/>
       </Suspense>}
-      {wifi && <WifiPlanner plan={p} rs={rs} save={next=>{select();save(next)}} close={()=>showWifi(false)}/>}
       {msg && <div className="toast">{msg}</div>}
     </>
   );

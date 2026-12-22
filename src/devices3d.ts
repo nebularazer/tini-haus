@@ -1,3 +1,4 @@
+import {deviceLayer} from "./Layers";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { modulesFor, mounting, mountSize } from "./mounting";
@@ -131,6 +132,8 @@ function deviceGeometry(pt: Electrical, ceiling: number) {
 }
 
 export function devices3d(scene: T.Scene, plan: Plan) {
+  const fixtures={Elektroplan:new T.Group(),Leuchten:new T.Group()};
+  scene.add(fixtures.Elektroplan,fixtures.Leuchten);
   const layouts = new Map<string, T.BufferGeometry>();
   const finish = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.43 });
   const surfaces = (plan.electrical ?? []).map((pt, index) => {
@@ -139,13 +142,14 @@ export function devices3d(scene: T.Scene, plan: Plan) {
     const plate = new T.Mesh(layouts.get(key)!, pt.kind === "Deckenleuchte" ? finish.clone() : finish);
     plate.userData.deviceIndex = index;
     plate.receiveShadow = true;
-    scene.add(plate);
+    const group=fixtures[deviceLayer(pt)];
+    group.add(plate);
     const cord = pt.kind === "Deckenleuchte" ? new T.Mesh(
       new T.CylinderGeometry(.25, .25, 1, 6), new T.MeshStandardMaterial({ color: "#565650" })) : undefined;
-    if (cord) scene.add(cord);
+    if (cord) group.add(cord);
     return { plate, cord };
   });
-  return (p: Plan) => {
+  function move(p: Plan) {
     surfaces.forEach(({ plate, cord }, i) => {
       const pt = p.electrical![i];
       const { overhead, center } = mountSize(pt, p.height);
@@ -166,5 +170,6 @@ export function devices3d(scene: T.Scene, plan: Plan) {
         plate.position.set(pt.x, center, pt.y);
       }
     });
-  };
+  }
+  return {move,fixtures};
 }

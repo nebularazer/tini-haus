@@ -24,7 +24,6 @@ const schema = z.object({
   band: z.union([z.literal(2.4),z.literal(5),z.literal(6)]).optional(),
   solar: z.boolean().optional(),
   name,
-  clearance: number(20, 200).optional(),
   electrical: z.array(z.object({
     group, amps: number(0.01, 999).optional(), phases: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     radio: z.enum(radios).optional(), power: number(1,30).optional(),

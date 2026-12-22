@@ -1,7 +1,8 @@
 import {inside} from "./outline";
 import {slab} from "./slab";
-import {useEffect,useMemo,useRef,useState,type PointerEvent} from "react";
-import {Wifi, X, Plus, WandSparkles, Trash2} from "lucide-react";
+import {useMemo,useRef,useState,type PointerEvent} from "react";
+import {SidebarHeading} from "./SidebarHeading";
+import {X, Plus, WandSparkles, Trash2} from "lucide-react";
 import { exteriorCount, clamp,materials,radios,type Electrical,type Plan,type Point} from "./model";
 import {accessPoints,bands,bandName,coverage,legend,material,profile,receiver,suggest,supports} from "./wifi";
 import {bounds,deckFor} from "./deck";
@@ -55,8 +56,7 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
 
   const {W,H}=slab(p);
   const [wall,choose]=useState(0),[count,number]=useState(2),[probe,probeAt]=useState<Point>();
-  const dialog=useRef<HTMLDialogElement>(null),drag=useRef<number|null>(null);
-  useEffect(()=>{dialog.current?.showModal()},[]);
+  const drag=useRef<number|null>(null);
   const points=accessPoints(p),pt=points[selected],band=p.band??5;
   const f=wifiFrame(p,garden),read=receiver(p),sample=probe&&read(probe.x,probe.y);
   const percent=useMemo(()=>coverage(p),[p]);
@@ -84,10 +84,7 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
     }else if(drag.current!==null&&(!p.outline||inside(p.outline,pos)))edit(drag.current,pos);
     probeAt(q);
   }
-  return <dialog ref={dialog} className="radioPlan" onCancel={close}>
-    <div className="radioHead"><Wifi/><strong>WLAN-Planung</strong>
-      <button onClick={close} aria-label="Abbrechen"><X/></button></div>
-    <div className="radioBody">
+  return <div className="radioPlan mapWorkspace">
       <div className="radioMap">
         <div className="radioBar">{bands.map(b=><button key={b} className={band===b?"active":""} onClick={()=>set({...p,band:b})}>{bandName(b)}</button>)}
           <button className={garden?"active":""} onClick={()=>plot(!garden)}>Garten</button></div>
@@ -98,7 +95,8 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
         <div className="radioLegend">dBm{legend.map(([db,c,name])=><span key={name}><i style={{background:c}}/>{name} {isFinite(db)?'≥ '+db:'< −85'}</span>)}</div>
         <output>{placing?"Zum Platzieren ins Haus tippen":sample ? sample.index<0?"Kein Signal":`AP ${sample.index+1} · ${profile(points[sample.index])} · ${Math.round(sample.db)} dBm`:"Messpunkt antippen oder Access Point verschieben"}</output>
       </div>
-      <div className="radioMenu">
+      <aside className="radioMenu">
+        <SidebarHeading title="WLAN-Planung" back={close}/>
         <strong>{percent} % Abdeckung im Haus</strong>
         <p>Schätzung ab −67 dBm in 1,20 m Höhe. Störungen und Nachbarn sind nicht berücksichtigt.</p>
         <div className="radioBar">{points.map((q,i)=><button key={i} className={i===selected?"active":""} onClick={()=>{pick(i);place(false)}}>AP {i+1}</button>)}
@@ -128,8 +126,7 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
           pick(0);place(false);
         }}><WandSparkles/>Positionen vorschlagen</button>
         <small role="status">{notice}</small>
-      </div>
-    </div>
-    <div className="radioFoot"><button onClick={close}>Abbrechen</button><button className="active" onClick={()=>{save(p);close()}}>WLAN übernehmen</button></div>
-  </dialog>
+        <button className="active" onClick={()=>{save(p);close()}}>WLAN übernehmen</button>
+      </aside>
+  </div>
 }
