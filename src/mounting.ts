@@ -1,4 +1,4 @@
-import { along, angle, clamp, dist, len, project, type Electrical, type Plan } from "./model";
+import { exteriorCount, along, angle, clamp, dist, len, project, type Electrical, type Plan } from "./model";
 
 export function modulesFor(pt: Electrical) {
   return pt.frame?.modules ?? (pt.kind === "Doppelsteckdose" || pt.kind === "Außensteckdose" ? ["Steckdose", "Steckdose"] : [pt.kind]);
@@ -29,12 +29,12 @@ export function mounting(p: Plan, pt: Electrical) {
   const half = size.width / 2 + 1;
   let closest: { x: number; y: number; wall: number; rotation: number; distance: number } | undefined;
   p.walls.forEach((v, wall) => {
-    if ((outside && wall >= 4) || v.zone || len(v) < 2 * half) return;
+    if ((outside && wall >= exteriorCount(p)) || v.zone || len(v) < 2 * half) return;
     const a = angle(v), center = project(v, pt);
-    const side = wall < 4 ? (wall < 2 ? 1 : -1) * (outside ? -1 : 1) :
+    const side = wall < exteriorCount(p) ? (p.outline || wall < 2 ? 1 : -1) * (outside ? -1 : 1) :
       (pt.y - center.y) * Math.cos(a) - (pt.x - center.x) * Math.sin(a) >= 0 ? 1 : -1;
     const rotation = a + (side < 0 ? Math.PI : 0);
-    const inset = half + (wall < 4 ? 16 : 0);
+    const inset = half + (wall < exteriorCount(p) ? 16 : 0);
     let spans = [[inset, len(v) - inset]];
     for (const o of p.openings) {
       if (o.wall !== wall || size.center + size.height / 2 < o.s - 2 ||
@@ -61,6 +61,7 @@ export function mounting(p: Plan, pt: Electrical) {
 export function snapDevice(p: Plan, pt: Electrical) {
   const face = mounting(p, pt);
   if (face && (pt.kind === "Außensteckdose" || face.distance <= 35)) {
+    if(p.outline && pt.kind==="Außensteckdose"){pt.x=Math.max(0,face.x);pt.y=Math.max(0,face.y);return}
     pt.x = Math.round(face.x * 10) / 10;
     pt.y = Math.round(face.y * 10) / 10;
   }

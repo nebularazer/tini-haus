@@ -27,7 +27,7 @@ import { devices3d } from "./devices3d";
 import { MountHeight } from "./Electrical";
 import { daylightMap } from "./daylight";
 import { world } from "./world";
-import { hasBlind, along, angle, clamp, project, type Plan } from "./model";
+import { exteriorCount, hasBlind, along, angle, clamp, project, type Plan } from "./model";
 import { contains, type Room } from "./rooms";
 function solar(p: Plan) {
   const stamp = Date.parse(
@@ -267,14 +267,14 @@ export default function Scene({
       if (r === "deck") {
         const rect = deckRect(p,deck);
         camera.position.set(rect.x + rect.w / 2, 160, rect.y + rect.h / 2);
-        yaw = [Math.PI, Math.PI / 2, 0, -Math.PI / 2][deck.side];
+        yaw = p.outline?Math.PI-rect.rotation*Math.PI/180:[Math.PI, Math.PI / 2, 0, -Math.PI / 2][deck.side];
         pitch = -0.5;
       } else if (r) {
         camera.position.set(r.x, 160, r.y);
         yaw = Math.atan2(r.x - W/2, r.y - H/2);
         pitch = -0.18;
         // Look along a straight route through two facing interior doors.
-        const doors = p.openings.filter(o => o.door && o.wall >= 4 && !o.style);
+        const doors = p.openings.filter(o => o.door && o.wall >= exteriorCount(p) && !o.style);
         for (const door of doors) {
           const wall = p.walls[door.wall];
           const center = along(wall, door.at);
@@ -344,7 +344,7 @@ export default function Scene({
         if(item!=null&&!walk)choose.current?.(item);
         if (walk && hit?.handle !== undefined) {
           const index = hit.handle;
-          if (!(hasBlind(currentOpenings[index]) && currentOpenings[index].blindClosed)) {
+          if (!(hasBlind(currentOpenings[index],p) && currentOpenings[index].blindClosed)) {
             if (exceptions.has(index)) exceptions.delete(index);
             else exceptions.add(index);
             visibility.current(previousDoors, currentMode, currentOpenings);
@@ -377,7 +377,7 @@ export default function Scene({
             q.d < v.t / 2 + 13 &&
             !currentOpenings.some(
               (o, index) =>
-                o.wall === i && o.door && (o.style === "Durchgang" || openDoors.has(index)) && !(hasBlind(o) && o.blindClosed) && Math.abs(q.at - o.at) < o.w / 2 - 13,
+                o.wall === i && o.door && (o.style === "Durchgang" || openDoors.has(index)) && !(hasBlind(o,p) && o.blindClosed) && Math.abs(q.at - o.at) < o.w / 2 - 13,
             )
           );
         })
@@ -506,7 +506,7 @@ export default function Scene({
             <MountHeight point={device} ceiling={p.height} set={height =>
               save({ ...p, electrical: p.electrical?.map((pt, i) => i === deviceIndex ? { ...pt, height } : pt) })}/>
           </div>}
-          {selected && hasBlind(selected) && <div className="windowPanel float">
+          {selected && hasBlind(selected,p) && <div className="windowPanel float">
             <div className="row"><strong>{selected.door ? "Terrassentür" : "Fenster"} · {selected.w} × {selected.h} cm</strong>
               <button title="Schließen" onClick={() => pick(undefined)}><X/></button>
             </div>
@@ -571,7 +571,7 @@ export default function Scene({
                   <House />
                   Dach
                 </button>
-                {roof && <button className={p.solar ? "active" : ""} aria-pressed={!!p.solar}
+                {roof && !p.outline && <button className={p.solar ? "active" : ""} aria-pressed={!!p.solar}
                   onClick={() => save({...p, solar: !p.solar})}>
                   <Grid3X3/>Solarmodule
                 </button>}

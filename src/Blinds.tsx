@@ -19,18 +19,18 @@ export function BlindControls({ opening, change }: {
 }
 
 export function AllBlinds({ p, save }: { p: Plan; save: (p: Plan) => void }) {
-  const windows = p.openings.filter(hasBlind);
+  const windows = p.openings.filter(o=>hasBlind(o,p));
   const closed = windows.length > 0 && windows.every(o => o.blindClosed);
   return <button aria-pressed={closed} disabled={!windows.length}
     title={closed ? "Sonnenschutz an Fenstern und Terrassentüren öffnen" : "Sonnenschutz an Fenstern und Terrassentüren schließen"}
     className={closed ? "active" : ""}
-    onClick={() => save({ ...p, openings: p.openings.map(o => !hasBlind(o) ? o : { ...o, blindClosed: !closed }) })}>
+    onClick={() => save({ ...p, openings: p.openings.map(o => !hasBlind(o,p) ? o : { ...o, blindClosed: !closed }) })}>
     <Blinds/>{closed ? "Alle öffnen" : "Alle schließen"}
   </button>;
 }
 
 export function BlindSettings({ p, save }: { p: Plan; save: (p: Plan) => void }) {
-  const types = new Set(p.openings.filter(hasBlind).map(o => o.blind ?? "Rollladen"));
+  const types = new Set(p.openings.filter(o=>hasBlind(o,p)).map(o => o.blind ?? "Rollladen"));
   const type = types.size === 1 ? [...types][0] : "";
   return <details className="shadeMenu">
     <summary className="deckLink"><Blinds/>Sonnenschutz<ChevronRight/></summary>
@@ -39,7 +39,7 @@ export function BlindSettings({ p, save }: { p: Plan; save: (p: Plan) => void })
     <AllBlinds p={p} save={save}/>
     <label className="field">Typ für alle
       <select aria-label="Sonnenschutz für alle" value={type} disabled={!types.size}
-        onChange={e => save({ ...p, openings: p.openings.map(o => !hasBlind(o) ? o :
+        onChange={e => save({ ...p, openings: p.openings.map(o => !hasBlind(o,p) ? o :
           { ...o, blind: e.target.value as Opening["blind"] }) })}>
         <option disabled value="">{types.size ? "Gemischt" : "Keine"}</option>
         <option>Rollladen</option><option>ZIP-Screen</option>

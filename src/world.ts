@@ -6,7 +6,7 @@ import { deckFurniture, deckFor, deckRect, unitPosition } from "./deck";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { doorColors, doorFinish, isEntrance, elevation, hasBlind, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
+import { exteriorCount, doorColors, doorFinish, isEntrance, elevation, hasBlind, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
 import type { Room } from "./rooms";
 export function world(
   p: Plan,
@@ -104,11 +104,16 @@ export function world(
     dark = "#504539",
     sage = "#879984",
     linen = "#e9e3d6";
-  box(W / 2, -22, H / 2, W, 22, H, "#bbb3a5");
+  function prism(points:{x:number;y:number}[],depth:number) {
+    const path=new T.Shape(points.map(q=>new T.Vector2(q.x,-q.y)));
+    return new T.ExtrudeGeometry(path,{depth,bevelEnabled:false}).rotateX(-Math.PI/2);
+  }
+  if(p.outline)add(prism(p.outline,22),"#bbb3a5",0,-22,0);
+  else box(W / 2, -22, H / 2, W, 22, H, "#bbb3a5");
   const deck = deckFor(p);
   if (deck.enabled) {
-    const { x, y, w, h } = deckRect(p,deck);
-    origin(x + w / 2, y + h / 2, deck.side % 2 ? Math.PI / 2 : 0);
+    const { x, y, w, h,rotation } = deckRect(p,deck);
+    origin(x + w / 2, y + h / 2, p.outline?rotation*Math.PI/180:deck.side % 2 ? Math.PI / 2 : 0);
     box(0, -23, 0, deck.width - 1, 16, deck.depth - 1, "#93643e");
     const count = Math.ceil(deck.depth / 14);
     const step = deck.depth / count;
@@ -190,12 +195,24 @@ export function world(
     if (v.zone) return;
     origin(v.x, v.y, angle(v));
     const wall = (a: number, b: number, y = 0, h = p.height) => {
+      if(p.outline&&i<p.outline.length){
+        if(b<=a||h<=0)return;
+        // Project each outer corner onto the wall axis. The inner corner is its mirror.
+        const first=p.outline[i],last=p.outline[(i+1)%p.outline.length];
+        const c=Math.cos(angle(v)),s=Math.sin(angle(v)),t=v.t/2;
+        const l=a===0?(first.x-v.x)*c+(first.y-v.y)*s:0;
+        const r=b===len(v)?(last.x-v.end.x)*c+(last.y-v.end.y)*s:0;
+        const ring=[{x:a+l,y:-t},{x:b+r,y:-t},{x:b-r,y:t},{x:a-l,y:t}];
+        add(prism(ring,h),white,0,y,0);
+        if(y+h===p.height&&!walk)add(prism(ring,1),"#77796e",0,p.height,0);
+        return;
+      }
       box((a + b) / 2, y, 0, b - a, h, v.t, white);
       if (!y) box((a + b) / 2, 0, 0, b - a, 7, v.t + 2, "#ddd6c9");
       if (y + h === p.height && !walk)
         box((a + b) / 2, p.height, 0, b - a, 1, v.t, "#77796e");
     };
-    const cap = i >= 4 ? v.t / 2 : 0;
+    const cap = i >= exteriorCount(p) ? v.t / 2 : 0;
     let start = -cap;
     for (const o of p.openings
       .filter((o) => o.wall === i)
@@ -205,7 +222,7 @@ export function world(
       wall(start, l);
       wall(l, u, o.s + o.h, p.height - o.s - o.h);
       if (o.s) wall(l, u, 0, o.s);
-      const finish = doorColors[doorFinish(o)];
+      const finish = doorColors[doorFinish(o,p)];
       const trim = o.door && o.style !== "Durchgang" ? finish : "#eee8db";
       const d = o.door ? v.t + 2 : 9;
       for (const x of [l + 2, u - 2]) box(x, o.s, 0, 4, o.h, d, trim);
@@ -213,11 +230,11 @@ export function world(
       const fixed = !o.door && sashType(o) === "Fest";
       const index = p.openings.indexOf(o);
       const open = new T.Group(), shut = new T.Group(), tilt = new T.Group();
-      const glazed = hasBlind(o);
-      const exterior = i === 2 || i === 3 ? 1 : -1;
+      const glazed = hasBlind(o,p);
+      const exterior = !p.outline && (i === 2 || i === 3) ? 1 : -1;
       const z = exterior * Math.max(8, v.t / 2 - 2);
       const blind = glazed ? blindMesh(o, index, z, transform) : undefined;
-      const outward = flipped(o) ? -1 : 1;
+      const outward = flipped(o,p) ? -1 : 1;
       leaves.set(index, { open, shut, tilt, outward: outward === exterior, blind });
       scene.add(open, shut, tilt);
       if (blind) {
@@ -247,7 +264,7 @@ export function world(
         const count = doubleLeaf(o) ? 2 : 1;
         const width = (o.w - 8) / count, height = o.h - (o.door ? 6 : 9);
         const base = o.s + (o.door ? 2 : 5);
-        const poses = o.door ? (walk || (roof && isEntrance(o)) ? [open, shut] : [open]) : [open, tilt];
+        const poses = o.door ? (walk || (roof && isEntrance(o,p)) ? [open, shut] : [open]) : [open, tilt];
         for (const pose of poses) {
           batch = [];
           for (let leaf = 0; leaf < count; leaf++) {
@@ -276,8 +293,8 @@ export function world(
               }
               const glass = pane(pose, 0, base + height / 2, width, height, o.frosted);
               glass.userData.windowIndex = index;
-            } else if (isEntrance(o)) {
-              const outside = i === 2 || i === 3 ? 1 : -1;
+            } else if (isEntrance(o,p)) {
+              const outside = !p.outline && (i === 2 || i === 3) ? 1 : -1;
               const handle = sign * width * 0.37;
               const inset = -sign * width * 0.24;
               const metal = "#c2c7ca";
@@ -297,12 +314,12 @@ export function world(
                 box(sign * (width / 2 - 9), base + height / 2, k * 4, 12, 2, 4, "#514b41");
             }
             if (o.door) {
-              const x = sign * (isEntrance(o) ? width * .37 : glazed ? width / 2 - 3 : width / 2 - 9);
+              const x = sign * (isEntrance(o,p) ? width * .37 : glazed ? width / 2 - 3 : width / 2 - 9);
               if (glazed) for (const side of [-1, 1])
                 box(x, base + height / 2 - 7, side * 4, 2, 15, 4, "#596264", .7);
               if (walk) {
                 // A larger invisible target makes handles usable on touch screens.
-                const target = new T.Mesh(new T.BoxGeometry(24, isEntrance(o) ? height * .54 : 26, 24),
+                const target = new T.Mesh(new T.BoxGeometry(24, isEntrance(o,p) ? height * .54 : 26, 24),
                   new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
                 target.position.set(x, base + height / 2, 0).applyMatrix4(transform);
                 target.quaternion.setFromRotationMatrix(transform);
@@ -618,14 +635,18 @@ export function world(
   scene.add(solar);
   if (!roof) {
     // The cutaway hides the roof from the viewer, but the eaves still block sun.
-    const cover = new T.Mesh(new T.BoxGeometry(W+110, 8, H+110),
+    const cover = new T.Mesh(p.outline?prism(p.outline,8):new T.BoxGeometry(W+110, 8, H+110),
       new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, side: T.DoubleSide }));
-    cover.position.set(W/2, p.height + 5, H/2);
+    if(p.outline)cover.position.y=p.height+1;
+    else cover.position.set(W/2, p.height + 5, H/2);
     cover.castShadow = true;
     cover.raycast = () => {};
     scene.add(cover);
   }
-  if (roof) {
+  if(roof&&p.outline){
+    add(prism(p.outline,8),white,0,p.height+1,0);
+    add(prism(p.outline,12),"#353c42",0,p.height+9,0);
+  }else if (roof) {
     // Equal pitches on all four sides. Dimensions are illustrative, in cm.
     const overhang = 55;
     const run = Math.min(W,H)/2+overhang;
@@ -760,7 +781,7 @@ export function world(
         for (const y of [22, top.y-15]) box(top.x,y,sign*(wall.t/2+5),10,3,13,"#80888a");
       }
       let start = -overhang-3;
-      for (const o of p.openings.filter(o=>o.wall===i && isEntrance(o)).sort((a,b)=>a.at-b.at)) {
+      for (const o of p.openings.filter(o=>o.wall===i && isEntrance(o,p)).sort((a,b)=>a.at-b.at)) {
         const half = Math.max(108,o.w/2+46);
         const left = Math.max(start,o.at-half), right = Math.min(end,o.at+half);
         if (right <= left) continue;
@@ -813,7 +834,7 @@ export function world(
         if(x>W) end=Math.min(end,x);
       }
     }
-    if (Number.isFinite(end) && p.openings.some(o=>o.wall===2 && o.door)) {
+    if (!p.outline && Number.isFinite(end) && p.openings.some(o=>o.wall===2 && o.door)) {
       const start = deck.enabled && deck.side===3 ? -deck.depth : 0;
       box((start+end)/2,-20,edge,end-start,3,150,"#d4d0c4");
       for(let x=start;x<Math.min(end,start+6000);x+=60) box(x,-17,edge,1,.4,150,"#a5a599");

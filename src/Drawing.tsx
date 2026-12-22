@@ -1,6 +1,7 @@
+import {inner,rectangle} from "./outline";
 import {slab} from "./slab";
 import { deckFurniture, deckFor, deckRect, bounds, unitPosition } from "./deck";
-import { elevation, isEntrance, doorColors, doorFinish, hasBlind, flipped, doubleLeaf, sashType, angle, len, colors, fmt, type Plan, type Point } from "./model";
+import { exteriorCount, elevation, isEntrance, doorColors, doorFinish, hasBlind, flipped, doubleLeaf, sashType, angle, len, colors, fmt, type Plan, type Point } from "./model";
 import { Marker } from "./Electrical";
 import { roomSize, type Room } from "./rooms";
 import { Furniture } from "./Furniture";
@@ -84,6 +85,7 @@ export function Drawing({
 }) {
 
   const {W,H}=slab(p);
+  const rim=p.outline&&inner(p);
   const active = (type: string, i: number) => (sel?.type === type && sel.i === i) || !!sel?.members?.some(m=>m.type===type&&m.i===i);
   const deck = deckFor(p), rect = deckRect(p,deck), frame = bounds(p,deck, p.outdoor);
   const unit = p.outdoor, pos = unit && unitPosition(p,unit);
@@ -136,7 +138,7 @@ export function Drawing({
           <path d="M0 0L9 9M9 0L0 9" stroke="#fdf9f1" strokeWidth="1.5" />
         </pattern>
         <pattern id="boards" width="100" height="30" patternUnits="userSpaceOnUse"
-          patternTransform={deck.side % 2 ? "rotate(90)" : undefined}>
+          patternTransform={!p.outline && deck.side % 2 ? "rotate(90)" : undefined}>
           <rect width="100" height="30" fill="#c99561" />
           <rect y="1" width="100" height="14" fill="#d5aa78" />
           <path d="M0 0H100M0 15H100" stroke="#815f42" strokeWidth="1.5" />
@@ -146,14 +148,14 @@ export function Drawing({
         </pattern>
       </defs>
       {deck.enabled && (
-        <g data-deck="true" transform={`translate(${rect.x} ${rect.y})`}>
+        <g data-deck="true" transform={`translate(${rect.x} ${rect.y}) rotate(${rect.rotation} ${rect.w/2} ${rect.h/2})`}>
           <rect width={rect.w} height={rect.h} fill="url(#boards)"
             stroke={deckSelected ? green : "#956c46"} strokeWidth={deckSelected ? 7 : 3} />
           <rect x={6} y={6} width={rect.w - 12} height={rect.h - 12} fill="none" stroke="#936640" strokeWidth="2"/>
           {furn && deckFurniture(p,deck).map((f,i)=><g key={i} pointerEvents="none"
-            transform={`translate(${f.x-rect.x} ${f.y-rect.y}) rotate(${f.r})`}><Furniture f={f}/></g>)}
+            transform={`rotate(${-rect.rotation} ${rect.w/2} ${rect.h/2}) translate(${f.x-rect.x} ${f.y-rect.y}) rotate(${f.r})`}><Furniture f={f}/></g>)}
           {(names || dims) && (
-            <g transform={`translate(${rect.w / 2} ${rect.h / 2}) scale(${Math.min(1, rect.w / 180, rect.h / 80)})`} textAnchor="middle">
+            <g transform={`translate(${rect.w / 2} ${rect.h / 2}) rotate(${-rect.rotation}) scale(${Math.min(1, rect.w / 180, rect.h / 80)})`} textAnchor="middle">
               <rect x="-84" y="-32" width="168" height="64" rx="8" fill="#fffcf5" opacity=".9" />
               {names && <text y={dims ? -5 : 8} fontSize="23" fill="#473422" fontWeight="650">Terrasse</text>}
               {dims && <text y={names ? 21 : 7} fontSize="19" fill="#594532">{fmt(deck.width / 100)} × {fmt(deck.depth / 100)} m</text>}
@@ -170,10 +172,8 @@ export function Drawing({
         </g>
         <text transform={`rotate(${unit.side % 2 ? -90 : 0})`} y="6" textAnchor="middle" fill="#253b36" fontSize="18" fontWeight="bold">WP</text>
       </g>}
-      <rect
-        width={W}
-        height={H}
-        fill="#ede7dd"
+      <polygon points={(p.outline??rectangle(W,H)).map(q=>q.x+","+q.y).join(" ")}
+        fill={p.outline?"#393d39":"#ede7dd"}
         style={print ? {} : { filter: "drop-shadow(3px 9px 10px #35251323)" }}
       />
       {rs.map((r, i) => (
@@ -212,19 +212,24 @@ export function Drawing({
         </g>
       )}
       {overlay}
+      {p.outline?.map((q,i)=>{
+        const j=(i+1)%p.outline!.length;
+        return <polygon key={i} data-hit={"walls "+i} points={[q,p.outline![j],rim![j],rim![i]].map(v=>v.x+","+v.y).join(" ")}
+          fill={active("walls",i)?green:"#393d39"}/>;
+      })}
       {Array.from(p.walls.entries()).sort(([,a], [,b]) => Number(!!b.zone) - Number(!!a.zone)).map(([i,v]) => (
         <g
           key={i}
           data-hit={"walls " + i}
           transform={`translate(${v.x} ${v.y}) rotate(${(angle(v) * 180) / Math.PI})`}
         >
-          <path
+          {(!p.outline||i>=p.outline.length)&&<path
             d={"M0 0H" + len(v)}
             stroke={active("walls", i) ? green : v.zone ? "#807057" : "#393d39"}
             strokeWidth={v.zone ? 2 : v.t}
-            strokeLinecap={i >= 4 && !v.zone ? "square" : "butt"}
+            strokeLinecap={i >= exteriorCount(p) && !v.zone ? "square" : "butt"}
             strokeDasharray={v.zone ? "7 6" : undefined}
-          />
+          />}
           <path
             d={"M0 0H" + len(v)}
             stroke="transparent"
@@ -234,7 +239,7 @@ export function Drawing({
       ))}
       {p.openings.map((o, i) => {
         const { wall, at, w, door, style, hingeRight } = o;
-        const flip = flipped(o);
+        const flip = flipped(o,p);
         const v = p.walls[wall],
           t = v.t,
           leaf = doubleLeaf(o) ? w / 2 : w;
@@ -252,11 +257,11 @@ export function Drawing({
               y={-t / 2 - 0.5}
               fill={door ? "#f2e7d5" : "#f9fcfb"}
             />
-            {hasBlind(o) && o.blindClosed && <path d={`M0 ${(wall === 2 || wall === 3 ? 1 : -1) * (flip ? -1 : 1) * (t/2+2)}H${w}`} strokeWidth="7" stroke="#394a55"
+            {hasBlind(o,p) && o.blindClosed && <path d={`M0 ${(!p.outline && (wall === 2 || wall === 3) ? 1 : -1) * (flip ? -1 : 1) * (t/2+2)}H${w}`} strokeWidth="7" stroke="#394a55"
               strokeDasharray={o.blind === "ZIP-Screen" ? "8 4" : undefined}/>}
             {style === "Durchgang" ? null : style === "Schiebetür" ? (
               <g transform={hingeRight ? `translate(${w} 0) scale(-1 1)` : undefined}>
-                <rect y={t / 2 + 2} width={w} height={5} fill={doorColors[doorFinish(o)]}/>
+                <rect y={t / 2 + 2} width={w} height={5} fill={doorColors[doorFinish(o,p)]}/>
                 <path d={`M${w} ${t / 2 + 4}h${w}m-8 -5l8 5-8 5`} fill="none" />
               </g>
             ) : door ? (
@@ -266,7 +271,7 @@ export function Drawing({
                     d={`M0 ${t / 2 + leaf}a${leaf} ${leaf} 0 0 0 ${leaf} ${-leaf}`}
                     fill="none"
                   />
-                  <rect y={t / 2} width={isEntrance(o) ? 8 : 5} height={leaf} fill={doorColors[doorFinish(o)]} />
+                  <rect y={t / 2} width={isEntrance(o,p) ? 8 : 5} height={leaf} fill={doorColors[doorFinish(o,p)]} />
                 </g>
               ))
             ) : (
@@ -344,7 +349,14 @@ export function Drawing({
             stroke="#848780"
             strokeWidth="1.2"
           />
-          {[false, true].map((vertical) => {
+          {p.outline?.map((q,i)=>{
+            const b=p.outline![(i+1)%p.outline!.length],a=Math.atan2(b.y-q.y,b.x-q.x);
+            if(Math.hypot(b.x-q.x,b.y-q.y)<100)return null;
+            const x=(q.x+b.x)/2+25*Math.sin(a),y=(q.y+b.y)/2-25*Math.cos(a);
+            return <text key={i} transform={`translate(${x} ${y}) rotate(${a*180/Math.PI+(Math.cos(a)<-.001?180:0)})`}
+              y="6" textAnchor="middle" fill="#404941" stroke="white" paintOrder="stroke" strokeWidth="5" fontSize="18">{fmt(Math.hypot(b.x-q.x,b.y-q.y)/100)} m</text>;
+          })}
+          {!p.outline && [false, true].map((vertical) => {
             const spans = [
               0,
               ...p.walls
@@ -401,7 +413,7 @@ export function Drawing({
           {active("marks",i)&&[m,m.end].map((v,j)=><circle key={j} data-end={j} cx={v.x} cy={v.y} r="12" fill="white" strokeWidth="5"/>)}
         </g>
       })}
-      {selected && sel!.i >= 4 && (
+      {selected && sel!.i >= exteriorCount(p) && (
         <g>
           {[selected, selected.end].map((q, i) => (
             <circle

@@ -29,6 +29,19 @@ try {
   await page.goto(url);
   const click = (label) =>
     page.getByText(label, { exact: true }).first().click();
+  async function sidebar(label) {
+    const group=page.locator("aside details.navGroup").filter({has:page.getByText(label,{exact:true})});
+    if(!await group.evaluate(el=>el.open))await group.locator(":scope > summary").click();
+    await group.getByText(label,{exact:true}).click();
+  }
+  async function startPlan(template){
+    await click("Neues Projekt");
+    await page.locator("dialog .starts").getByText(template,{exact:true}).click();
+  }
+  async function createPlan(){
+    await page.locator("dialog").getByText("Weiter",{exact:true}).click();
+    await page.locator("dialog").getByText("Projekt erstellen",{exact:true}).click();
+  }
   async function plans(tab=page) {
     await tab.locator('[aria-label="Lokal gespeichert"]').waitFor({state:"attached"});
     return tab.evaluate(()=>new Promise((resolve,reject)=>{
@@ -76,7 +89,7 @@ try {
   assert.equal(base.name, "Garten V3");
   assert.equal(await page.locator(".plan [data-hit^='rooms '] text").count(), 22);
   assert.equal(base.electrical.filter(pt => pt.kind === "WLAN-Access-Point").length, 2);
-  await click("WLAN");
+  await click("WLAN-Planung");
   const wifi = page.locator("dialog.radioPlan");
   assert.equal(await wifi.locator("[data-ap]").count(), 2);
   await wifi.getByText("6 GHz", {exact:true}).click();
@@ -91,7 +104,7 @@ try {
   assert.equal(wireless.walls[0].material,"Beton");
   assert.equal(wireless.electrical.find(pt=>pt.kind==="WLAN-Access-Point").height,100);
   await page.getByTitle("Rückgängig").click();
-  await click("WLAN");
+  await click("WLAN-Planung");
   await wifi.getByText("3 AP",{exact:true}).click();
   await wifi.getByText("Positionen vorschlagen").click();
   assert.equal(await wifi.locator("[data-ap]").count(), 3);
@@ -108,11 +121,11 @@ try {
   assert.ok(base.electrical.some(pt => pt.frame?.modules.includes("TV-Dose")));
   assert.equal(base.items.find(tv => tv.kind === "Flachbildfernseher").x, 527);
   assert.equal(base.deck.width, 832);
-  await click("Lageplan bearbeiten");
+  await sidebar("Lageplan bearbeiten");
   await page.getByLabel("Norden im Lageplan").press("ArrowRight");
   await page.locator(".plotControls [title=Abbrechen]").click();
   assert.equal((await plans())[0].north, base.north);
-  await click("Lageplan bearbeiten");
+  await sidebar("Lageplan bearbeiten");
   await click("Neu zeichnen");
   for (const [x,y] of [[-10,-17],[10,-17],[10,15],[-10,17]]) {
     const coords = await page.locator(".parcel").evaluate((el,[x,y])=>{
@@ -286,7 +299,7 @@ try {
   await page.getByTitle("Rückgängig").click();
   assert.ok(await page.locator(".plan [data-hood]").count() > 0);
   await click("Auswahl");
-  await click("Wärmepumpe außen");
+  await sidebar("Wärmepumpe außen");
   await page.getByLabel("Außengerät anzeigen").check();
   await page.getByLabel("Hausseite").selectOption("0");
   assert.equal(await page.locator(".plan [data-outdoor]").count(), 1);
@@ -379,7 +392,7 @@ try {
   await page.getByTitle("Rückgängig").click();
   assert.deepEqual((await plans())[1], edited);
   await shadeButton.click();
-  await page.locator("summary").filter({ hasText: "Sonnenschutz" }).click();
+  await sidebar("Sonnenschutz");
   const blindType = page.getByLabel("Sonnenschutz für alle", { exact: true });
   assert.equal(await blindType.inputValue(), "");
   await blindType.selectOption("ZIP-Screen");
@@ -421,7 +434,8 @@ try {
   await page.keyboard.up("w");
   await click("Grundriss");
   await page.locator(".project").click();
-  await click("Standard");
+  await startPlan("Standard");
+  await createPlan();
   const standard = (await plans()).at(-1);
   assert.equal(standard.name, "Standard");
   assert.ok(standard.labels.some(l => l.name === "Zimmer 1"));
@@ -430,7 +444,8 @@ try {
   assert.equal(await page.locator(".project").innerText(), "Standard");
   const previous = await plans();
   await page.locator(".project").click();
-  await click("Leerer Grundriss");
+  await startPlan("Leerer Grundriss");
+  await createPlan();
   const blank = (await plans()).at(-1);
   assert.deepEqual((await plans()).slice(0, -1), previous);
   assert.deepEqual(blank.walls, base.walls.slice(0, 4));
@@ -438,7 +453,7 @@ try {
   assert.equal(blank.deck.enabled, false);
   assert.equal(await page.locator(".roomlist button").count(), 1);
   // Use the real multi-page A3 export as a private background.
-  await click("Planvorlage");
+  await sidebar("Planvorlage");
   await page.locator("aside input[type=file]").setInputFiles(join(dir,"plan.pdf"));
   const preview=page.locator("dialog.calibrate image");
   await preview.waitFor({timeout:30000});
@@ -514,7 +529,7 @@ try {
   assert.equal(imported.openings[1].s,80);
   assert.equal(imported.items[0].x,760);
   assert.equal(imported.north,90);
-  await click("Hauseinstellungen");
+  await sidebar("Hauseinstellungen");
   await page.getByLabel("Breite (cm)",{exact:true}).fill("2110");
   await click("Bodenplatte ändern");
   assert.equal((await plans()).at(-1).walls[0].end.x,2110);
@@ -533,6 +548,40 @@ try {
   await click("Wiederherstellen");
   assert.ok((await plans()).at(-1).name.includes("Erste Fassung"));
   await page.locator(".library [title=Schließen]").click();
+  // The cut-out of a concave slab is neither room area nor a place to put a wall.
+  await page.locator(".project").click();
+  await startPlan("Leerer Grundriss");
+  await click("L-Form");
+  await createPlan();
+  const ell=(await plans()).at(-1);
+  assert.equal(ell.outline.length,6);
+  assert.equal(ell.walls.length,6);
+  assert.equal(await page.locator(".roomlist button").count(),1);
+  assert.match(await page.locator(".facts").innerText(),/107,04/);
+  await click("Wand");
+  for(const q of [[510,210],[1200,710]])await page.mouse.click(...await pt(...q));
+  assert.equal((await plans()).at(-1).walls.length,6);
+  await click("Fenster");
+  await page.mouse.click(...await pt(16,310));
+  const withWindow=(await plans()).at(-1);
+  assert.equal(withWindow.openings[0].wall,5);
+  await page.reload();
+  await page.locator(".plan").waitFor();
+  assert.deepEqual((await plans()).at(-1),withWindow);
+  await click("3D-Ansicht");
+  await page.locator(".scene canvas").first().waitFor();
+  await click("Dach");
+  await click("Grundriss");
+  const ring=[[0,0],[900,0],[900,500],[550,500],[550,800],[0,800]];
+  const walls=ring.map(([x,y],i)=>{
+    const [u,v]=ring[(i+1)%ring.length];
+    return `<wall xStart="${x}" yStart="${y}" xEnd="${u}" yEnd="${v}" thickness="20"/>`;
+  });
+  await importProject("Winkel.sh3d",Buffer.from(zipSync({"Home.xml":strToU8("<home>"+walls.reverse().join("")+"</home>")})));
+  await click("Als neues Projekt öffnen");
+  const traced=(await plans()).at(-1);
+  assert.equal(traced.outline.length,6);
+  assert.equal(Math.max(...traced.outline.map(q=>q.x)),920);
   const cabinet = { kind: "Schrank", x: 500, y: 380, r: 90, w: 100, d: 60, h: 210 };
   const collisionPlan = { ...blank,
     items: [cabinet, { ...cabinet, x: 612 }, { ...cabinet, x: 190, y: 85, w: 40, d: 40 },
@@ -576,7 +625,7 @@ try {
       x: 100 + (i * 197) % 1400, y: 80 + (i * 113) % 670, r: i % 360,
     })),
   };
-  for (const draft of [base, {...base, solar:true}, wireless, shaped, standard, blank, stacked, large]) {
+  for (const draft of [base, {...base, solar:true}, wireless, shaped, standard, blank, withWindow, stacked, large]) {
     await migrate(draft);
     await page.getByRole("button", { name: "Teilen", exact: true }).click();
     await click("Alternativ per Link");

@@ -1,3 +1,5 @@
+import {StartProject} from "./StartProject";
+import {signedArea} from "./outline";
 import {resizeSlab,slab,validSlab} from "./slab";
 import {Gallery,ShareFile} from "./ProjectPanel";
 import {createProject,edited,loadLibrary,persist,revise,uniqueName,type Project,type Library} from "./projects";
@@ -8,7 +10,7 @@ import {Blueprint} from "./Blueprint";
 import { Wifi, Columns2, Rows2, BoxSelect, ImagePlus } from "lucide-react";
 import { PlotButton } from "./PlotEditor";
 import { maxLength, readLink, shareLink } from "./share";
-import { defaultUnit, type OutdoorUnit, deckFor, sides, span, type Deck } from "./deck";
+import { defaultUnit, type OutdoorUnit, deckFor, facades,longest, span, type Deck } from "./deck";
 import React, { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -58,8 +60,7 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/dm-sans";
 import "./style.css";
-import {
-  original,
+import { exteriorCount, original,
   powerConnection, currentLabel,
   electricalKinds,
   defaultFrame,
@@ -83,31 +84,11 @@ import type { Sel } from "./Drawing";
 const Scene = lazy(() => import("./Scene"));
 const modes = ["Grundriss", "3D-Ansicht", "Rundgang", "Geteilt"];
 const tools = [
-  "Auswahl",
-  "Hand",
-  "Wand",
-  "Tür",
-  "Fenster",
-  "Möbel",
-  "Messen",
-  "Zone",
-  "Elektro",
-  "WLAN",
-  "Prüfen", "Mehrfach", "Planvorlage",
-];
-const icons = [
-  MousePointer2,
-  Hand,
-  BrickWall,
-  DoorOpen,
-  PanelsTopLeft,
-  Sofa,
-  Ruler,
-  SquareDashed,
-  Plug,
-  Wifi,
-  ClipboardCheck, BoxSelect, ImagePlus,
-];
+  ["Auswahl",MousePointer2],["Hand",Hand],["Mehrfach",BoxSelect],
+  ["Wand",BrickWall],["Tür",DoorOpen],["Fenster",PanelsTopLeft],["Zone",SquareDashed],
+  ["Möbel",Sofa],["Elektro",Plug],
+  ["Messen",Ruler],["Prüfen",ClipboardCheck],
+] as const;
 const roomIcons: Record<string, typeof Sofa> = {
   Wohnen: Sofa,
   "Wohnen & Essen": Sofa,
@@ -135,7 +116,7 @@ const blank: Plan = {
   labels: [],
   deck: { ...deckFor({ ...original, openings: [] }), enabled: false },
 };
-const templates = [garden, original, blank];
+const templates = [blank, garden, original];
 const ImportHome=lazy(()=>import("./ImportHome"));
 function Num({
   name,
@@ -172,15 +153,15 @@ function Num({
     </label>
   );
 }
-function OpeningControls({ o, wall, change }: {
+function OpeningControls({ p, o, wall, change }: { p:Plan;
   o: Opening; wall: Wall; change: (fields: Partial<Opening>) => void;
 }) {
   const horizontal = Math.abs(Math.cos(angle(wall))) >= Math.abs(Math.sin(angle(wall)));
   const forward = horizontal ? wall.end.x > wall.x : wall.end.y > wall.y;
   const alongWall = horizontal ? ["Links", "Rechts"] : ["Oben", "Unten"];
   const acrossWall = horizontal ? ["Unten", "Oben"] : ["Links", "Rechts"];
-  const sides = o.wall < 4
-    ? (o.wall < 2 ? ["Nach innen", "Nach außen"] : ["Nach außen", "Nach innen"])
+  const sides = o.wall < exteriorCount(p)
+    ? (p.outline || o.wall < 2 ? ["Nach innen", "Nach außen"] : ["Nach außen", "Nach innen"])
     : (forward ? acrossWall : acrossWall.reverse());
   const hinge = forward ? alongWall : alongWall.reverse();
   const sliding = o.style === "Schiebetür";
@@ -189,8 +170,8 @@ function OpeningControls({ o, wall, change }: {
       <label className="field">Türart
         <select value={o.style ?? "Tür"} onChange={e =>
           change({ style: e.target.value === "Tür" ? undefined : e.target.value as Opening["style"] })}>
-          <option value="Tür">{o.wall < 4 ? "Haustür" : "Zimmertür"}</option>
-          {[...(o.wall < 4 ? ["Terrassentür"] : []), "Doppeltür", "Schiebetür", "Durchgang"].map(kind => <option key={kind}>{kind}</option>)}
+          <option value="Tür">{o.wall < exteriorCount(p) ? "Haustür" : "Zimmertür"}</option>
+          {[...(o.wall < exteriorCount(p) ? ["Terrassentür"] : []), "Doppeltür", "Schiebetür", "Durchgang"].map(kind => <option key={kind}>{kind}</option>)}
         </select>
       </label>
     ) : (
@@ -210,15 +191,15 @@ function OpeningControls({ o, wall, change }: {
     )}
     {o.door && o.style !== "Durchgang" && <label className="field">
       <span><span aria-hidden="true" style={{display:"inline-block", width:14, height:14, borderRadius:4, marginRight:6,
-        border:"1px solid #0002", background:doorColors[doorFinish(o)]}}/>{hasBlind(o) ? "Rahmenfarbe" : "Türfarbe"}</span>
-      <select value={doorFinish(o)} onChange={e => change({finish: e.target.value as Opening["finish"]})}>
+        border:"1px solid #0002", background:doorColors[doorFinish(o,p)]}}/>{hasBlind(o,p) ? "Rahmenfarbe" : "Türfarbe"}</span>
+      <select value={doorFinish(o,p)} onChange={e => change({finish: e.target.value as Opening["finish"]})}>
         {doorFinishes.map(color => <option key={color}>{color}</option>)}
       </select>
     </label>}
-    {hasBlind(o) && <BlindControls opening={o} change={change}/>}
+    {hasBlind(o,p) && <BlindControls opening={o} change={change}/>}
     {o.style !== "Durchgang" && (o.door || sashType(o) !== "Fest") && <>
       <label className="field">{sliding ? "Laufseite" : "Öffnungsrichtung"}
-        <select value={Number(flipped(o))} onChange={e => change({ flip: e.target.value === "1" })}>
+        <select value={Number(flipped(o,p))} onChange={e => change({ flip: e.target.value === "1" })}>
           {sides.map((label, index) => <option key={label} value={index}>{label}</option>)}
         </select>
       </label>
@@ -236,36 +217,42 @@ function SlabForm({p,save}:Pick<Props,"p"|"save">){
   const {W,H}=slab(p);
   const [width,x]=useState(String(W)),[depth,y]=useState(String(H));
   const valid=[+width,+depth].every(n=>n>=200&&n<=5000);
+  const [editing,show]=useState(false);
   const next=valid?resizeSlab(p,+width,+depth):undefined;
-  return <form onSubmit={e=>{e.preventDefault();if(next)save(next)}}>
+  return <>
     <h3>Bodenplatte</h3>
+    <button className="list tint" onClick={()=>show(true)}><SquareDashed/>Grundform bearbeiten<ChevronRight/></button>
+    {editing&&<StartProject edit={p} close={()=>show(false)} apply={n=>{save(n);show(false)}}/>}
+    {p.outline?<p>{p.outline.length} Ecken · {fmt(signedArea(p.outline)/10000)} m² · Flachdach</p>:
+    <form onSubmit={e=>{e.preventDefault();if(next)save(next)}}>
     <p>Die obere linke Ecke bleibt fest. Angeschlossene Innenwände folgen den Außenwänden. Möbel bleiben an ihrer Position.</p>
     <label className="field">Breite (cm)<input type="number" step="any" min={200} max={5000} value={width} onChange={e=>x(e.target.value)}/></label>
     <label className="field">Tiefe (cm)<input type="number" step="any" min={200} max={5000} value={depth} onChange={e=>y(e.target.value)}/></label>
     {next?<p>{fmt(+width*+depth/10000)} m²</p>:<p role="alert">{valid?"Zu klein für den Entwurf. Wände, Öffnungen, Terrasse und Objekte prüfen.":"Je Seite sind 2 bis 50 m möglich."}</p>}
     <button className="active" disabled={!next||(+width===W&&+depth===H)}>Bodenplatte ändern</button>
-  </form>
+  </form>}
+  </>
 }
 function UnitControls({ p, save }: Pick<Props, "p" | "save">) {
   const u = p.outdoor, d = deckFor(p);
   function edit(fields: Partial<OutdoorUnit>) {
     const next = { ...defaultUnit, ...u, ...fields };
-    next.offset = Math.min(next.offset, span(p,next.side) - next.width);
+    next.offset = Math.max(0,Math.min(next.offset, span(p,next.side) - next.width));
     save({ ...p, outdoor: next });
   }
   return <div className="deckControls">
-    <label className="deckCheck"><input type="checkbox" checked={!!u}
-      onChange={e => save({ ...p, outdoor: e.target.checked ? {...defaultUnit,offset:Math.min(defaultUnit.offset,slab(p).H-defaultUnit.width)} : undefined })}/>Außengerät anzeigen</label>
+    <label className="deckCheck"><input type="checkbox" checked={!!u} disabled={!u&&span(p,longest(p))<defaultUnit.width}
+      onChange={e => save({ ...p, outdoor: e.target.checked ? {...defaultUnit,side:longest(p),offset:Math.min(defaultUnit.offset,span(p,longest(p))-defaultUnit.width)} : undefined })}/>Außengerät anzeigen</label>
     {u && <>
       <label className="field">Hausseite
         <select value={u.side} onChange={e => edit({ side: +e.target.value })}>
-          {sides.map((side, i) => <option key={side} value={i}>{side}</option>)}
+          {facades(p).map((side, i) => <option disabled={span(p,i)<(u?.width??110)} key={side} value={i}>{side}</option>)}
         </select>
       </label>
-      <Num name={u.side % 2 ? "Von oben (cm)" : "Von links (cm)"} v={u.offset}
+      <Num name={p.outline?"Ab Ecke (cm)":u.side % 2 ? "Von oben (cm)" : "Von links (cm)"} v={u.offset}
         max={span(p,u.side) - u.width} set={offset => edit({ offset })}/>
       <Num name="Wandabstand (cm)" v={u.gap} max={500} set={gap => edit({ gap })}/>
-      <Num name="Breite (cm)" v={u.width} min={60} max={200} set={width => edit({ width })}/>
+      <Num name="Breite (cm)" v={u.width} min={60} max={Math.min(200,span(p,u.side))} set={width => edit({ width })}/>
       <Num name="Tiefe (cm)" v={u.depth} min={30} max={100} set={depth => edit({ depth })}/>
       <Num name="Höhe (cm)" v={u.height} min={60} max={200} set={height => edit({ height })}/>
       {d.enabled && d.side === u.side && u.gap < d.depth && u.offset < d.offset+d.width &&
@@ -280,11 +267,11 @@ function DeckControls({ p, save }: Pick<Props, "p" | "save">) {
   function edit(fields: Partial<Deck>) {
     const next = { ...d, ...fields };
     next.width = Math.min(next.width, span(p,next.side));
-    next.offset = Math.min(next.offset, span(p,next.side) - next.width);
+    next.offset = Math.max(0,Math.min(next.offset, span(p,next.side) - next.width));
     save({ ...p, deck: next });
   }
   return <div className="deckControls">
-    <label className="deckCheck"><input type="checkbox" checked={d.enabled}
+    <label className="deckCheck"><input type="checkbox" checked={d.enabled} disabled={!d.enabled&&span(p,d.side)<80}
       onChange={e => edit({ enabled: e.target.checked })} />Holzterrasse anzeigen</label>
     {d.enabled && <>
       <label className="deckCheck"><input type="checkbox" checked={!!d.furnished}
@@ -293,12 +280,12 @@ function DeckControls({ p, save }: Pick<Props, "p" | "save">) {
       <strong>{fmt(d.width * d.depth / 10000)} m²</strong>
       <label className="field">Hausseite
         <select value={d.side} onChange={e => edit({ side: +e.target.value })}>
-          {sides.map((side, i) => <option key={side} value={i}>{side}</option>)}
+          {facades(p).map((side, i) => <option disabled={span(p,i)<80} key={side} value={i}>{side}</option>)}
         </select>
       </label>
       <Num name="Breite (cm)" v={d.width} min={80} max={span(p,d.side)} set={width => edit({ width })}/>
       <Num name="Tiefe (cm)" v={d.depth} min={60} max={800} set={depth => edit({ depth })}/>
-      <Num name={d.side % 2 ? "Von oben (cm)" : "Von links (cm)"} v={d.offset}
+      <Num name={p.outline?"Ab Ecke (cm)":d.side % 2 ? "Von oben (cm)" : "Von links (cm)"} v={d.offset}
         max={span(p,d.side) - d.width} set={offset => edit({ offset })} />
       <p>Im Grundriss kannst du die Terrasse an der Hauswand entlangziehen.</p>
     </>}
@@ -641,12 +628,12 @@ function Side({
               : t === "items"
                 ? f.sourceName??f.kind
                 : t === "walls"
-                  ? i < 4
+                  ? i < exteriorCount(p)
                     ? "Außenwand"
                     : v.zone
                       ? "Raumgrenze"
                       : "Innenwand"
-                  : o.style ?? (o.door ? (o.wall < 4 ? "Haustür" : "Zimmertür") : "Fenster"),
+                  : o.style ?? (o.door ? (o.wall < exteriorCount(p) ? "Haustür" : "Zimmertür") : "Fenster"),
           )}
           {t === "rooms" ? (
             <>
@@ -752,9 +739,9 @@ function Side({
                     v={o.at}
                     set={(at) => change({ at })}
                   />
-                  <OpeningControls o={o} wall={p.walls[o.wall]} change={change}/>
+                  <OpeningControls p={p} o={o} wall={p.walls[o.wall]} change={change}/>
                 </>
-              ) : i < 4 ? (
+              ) : i < exteriorCount(p) ? (
                 <p>
                   Bodenplatte {fmt(W/100)} × {fmt(H/100)} m · Außenwandstärke {v.t} cm. <button className="list" onClick={()=>setTool("Haus")}>Maße ändern</button>
                 </p>
@@ -788,7 +775,7 @@ function Side({
                   ))}
                 </>
               )}
-              {(t !== "walls" || i >= 4) && (
+              {(t !== "walls" || i >= exteriorCount(p)) && (
                 <button className="list danger" onClick={remove}>
                   <Trash2 /> Löschen
                 </button>
@@ -798,20 +785,20 @@ function Side({
         </section>
       ) : (
         <>
-          <img
+          {!p.outline&&W===1608&&H===832&&<img
             className="banner"
             src="./haus.webp"
             alt="Bungalow · Illustration"
-          />
+          />}
           <section className="intro">
-            <h2>{W===1608&&H===832?"SH 105 B XXL":"Eigener Grundriss"}</h2>
+            <h2>{!p.outline&&W===1608&&H===832?"SH 105 B XXL":"Eigener Grundriss"}</h2>
             <div className="muted">
               <MapPin /> Bungalow · Erdgeschoss
             </div>
             <div className="facts">
               <div>
                 <small>Grundfläche</small>
-                <strong>{fmt(W*H/10000)} m²</strong>
+                <strong>{fmt((p.outline?signedArea(p.outline):W*H)/10000)} m²</strong>
               </div>
               <div>
                 <small>Raumhöhe</small>
@@ -819,19 +806,20 @@ function Side({
               </div>
             </div>
           </section>
-          <button className="deckLink" onClick={()=>setTool("Haus")}><House/>Hauseinstellungen<ChevronRight/></button>
-          <PlotButton p={p} save={save}/>
-          <button className="deckLink" onClick={()=>setTool("Sonnenstand")}><Sun/>Sonnenstand<ChevronRight/></button>
-          <BlindSettings p={p} save={save}/>
-          <button className="deckLink" onClick={() => setTool("Terrasse")}>
-            <PanelsTopLeft />Terrasse<ChevronRight />
-          </button>
-          <button className="deckLink" onClick={() => setTool("Außengerät")}>
-            <Fan/>Wärmepumpe außen<ChevronRight/>
-          </button>
-          <button className="deckLink" onClick={() => setTool("Deckenlicht")}>
-            <Lightbulb/>Deckenlicht<ChevronRight/>
-          </button>
+          <details className="navGroup">
+            <summary className="deckLink"><House/>Haus &amp; Grundstück<ChevronRight/></summary>
+            <button className="deckLink" onClick={()=>setTool("Haus")}><House/>Hauseinstellungen<ChevronRight/></button>
+            <button className="deckLink" onClick={()=>{setTool("Planvorlage")}}><ImagePlus/>Planvorlage<ChevronRight/></button>
+            <PlotButton p={p} save={save}/>
+            <button className="deckLink" onClick={()=>setTool("Terrasse")}><PanelsTopLeft/>Terrasse<ChevronRight/></button>
+            <button className="deckLink" onClick={()=>setTool("Außengerät")}><Fan/>Wärmepumpe außen<ChevronRight/></button>
+          </details>
+          <details className="navGroup">
+            <summary className="deckLink"><Sun/>Licht &amp; Schatten<ChevronRight/></summary>
+            <button className="deckLink" onClick={()=>setTool("Sonnenstand")}><Sun/>Sonnenstand<ChevronRight/></button>
+            <BlindSettings p={p} save={save}/>
+            <button className="deckLink" onClick={()=>setTool("Deckenlicht")}><Lightbulb/>Deckenlicht<ChevronRight/></button>
+          </details>
           <button className="deckLink" onClick={()=>setTool("WLAN")}><Wifi/>WLAN-Planung<ChevronRight/></button>
           <section className="roomlist">
             <div className="row">
@@ -856,10 +844,10 @@ function Side({
             <div className="row sum">
               Gesamtfläche <b>{fmt(rs.reduce((a, r) => a + r.area, 0))} m²</b>
             </div>
-            <p>
+            {!p.outline&&W===1608&&H===832&&<p>
               Entwurfsmaße nach Vorlage. Innenmaße und Höhen sind geschätzt.
               Fensterpositionen und Änderungen mit ScanHaus abstimmen.
-            </p>
+            </p>}
           </section>
         </>
       )}
@@ -909,6 +897,8 @@ function ShareMenu({ p }: { p: Plan }) {
 }
 function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   const [library,setLibrary]=useState(initial);
+  const [wizard,start]=useState(false);
+  function newProject(){showGallery(false);G("");start(true)}
   const [gallery,showGallery]=useState(false),[home,review]=useState<Home>();
   const entries=library.projects.filter(p=>!p.trashed);
   const current=entries.find(p=>p.id===library.active)??entries[0];
@@ -970,7 +960,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   function setTool(t: string, height?: number) {
     toggle(false);
     if (t === "WLAN") { showWifi(true); return; }
-    if (t.startsWith("@")&&mode!==3) M(0);
+    if ((t.startsWith("@")||t==="Planvorlage")&&mode!==3) M(0);
     setPlacementHeight(height);
     Q(undefined);
     T(t);
@@ -1084,6 +1074,26 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     return () => q.removeEventListener("change", resize);
   }, []);
   const props = { multi,toggleMulti,p, rs, frameConfig, placementHeight, configure, warnings, sel, select, save, tool, setTool, notify: N };
+  const fileInput=<input
+                hidden
+                type="file"
+                accept=".json,.sh3d,.sh3x,.zip"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  e.target.value="";start(false);
+                  try {
+                    if(/\.sh3[dx]$/i.test(file.name)){
+                      review(await (await import("./sweetHome")).readHome(file));
+                    }else{
+                      addPlan(await (await import("./files")).parse(file),false);
+                    }
+                  } catch(err) {
+                    N(/\.sh3[dx]$/i.test(file.name)?(err as Error).message:"Ungültige Projektdatei. Bitte JSON, .tini.zip oder .sh3d wählen.");
+                  }
+                  G("");
+                }}
+              />;
   return (
     <>
       <header>
@@ -1166,6 +1176,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
           <div className={"menu float " + menu}>
             {menu === "share" ? <ShareMenu p={p} /> : menu === "projects" ? (
               <>
+                <button className="active" onClick={newProject}><Plus/>Neues Projekt</button>
                 <button className="tint" onClick={()=>{G("");showGallery(true)}}><LayoutDashboard/>Projektverwaltung</button>
                 <input
                   aria-label="Entwurfsname"
@@ -1194,14 +1205,6 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
                   <Copy />
                   Entwurf kopieren
                 </button>
-                <small className="templateTitle">Neu aus Vorlage</small>
-                {templates.map((template) => (
-                  <button key={template.name} onClick={() => {
-                    addPlan(template);
-                  }}>
-                    <Plus />{template.name}
-                  </button>
-                ))}
                 {all.length > 1 && (
                   <button
                     onClick={() => {
@@ -1244,25 +1247,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
             {menu !== "share" && <label className="upload">
               <FileUp />
               <span>Projekt importieren<small>JSON · Tini ZIP · Sweet Home 3D</small></span>
-              <input
-                hidden
-                type="file"
-                accept=".json,.sh3d,.sh3x,.zip"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  try {
-                    if(/\.sh3[dx]$/i.test(file.name)){
-                      review(await (await import("./sweetHome")).readHome(file));
-                    }else{
-                      addPlan(await (await import("./files")).parse(file),false);
-                    }
-                  } catch(err) {
-                    N(/\.sh3[dx]$/i.test(file.name)?(err as Error).message:"Ungültige Projektdatei. Bitte JSON, .tini.zip oder .sh3d wählen.");
-                  }
-                  G("");
-                }}
-              />
+              {fileInput}
             </label>}
           </div>
         </>
@@ -1270,8 +1255,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
       <main>
         {(mode===0||mode===3)&&(
             <div className="rail float">
-              {tools.map((t, i) => {
-                const Icon = icons[i];
+              {tools.map(([t,Icon]) => {
                 return (
                   <button
                     title={t === "Zone" ? "Raumgrenze ohne Wand" : t}
@@ -1309,7 +1293,10 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         {side && <Side {...props} close={() => D(false)} />}
       </main>
       {failure&&<div role="alert" className="storageError">Nicht gespeichert. {temporary?"Lokale Projekte konnten nicht geladen werden.":"Speicherfehler oder gleichzeitige Bearbeitung."} Bitte als JSON sichern und neu laden.</div>}
-      {gallery&&<Gallery projects={library.projects} current={current} close={()=>showGallery(false)}
+      {wizard&&<StartProject templates={templates} close={()=>start(false)}
+        upload={fileInput}
+        apply={plan=>{start(false);addPlan(plan)}}/>}
+      {gallery&&<Gallery newProject={newProject} projects={library.projects} current={current} close={()=>showGallery(false)}
         activate={activate} modify={modify} copy={addPlan}
         discard={id=>setLibrary({...library,projects:library.projects.filter(v=>v.id!==id)})}/>}
       {home&&<Suspense fallback={<div className="toast">Import wird vorbereitet …</div>}>

@@ -1,3 +1,4 @@
+import clip,{type Pair} from "polygon-clipping";
 import {slab} from "./slab";
 import { dist, type Plan, type Point } from "./model";
 
@@ -39,6 +40,10 @@ export function housePoint(p: Plan, pt: Point) {
 export function outside(p: Plan, points: Point[]) {
   const {W,H}=slab(p);
   const local = points.map(q=>housePoint(p,q));
+  if(p.outline){
+    const ring=(r:Point[])=>r.map(({x,y}):Pair=>[x,y]);
+    return clip.difference([ring(p.outline)],[ring(local)]).some(poly=>areaOf(poly[0].map(([x,y])=>({x,y})))>.01);
+  }
   // Check for a boundary crossing the open rectangle, including concave plots.
   let inside = false;
   for (const [i,a] of local.entries()) {

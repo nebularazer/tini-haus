@@ -1,6 +1,6 @@
 import {useMemo,useState} from "react";
 import {FileUp} from "lucide-react";
-import {fmt,type Plan} from "./model";
+import { exteriorCount, fmt,type Plan} from "./model";
 import {type Home,convert} from "./sweetHome";
 import {Modal,Thumbnail} from "./ProjectPanel";
 export default function ImportHome({home,blank,close,add}:{home:Home;blank:Plan;close:()=>void;add:(p:Plan)=>void}){
@@ -16,8 +16,8 @@ export default function ImportHome({home,blank,close,add}:{home:Home;blank:Plan;
     {typeof result==="string"?<p role="alert">{result}</p>:<div className="importGrid">
       <Thumbnail p={result.plan}/>
       <div><strong>Maßstab 1:1 · {fmt(result.W/100)} × {fmt(result.H/100)} m</strong>
-        <p>{result.plan.walls.length-4} zusätzliche Wände · {result.plan.openings.length} Öffnungen · {result.plan.labels.length} {result.plan.labels.length===1?"Raumangabe":"Raumangaben"} · {result.plan.items.length} Möbel</p>
-        <p>Die rechteckige Bodenplatte folgt den Außenmaßen. {result.merged} Wandabschnitte bilden die Außenwände. Einzüge und L-Formen bitte prüfen.</p>
+        <p>{result.plan.walls.length-exteriorCount(result.plan)} zusätzliche Wände · {result.plan.openings.length} Öffnungen · {result.plan.labels.length} {result.plan.labels.length===1?"Raumangabe":"Raumangaben"} · {result.plan.items.length} Möbel</p>
+        <p>{result.merged} Wandabschnitte bilden die Außenwände. {result.plan.outline?"Freie Kontur erkannt. Bitte die Ecken prüfen.":"Die rechteckige Bodenplatte folgt den Außenmaßen."}</p>
         <p>Möbel sind maßhaltige Platzhalter. Bitte Anschläge, Fenster und Raumzuordnung prüfen. Texturen und Standort werden ausgelassen.</p>
         {result.skipped.length>0&&<><strong>Ausgelassen</strong>{result.skipped.map(([reason,n])=><div key={reason}>{n} · {reason}</div>)}</>}
         <button className="active" onClick={()=>add(result.plan)}><FileUp/>Als neues Projekt öffnen</button>

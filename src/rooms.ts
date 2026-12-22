@@ -1,3 +1,4 @@
+import {inner} from "./outline";
 import {slab} from "./slab";
 import clip, { type Pair, type Polygon } from "polygon-clipping";
 import polylabel from "polylabel";
@@ -15,7 +16,7 @@ export function contains(poly: Polygon, { x, y }: Point) {
 }
 export function rooms(p: Plan) {
   const {W,H}=slab(p);
-  const cuts = p.walls.map((v) => {
+  const cuts = p.walls.slice(p.outline?.length??0).map((v) => {
     const c = Math.cos(angle(v)),
       s = Math.sin(angle(v)),
       t = v.zone ? 0.01 : v.t / 2,
@@ -27,7 +28,7 @@ export function rooms(p: Plan) {
     return [[pt(-t, -t), pt(l + t, -t), pt(l + t, t), pt(-t, t), pt(-t, -t)]];
   });
   const result = clip.difference(
-    [
+    p.outline?[inner(p).map(({x,y}):Pair=>[x,y])]:[
       [
         [0, 0],
         [W, 0],

@@ -6,9 +6,12 @@ export const doorFinishes = ["Anthrazit", "Weiß", "Eiche", "Nussbaum", "Salbeig
 export const doorColors = {
   Anthrazit: "#394249", Weiß: "#faf9f4", Eiche: "#d0aa7e", Nussbaum: "#80543b", Salbeigrün: "#869986",
 };
-export const isEntrance = (o: Opening) => o.door && o.wall < 4 && !o.style;
-export const doorFinish = (o: Opening) =>
-  o.finish ?? (isEntrance(o) ? "Anthrazit" : hasBlind(o) ? "Weiß" : "Eiche");
+// Only legacy rectangles have implicit outer walls. New contours store
+// their edges first, clockwise, with the interior to the right in plan view.
+export const exteriorCount=(p:Plan)=>p.outline?.length??4;
+export const isEntrance = (o: Opening,p:Plan) => o.door && o.wall < exteriorCount(p) && !o.style;
+export const doorFinish = (o: Opening,p:Plan) =>
+  o.finish ?? (isEntrance(o,p) ? "Anthrazit" : hasBlind(o,p) ? "Weiß" : "Eiche");
 export type Opening = {
   frosted?: boolean;
   finish?: typeof doorFinishes[number];
@@ -63,6 +66,7 @@ export function currentLabel(pt: Electrical) {
 export type Mark = Point & { end: Point; text?: string; offset: number; print: boolean };
 export type Reference = Point & { id: string; width: number; ratio: number; rotation: number; opacity: number; hidden?: boolean };
 export type Plan = {
+  outline?:Point[];
   marks?: Mark[];
   reference?: Reference;
   band?: number;
@@ -500,8 +504,8 @@ export const garden: Plan = {
 
 // Wall coordinates run from the start to the end of the segment. Positive
 // local Y points down on a horizontal wall, left on a vertical one.
-export function flipped(o: Opening) {
-  return o.flip ?? (o.wall === 2 || o.wall === 3);
+export function flipped(o: Opening,p:Plan) {
+  return o.flip ?? (!p.outline && (o.wall === 2 || o.wall === 3));
 }
 export function sashType(o: Opening) {
   return o.sash ?? (o.w > 125 ? "Zweiflügelig" : "Einflügelig");
@@ -510,7 +514,7 @@ export function doubleLeaf(o: Opening) {
   return o.door ? o.style === "Doppeltür" : sashType(o) === "Zweiflügelig";
 }
 
-export function hasBlind(o: Opening) {
-  return !o.door || (o.wall < 4 &&
+export function hasBlind(o: Opening,p:Plan) {
+  return !o.door || (o.wall < exteriorCount(p) &&
     (o.style === "Doppeltür" || o.style === "Schiebetür" || o.style === "Terrassentür"));
 }

@@ -1,3 +1,4 @@
+import {inside} from "./outline";
 import {slab} from "./slab";
 import {Underlay} from "./Blueprint";
 import {allMembers,batch,entity,same,translate} from "./Editing";
@@ -7,8 +8,7 @@ import type { Warning } from "./checks";
 import { bounds, deckFor, span, unitAt, unitPosition } from "./deck";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Drawing, Dim, green, type Sel } from "./Drawing";
-import {
-  tvStand,
+import { exteriorCount, tvStand,
   clamp,
   dist,
   item,
@@ -97,7 +97,7 @@ export function Canvas({
       y = round(q.y);
     if (snap) {
       const targets = p.walls.filter((v, i) => i !== moving && (!v.zone || tool === "Zone" || tool === "Messen"));
-      const corner = targets.slice(4).flatMap(v => [v, v.end])
+      const corner = targets.slice(p.outline?0:4).flatMap(v => [v, v.end])
         .filter(pt => dist(q, pt) <= 14)
         .sort((a, b) => dist(q, a) - dist(q, b))[0];
       if (corner) return { x: corner.x, y: corner.y };
@@ -119,6 +119,7 @@ export function Canvas({
     const f = item(kind, clamp(round(q.x),0,W), clamp(round(q.y),0,H));
     const stand = tvStand(p.items,f);
     if (stand) Object.assign(f,{x:stand.x,y:stand.y,r:stand.r});
+    if(p.outline&&!inside(p.outline,f))return notify("Bitte innerhalb des Hauses platzieren.");
     save({ ...p, items: [...p.items, f] });
     select({ type: "items", i: p.items.length });
   }
@@ -166,6 +167,7 @@ export function Canvas({
       const point = { kind: tool.slice(1) as ElectricalKind, height: placementHeight,
         frame: tool === "@Kombirahmen" ? frameConfig : undefined, x: clamp(round(q.x), 0, W), y: clamp(round(q.y), 0, H), note: "" };
       if (outside || snap) snapDevice(p, point);
+      if(p.outline&&!inside(p.outline,point))return notify("Bitte innerhalb des Hauses platzieren.");
       save({ ...p, electrical: [...points, point] });
       select({ type: "electrical", i: points.length });
       return;
@@ -250,7 +252,8 @@ export function Canvas({
       return;
     }
     if (d.deck) {
-      const delta = deck.side % 2 ? q.y - start.y : q.x - start.x;
+      const axis=p.walls[deck.side],a=Math.atan2(axis.end.y-axis.y,axis.end.x-axis.x);
+      const delta = p.outline?(q.x-start.x)*Math.cos(a)+(q.y-start.y)*Math.sin(a):deck.side % 2 ? q.y - start.y : q.x - start.x;
       const offset = clamp(round(deck.offset + delta), 0, span(p,deck.side) - deck.width);
       V({ ...p, deck: { ...deck, offset } });
       return;
@@ -316,7 +319,7 @@ export function Canvas({
         len(n.walls[o.wall]) - o.w / 2,
       );
     }
-    if (s.type === "walls" && i >= 4) {
+    if (s.type === "walls" && i >= exteriorCount(p)) {
       const v = p.walls[i],
         u = n.walls[i];
       if (end === "1") u.end = fit(q, v, i);
@@ -335,7 +338,7 @@ export function Canvas({
               ? 0
               : round(q.y - start.y);
         for (const [j, m] of p.walls.entries())
-          if (j >= 4) {
+          if (j >= exteriorCount(p)) {
             for (const [x, y] of [
               [m, n.walls[j]],
               [m.end, n.walls[j].end],

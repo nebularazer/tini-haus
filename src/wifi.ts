@@ -1,5 +1,6 @@
+import {inside,inner} from "./outline";
 import {slab} from "./slab";
-import {clamp,project,radios,type Plan,type Electrical,type Point} from "./model";
+import { exteriorCount, clamp,project,radios,type Plan,type Electrical,type Point} from "./model";
 import {deckFor,deckRect} from "./deck";
 
 export const bands = [2.4,5,6];
@@ -11,7 +12,7 @@ export const legend = [
   [-55,"#16976c","Sehr gut"],[-67,"#83c948","Gut"],[-75,"#ffcf49","Mittel"],
   [-85,"#f17748","Schwach"],[-Infinity,"#82334b","Sehr schwach"],
 ] as const;
-export const material = (p:Plan,i:number) => p.walls[i].material ?? (i<4?"Holz":"Trockenbau");
+export const material = (p:Plan,i:number) => p.walls[i].material ?? (i < exteriorCount(p)?"Holz":"Trockenbau");
 
 // Illustrative indoor log-distance model. Coordinates and heights are cm.
 // Intersect the actual path at its height, including sills and door lintels.
@@ -20,7 +21,7 @@ export function receiver(p:Plan,points=accessPoints(p),height=120) {
   const walls=p.walls.flatMap((w,i)=>{
     const dx=w.end.x-w.x,dy=w.end.y-w.y;
     const loss={Trockenbau:4,Holz:7,Ziegel:11,Beton:18}[material(p,i)];
-    return w.zone?[]:[{x:w.x,y:w.y,dx,dy,length:Math.hypot(dx,dy),loss:loss*(i<4?1.5:1),
+    return w.zone?[]:[{x:w.x,y:w.y,dx,dy,length:Math.hypot(dx,dy),loss:loss*(i < exteriorCount(p)?1.5:1),
       holes:p.openings.filter(o=>o.wall===i)}];
   });
   const sources=points.flatMap((pt,index)=>supports(pt,band)?[{
@@ -60,24 +61,31 @@ export function receiver(p:Plan,points=accessPoints(p),height=120) {
 export function coverage(p:Plan) {
   const {W,H}=slab(p);
   const read=receiver(p);
+  const ring=p.outline&&inner(p);
   let good=0,total=0;
   for(let y=50;y<H-32;y+=40) for(let x=50;x<W-32;x+=40){
+    if(ring&&!inside(ring,{x,y}))continue;
     total++;
     if(read(x,y).db>=-67) good++;
   }
-  return Math.round(100*good/total);
+  return Math.round(100*good/(total||1));
 }
 
 // Greedily improve the weakest samples, giving the terrace half weight.
 export function suggest(p:Plan,count:number) {
   const {W,H}=slab(p);
+  const ring=p.outline&&inner(p);
   const targets:Point[]=[];
   const step=Math.max(1,Math.sqrt(W*H/1800000));
-  for(let x=70;x<W-32;x+=90*step) for(let y=70;y<H-32;y+=90*step) targets.push({x,y});
+  for(let x=70;x<W-32;x+=90*step) for(let y=70;y<H-32;y+=90*step) if(!ring||inside(ring,{x,y}))targets.push({x,y});
   const deck=deckFor(p),r=deckRect(p,deck);
-  if(deck.enabled) for(let x=55;x<r.w;x+=120) for(let y=55;y<r.h;y+=120) targets.push({x:x+r.x,y:y+r.y});
+  if(deck.enabled) for(let x=55;x<r.w;x+=120) for(let y=55;y<r.h;y+=120) {
+    const a=r.rotation*Math.PI/180,dx=x-r.w/2,dy=y-r.h/2;
+    targets.push({x:r.x+r.w/2+dx*Math.cos(a)-dy*Math.sin(a),y:r.y+r.h/2+dx*Math.sin(a)+dy*Math.cos(a)});
+  }
   const candidates:Electrical[]=[];
   for(let x=100;x<W-60;x+=100*step) for(let y=80;y<H-60;y+=85*step){
+    if(ring&&!inside(ring,{x,y}))continue;
     const pt:Electrical={x,y,kind:"WLAN-Access-Point",note:""};
     if(p.walls.some(w=>!w.zone&&project(w,pt).d<w.t/2+20)) continue;
     if(p.electrical?.some(l=>l.kind==="Deckenleuchte"&&Math.hypot(x-l.x,y-l.y)<45)) continue;

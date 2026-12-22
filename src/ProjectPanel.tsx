@@ -1,6 +1,7 @@
+import {rectangle} from "./outline";
 import {slab} from "./slab";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {ArchiveRestore,Check,Copy,Download,History,Share2,Trash2,X} from "lucide-react";
+import {Plus,ArchiveRestore,Check,Copy,Download,History,Share2,Trash2,X} from "lucide-react";
 import {type Plan,angle,along} from "./model";
 import {type Project,revise} from "./projects";
 
@@ -10,7 +11,7 @@ const date=(n:number)=>new Date(n).toLocaleString("de-DE",{dateStyle:"medium",ti
 export function Thumbnail({p}:{p:Plan}){
   const {W,H}=slab(p);
   return <svg className="thumb" viewBox={`-70 -70 ${W+140} ${H+140}`} aria-label={"Vorschau "+p.name}>
-    <rect width={W} height={H} fill="#fffcf5"/>
+    <polygon points={(p.outline??rectangle(W,H)).map(q=>q.x+","+q.y).join(" ")} fill="#fffcf5"/>
     {p.items.map((f,i)=><rect key={i} width={f.w} height={f.d} x={-f.w/2} y={-f.d/2} transform={`translate(${f.x} ${f.y}) rotate(${f.r})`} fill={f.finish??"#dcd3bd"} stroke="#ab9d86" strokeWidth="3"/>)}
     {p.walls.map((w,i)=><line key={i} x1={w.x} y1={w.y} x2={w.end.x} y2={w.end.y} stroke="#344d40" strokeWidth={w.t} strokeDasharray={w.zone?"15 15":undefined}/>)}
     {p.openings.map((o,i)=>{
@@ -27,8 +28,8 @@ export function Modal({title,close,children}:{title:string;close:()=>void;childr
     {children}
   </dialog>
 }
-export function Gallery({projects,current,close,activate,modify,copy,discard}:{
-  projects:Project[];current:Project;close:()=>void;activate:(s:string)=>void;modify:(p:Project)=>void;copy:(p:Plan)=>void;discard:(id:string)=>void
+export function Gallery({newProject,projects,current,close,activate,modify,copy,discard}:{
+  newProject:()=>void;projects:Project[];current:Project;close:()=>void;activate:(s:string)=>void;modify:(p:Project)=>void;copy:(p:Plan)=>void;discard:(id:string)=>void
 }){
   const [tab,setTab]=useState("Projekte"),[filter,search]=useState(""),[name,setName]=useState("");
   const trash=tab==="Papierkorb",versions=tab==="Versionen";
@@ -37,6 +38,7 @@ export function Gallery({projects,current,close,activate,modify,copy,discard}:{
   return <Modal title="Projektverwaltung" close={close}>
     <div className="libraryToolbar"><div className="editRow">{["Projekte","Versionen","Papierkorb"].map(t=>
       <button key={t} className={tab===t?"active":""} onClick={()=>{setTab(t);search("")}}>{t}</button>)}</div>
+      {!versions&&!trash&&<button onClick={newProject} className="active"><Plus/>Neues Projekt</button>}
       {!versions&&<input type="search" aria-label="Projekte suchen" placeholder="Projekte suchen" value={filter} onChange={e=>search(e.target.value)}/>}
     </div>
     {versions?<><h3>{current.plan.name}</h3>

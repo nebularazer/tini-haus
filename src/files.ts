@@ -1,3 +1,4 @@
+import {inner} from "./outline";
 import {drawing} from "./reference";
 import {slab,validSlab} from "./slab";
 import {WifiMap,wifiFrame} from "./WifiPlanner";
@@ -6,7 +7,7 @@ import { validParcel } from "./parcel";
 import { mountSize } from "./mounting";
 import { bounds, deckFor } from "./deck";
 import { z } from "zod";
-import { currentLabel, materials, radios, doorFinishes, hasBlind, electricalKinds, moduleKinds, catalog, fits, fmt, len, along, type Plan } from "./model";
+import { exteriorCount, currentLabel, materials, radios, doorFinishes, hasBlind, electricalKinds, moduleKinds, catalog, fits, fmt, len, along, type Plan } from "./model";
 import { rooms, roomSize, type Room } from "./rooms";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -17,6 +18,7 @@ const name = z.string().min(1).max(80);
 const group = z.int().positive().optional();
 const anchor = {x:number(-1000,6000),y:number(-1000,6000)};
 const schema = z.object({
+  outline:z.array(z.object(point)).min(3).max(64).optional(),
   marks: z.array(z.object({...anchor, end:z.object(anchor), text:z.string().max(120).optional(), offset:number(-300,300), print:z.boolean()})).max(300).optional(),
   reference:z.object({id:z.string().uuid(),x:number(-50000,50000),y:number(-50000,50000),width:number(1,50000),ratio:number(.01,100),rotation:number(-360,360),opacity:number(0,1),hidden:z.boolean().optional()}).optional(),
   band: z.union([z.literal(2.4),z.literal(5),z.literal(6)]).optional(),
@@ -31,12 +33,12 @@ const schema = z.object({
     frame: z.object({ modules: z.array(z.enum(moduleKinds)).min(1).max(12), vertical: z.boolean() }).optional(),
   }).refine(pt => (pt.kind === "Kombirahmen") === !!pt.frame)).max(500).optional(),
   outdoor: z.object({
-    side: z.int().min(0).max(3), offset: number(0, 5000), gap: number(0, 500),
+    side: z.int().min(0).max(63), offset: number(0, 5000), gap: number(0, 500),
     width: number(60, 200), depth: number(30, 100), height: number(60, 200),
   }).optional(),
   deck: z.object({
     enabled: z.boolean(), furnished: z.boolean().optional(),
-    side: z.int().min(0).max(3),
+    side: z.int().min(0).max(63),
     width: number(80, 5000),
     depth: number(60, 800),
     offset: number(0, 5000),
@@ -63,7 +65,7 @@ const schema = z.object({
         zone: z.boolean().optional(),
       }),
     )
-    .min(4)
+    .min(3)
     .max(200),
   items: z
     .array(
@@ -229,10 +231,11 @@ export async function pdf(p: Plan, rs: Room[]) {
     );
   if (p.outdoor) {
     const u = p.outdoor;
-    doc.text(`Wärmepumpe außen an W${u.side + 1}   /   B × T × H: ${u.width} × ${u.depth} × ${u.height} cm   /   Abstand zur Wand ${u.gap} cm   /   Ab ${u.side % 2 ? "oben" : "links"} ${u.offset} cm`, 19, 246);
+    doc.text(`Wärmepumpe außen an W${u.side + 1}   /   B × T × H: ${u.width} × ${u.depth} × ${u.height} cm   /   Abstand zur Wand ${u.gap} cm   /   Ab ${p.outline?"Wandanfang":u.side % 2 ? "oben" : "links"} ${u.offset} cm`, 19, 246);
   }
   if (deck.enabled)
     doc.text(`Holzterrasse an W${deck.side + 1}   /   Breite ${fmt(deck.width / 100)} m   /   Tiefe ${fmt(deck.depth / 100)} m   /   Abstand ab Wandanfang ${fmt(deck.offset / 100)} m`, 19, 255);
+  const rim=p.outline&&inner(p);
   const scale=10/wallRatio,left=210-W*scale/2,top=140-H*scale/2;
   for (const [i, v] of p.walls.entries()) {
     const line = (a: number, b: number, t: number, c: string) => {
@@ -254,8 +257,12 @@ export async function pdf(p: Plan, rs: Room[]) {
       doc.setLineDashPattern([], 0);
       continue;
     }
-    const cap = i >= 4 ? v.t / 2 : 0;
-    line(-cap, len(v) + cap, v.t, "#68776d");
+    const cap = i >= exteriorCount(p) ? v.t / 2 : 0;
+    if(p.outline&&rim&&i<p.outline.length){
+      const j=(i+1)%p.outline.length,quad=[p.outline[i],p.outline[j],rim[j],rim[i]];
+      const steps=quad.slice(1).map((q,k)=>[(q.x-quad[k].x)*scale,(q.y-quad[k].y)*scale]);
+      doc.setFillColor("#68776d").lines(steps,left+quad[0].x*scale,top+quad[0].y*scale,[1,1],"F",true);
+    }else line(-cap, len(v) + cap, v.t, "#68776d");
     for (const o of p.openings.filter((o) => o.wall === i)) {
       line(o.at - o.w / 2, o.at + o.w / 2, v.t + 0.1, "#ffffff");
       if (!o.door) line(o.at - o.w / 2, o.at + o.w / 2, 4, "#91bac6");
@@ -286,7 +293,7 @@ export async function pdf(p: Plan, rs: Room[]) {
     if (v.zone) return;
     rows.push([
       "W" + (i + 1),
-      i < 4 ? "Außenwand" : "Innenwand",
+      i < exteriorCount(p) ? "Außenwand" : "Innenwand",
       v.x + " / " + v.y,
       v.end.x + " / " + v.end.y,
       fmt(len(v)),
@@ -299,7 +306,7 @@ export async function pdf(p: Plan, rs: Room[]) {
       .forEach((o) =>
         rows.push([
           "W" + (i + 1),
-          (o.style ?? (o.door ? "Tür" : o.frosted ? "Milchglas" : "Fenster")) + (hasBlind(o) ? (o.blind === "ZIP-Screen" ? " / ZIP" : " / Rollladen") : ""),
+          (o.style ?? (o.door ? "Tür" : o.frosted ? "Milchglas" : "Fenster")) + (hasBlind(o,p) ? (o.blind === "ZIP-Screen" ? " / ZIP" : " / Rollladen") : ""),
           "–",
           "–",
           String(o.w),

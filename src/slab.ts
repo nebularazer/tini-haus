@@ -1,20 +1,24 @@
-import {type Plan,type Wall,clamp,fits,len} from "./model";
+import {type Plan,clamp,fits,len} from "./model";
 
-// The first four walls define the slab. Older projects already store this geometry.
+import {shell,boundsOf,validOutline} from "./outline";
+// Legacy rectangles keep their original wall order and coordinate system.
 export function slab(p:Plan){
+  if(p.outline)return boundsOf(p.outline);
   return {W:p.walls[0].end.x,H:p.walls[1].end.y};
 }
-export function shell(W:number,H:number,[top,right,bottom,left]:number[]=[32,32,32,32]):Wall[]{
-  return [
-    {x:0,y:top/2,end:{x:W,y:top/2},t:top},
-    {x:W-right/2,y:0,end:{x:W-right/2,y:H},t:right},
-    {x:0,y:H-bottom/2,end:{x:W,y:H-bottom/2},t:bottom},
-    {x:left/2,y:0,end:{x:left/2,y:H},t:left},
-  ];
-}
+export {shell} from "./outline";
 export function validSlab(p:Plan){
   const {W,H}=slab(p);
   if(W<200||H<200||W>5000||H>5000)return false;
+  if(p.outline){
+    const {x,y}=boundsOf(p.outline);
+    return x===0&&y===0&&validOutline(p)&&[p.deck,p.outdoor].every(d=>{
+      if(!d)return true;
+      const a=p.outline![d.side],b=p.outline![(d.side+1)%p.outline!.length];
+      return a&&d.offset>=0&&d.offset+d.width<=Math.hypot(a.x-b.x,a.y-b.y)+.000001;
+    });
+  }
+  if(p.walls.length<4||[p.deck,p.outdoor].some(d=>d&&d.side>3))return false;
   const outer=shell(W,H,p.walls.slice(0,4).map(v=>v.t));
   if(!outer.every((v,i)=>{
     const w=p.walls[i];
@@ -25,6 +29,7 @@ export function validSlab(p:Plan){
     .every(q=>q.x>=0&&q.y>=0&&q.x<=W&&q.y<=H);
 }
 export function resizeSlab(p:Plan,W:number,H:number){
+  if(p.outline)return;
   const old=slab(p);
   const next=structuredClone(p);
   const outer=p.walls.slice(0,4);

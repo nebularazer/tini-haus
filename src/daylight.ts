@@ -1,6 +1,6 @@
 import {slab} from "./slab";
 import * as T from "three";
-import { along, hasBlind, type Electrical, type Plan } from "./model";
+import { exteriorCount, angle, along, hasBlind, type Electrical, type Plan } from "./model";
 import { contains, type Room } from "./rooms";
 
 // Relative daylight, not lux. Bake the room and aperture positions once per
@@ -9,9 +9,10 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
 
   const {W,H}=slab(p);
   const sources = p.openings.flatMap((o, index) => {
-    if (o.wall >= 4 || !hasBlind(o)) return [];
+    if (o.wall >= exteriorCount(p) || !hasBlind(o,p)) return [];
     const pt = along(p.walls[o.wall], o.at);
-    const inside = { x: T.MathUtils.clamp(pt.x, 35, W - 35), y: T.MathUtils.clamp(pt.y, 35, H - 35) };
+    const v=p.walls[o.wall],a=angle(v),step=v.t/2+2;
+    const inside = p.outline?{x:pt.x-step*Math.sin(a),y:pt.y+step*Math.cos(a)}:{ x: T.MathUtils.clamp(pt.x, 35, W - 35), y: T.MathUtils.clamp(pt.y, 35, H - 35) };
     return [{ ...pt, index, room: rooms.findIndex(r => contains(r.poly, inside)), area: o.w * o.h }];
   });
   const area = sources.reduce((sum, s) => sum + s.area, 0);

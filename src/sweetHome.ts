@@ -1,8 +1,9 @@
 import polylabel from "polylabel";
 import { readEntry } from "./archive";
 import { validate } from "./files";
+import {boundsOf,inset,inside as inRing,normalized,edges,simple,signedArea} from "./outline";
 import {shell} from "./slab";
-import { angle, fits, len, project, type Plan, type Point, type Wall } from "./model";
+import { dist,angle, fits, len, project, type Plan, type Point, type Wall } from "./model";
 import { contains, rooms } from "./rooms";
 
 function num(e:Element,key:string,fallback=NaN){
@@ -28,6 +29,47 @@ export async function readHome(file:File){
 }
 export type Home=Awaited<ReturnType<typeof readHome>>;
 
+// Follow the outside face of a network of joined wall axes, independent
+// of the direction and order in which the source walls were drawn.
+function footprint(walls:Wall[]){
+  const points:Point[]=[];
+  function vertex(q:Point){
+    const i=points.findIndex(a=>dist(a,q)<1);
+    return i>=0?i:points.push({x:q.x,y:q.y})-1;
+  }
+  const graph=walls.flatMap(w=>{
+    const a=vertex(w),b=vertex(w.end);
+    return [{a,b,w},{a:b,b:a,w}];
+  });
+  const neighbours=points.map((q,i)=>graph.filter(e=>e.a===i).sort((a,b)=>
+    Math.atan2(points[a.b].y-q.y,points[a.b].x-q.x)-Math.atan2(points[b.b].y-q.y,points[b.b].x-q.x)));
+  const seen=new Set<typeof graph[number]>();
+  for(const start of graph){
+    if(seen.has(start))continue;
+    const loop:typeof graph=[];
+    let e=start;
+    while(!seen.has(e)){
+      seen.add(e);loop.push(e);
+      const exits=neighbours[e.b],back=exits.findIndex(n=>n.w===e.w);
+      e=exits[(back+exits.length-1)%exits.length];
+    }
+    if(e!==start||loop.length<3)continue;
+    // Remove dead ends from the walk but keep their partitions in the project.
+    for(let i=0;i<loop.length;){
+      const j=(i+1)%loop.length;
+      if(loop[i].w!==loop[j].w){i++;continue}
+      if(j===0){loop.pop();loop.shift()}else loop.splice(i,2);
+      i=0;
+    }
+    const reversed=loop.reverse(),axis=reversed.map(e=>points[e.b]);
+    if(signedArea(axis)<=0||!simple(axis))continue;
+    const t=reversed.map(e=>e.w.t),outer=inset(axis,t.map(d=>-d/2));
+    if(!simple(outer)||!points.every(q=>inRing(outer,q)))continue;
+    const {x,y,W,H}=boundsOf(outer),outline=normalized(outer);
+    const exterior=edges(inset(outline,t.map(d=>d/2)),t);
+    return {outline,exterior,source:new Set(loop.map(e=>e.w)),x,y,W,H};
+  }
+}
 export function convert(home:Home,level:string,blank:Plan){
   const {root}=home;
   const elements=(selector:string)=>Array.from(root.querySelectorAll(selector)).filter(e=>{
@@ -59,23 +101,26 @@ export function convert(home:Home,level:string,blank:Plan){
   dx=xmax-x0;dy=ymax-y0;
   const thickness=sides.map(side=>side[0]?.t??20);
   const [top,right,bottom,left]=thickness;
-  const W=dx+(left+right)/2,H=dy+(top+bottom)/2;
+  const incomplete=sides.some((side,i)=>side.reduce((s,w)=>s+len(w),0)<(i%2?dy:dx)-1);
+  const traced=incomplete?footprint(walls):undefined;
+  const W=traced?.W??dx+(left+right)/2,H=traced?.H??dy+(top+bottom)/2;
   if(W<200||H<200||W>5000||H>5000)throw Error("Für den Import muss jede Seite zwischen 2 und 50 m lang sein.");
-  const inside=(v:Point)=>v.x>=0&&v.x<=W&&v.y>=0&&v.y<=H;
-  const point=(x:number,y:number):Point=>({x:x-x0+left/2,y:y-y0+top/2});
+  const inside=(v:Point)=>traced?inRing(traced.outline,v):v.x>=0&&v.x<=W&&v.y>=0&&v.y<=H;
+  const point=(x:number,y:number):Point=>traced?{x:x-traced.x,y:y-traced.y}:({x:x-x0+left/2,y:y-y0+top/2});
   const height=num(root,"wallHeight",250);
-  const p:Plan={...blank,name:home.name,walls:shell(W,H,thickness),items:[],labels:[],openings:[],
+  const p:Plan={...blank,name:home.name,outline:traced?.outline,walls:traced?.exterior??shell(W,H,thickness),items:[],labels:[],openings:[],
     deck:{enabled:false,side:0,depth:200,width:Math.min(W,320),offset:0},
     height:inRange(height,200,500)?height:250,north:degrees(num(root.querySelector("compass")??root,"northDirection",0)),
     latitude:undefined,longitude:undefined};
-  const merged=sides.flat().length;
-  for(const [i,side] of sides.entries()){
+  if(traced)p.deck=undefined;
+  const merged=traced?.source.size??sides.flat().length;
+  if(!traced)for(const [i,side] of sides.entries()){
     if(side.reduce((s,w)=>s+len(w),0)<(i%2?dy:dx)-1)skip("Außenseiten zum Rechteck ergänzt");
     if(side.some(w=>w.t!==thickness[i]))skip("Unterschiedliche Außenwandstärken vereinheitlicht");
   }
   for(const w of walls){
-    if(sides.some(s=>s.includes(w)))continue;
-    const snap=(q:Point)=>point(Math.abs(q.x-x0)<1?x0:Math.abs(q.x-xmax)<1?xmax:q.x,
+    if(traced?traced.source.has(w):sides.some(s=>s.includes(w)))continue;
+    const snap=(q:Point)=>traced?point(q.x,q.y):point(Math.abs(q.x-x0)<1?x0:Math.abs(q.x-xmax)<1?xmax:q.x,
       Math.abs(q.y-y0)<1?y0:Math.abs(q.y-ymax)<1?ymax:q.y);
     p.walls.push({...snap(w),end:snap(w.end),t:w.t});
   }

@@ -60,7 +60,7 @@ export function inspectPlan(p: Plan) {
   p.openings.forEach((o, opening) => {
     if (!o.door) return;
     const wall = p.walls[o.wall], at = local(along(wall, o.at), angle(wall));
-    const swing = flipped(o) ? -1 : 1;
+    const swing = flipped(o,p) ? -1 : 1;
     const width = doubleLeaf(o) ? o.w / 2 : o.w;
     const sectors = o.style === "Durchgang" || o.style === "Schiebetür" ? [] :
       (doubleLeaf(o) ? [1, -1] : [o.hingeRight ? -1 : 1]).map(dir => {

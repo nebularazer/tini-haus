@@ -183,13 +183,13 @@ main {
   width: 22px;
   height: 22px;
 }
-.rail button:nth-child(3),
-.rail button:nth-child(7) {
+.rail button:nth-child(4),
+.rail button:nth-child(8) {
   position: relative;
   margin-top: 12px;
 }
-.rail button:nth-child(3):before,
-.rail button:nth-child(7):before {
+.rail button:nth-child(4):before,
+.rail button:nth-child(8):before {
   content: "";
   position: absolute;
   top: -8px;
@@ -849,3 +849,43 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .menu.share details p {margin:10px 0}
 .storageError {position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:6;background:#892d23;color:white;border-radius:12px;padding:12px 18px;font-weight:600;max-width:90vw}
 @media(max-width:670px){.importGrid {grid-template-columns:1fr}.library {padding:14px}.libraryToolbar .editRow {min-width:0;width:100%}.importGrid .thumb {max-height:30vh}}
+.navGroup>summary {display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;list-style:none}
+.navGroup>summary::-webkit-details-marker {display:none}
+.navGroup>summary:hover,.navGroup[open]>summary {background:#edf2eb;color:var(--green)}
+.navGroup[open]>summary svg:last-child {transform:rotate(90deg)}
+.navGroup button.deckLink,.navGroup .shadeMenu summary {padding-left:42px;font-weight:500;min-height:42px;font-size:13px}
+.rail button {font-size:11px;min-height:clamp(43px,calc(8.7dvh - 13px),60px)}
+.wizard ol,.shapeModes,.wizardActions,.wizardPair,.wizard li,.wizard li b,.starts strong {display:flex;align-items:center;gap:10px}
+.wizard ol {padding:0;margin:18px 0 24px;color:#798279}
+.wizard li {flex:1;padding:0 0 12px;border-bottom:2px solid var(--line);font-weight:550}
+.wizard li b {width:24px;height:24px;justify-content:center;border-radius:50%;background:#eef1eb;font-size:12px}
+.wizard li[aria-current] {color:var(--green);border-color:currentColor}
+.wizard li[aria-current] b {color:white;background:var(--green)}
+.wizard h3 {margin:0 0 14px}
+.starts,.shapeGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.starts button {display:block;text-align:left;border:1px solid var(--line);border-radius:14px;padding:8px 8px 15px;white-space:normal}
+.starts button:hover {border-color:var(--green)}
+.starts .thumb {height:155px;width:100%;padding:10px}
+.starts strong {font-size:16px;justify-content:space-between;margin:14px 6px 5px}
+.starts small {margin:0 6px}
+.wizardFile {margin:16px auto 0}
+.shapeModes {margin:12px 0;gap:4px}
+.shapeGrid {grid-template-columns:minmax(0,1.8fr) minmax(240px,1fr);align-items:center;gap:24px}
+.shapePad,.shapeGrid .thumb {background:#f4f7f2;border-radius:14px;width:100%;height:clamp(270px,44dvh,410px);touch-action:none;user-select:none;display:block}
+.shapePad text {pointer-events:none}
+.wizard label:not(.deckCheck,.upload) {display:block;font-weight:550;margin-bottom:12px;min-width:0}
+.wizard input:not([type=checkbox],[hidden]) {display:block;margin-top:6px;width:100%;min-width:0}
+.wizardPair>* {flex:1}
+.wizardPair button {font-size:13px;white-space:nowrap;gap:4px;padding:0 5px}
+.wizardPair+small {margin-top:12px}
+.wizard [role=alert] {color:#963e25}
+.wizardActions {border-top:1px solid var(--line);margin-top:18px;padding-top:16px;justify-content:space-between}
+.wizardActions .active {padding:0 18px}
+@media(max-width:720px){
+  .starts,.shapeGrid {grid-template-columns:1fr;gap:12px}
+  .starts .thumb {float:left;width:30%;height:78px;margin-right:12px}
+  .wizard ol,.wizard li {gap:4px;font-size:12px}
+  .wizardActions {flex-wrap:wrap}
+  .wizardActions strong {order:-1;width:100%}
+  .wizardFile {flex-wrap:wrap}
+}

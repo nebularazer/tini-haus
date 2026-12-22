@@ -1,7 +1,8 @@
+import {inside} from "./outline";
 import {slab} from "./slab";
 import {useEffect,useMemo,useRef,useState,type PointerEvent} from "react";
 import {Wifi, X, Plus, WandSparkles, Trash2} from "lucide-react";
-import {clamp,materials,radios,type Electrical,type Plan,type Point} from "./model";
+import { exteriorCount, clamp,materials,radios,type Electrical,type Plan,type Point} from "./model";
 import {accessPoints,bands,bandName,coverage,legend,material,profile,receiver,suggest,supports} from "./wifi";
 import {bounds,deckFor} from "./deck";
 import {housePoint,parcel} from "./parcel";
@@ -73,14 +74,14 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
       const id=el.closest("[data-ap]")?.getAttribute("data-ap");
       const hit=el.closest("[data-hit]")?.getAttribute("data-hit");
       if(placing){
-        if(q.x<0||q.y<0||q.x>W||q.y>H)return;
+        if(q.x<0||q.y<0||q.x>W||q.y>H||(p.outline&&!inside(p.outline,pos)))return inform("Bitte innerhalb der Bodenplatte platzieren.");
         set({...p,electrical:[{kind:"WLAN-Access-Point",note:"",...pos},...p.electrical??[]]});
         place(false);pick(0);return;
       }
       if(id!=null){
         drag.current=+id;pick(+id);e.currentTarget.setPointerCapture(e.pointerId);
       }else if(hit?.startsWith("walls ")&&!p.walls[+hit.split(" ")[1]].zone)choose(+hit.split(" ")[1]);
-    }else if(drag.current!==null)edit(drag.current,pos);
+    }else if(drag.current!==null&&(!p.outline||inside(p.outline,pos)))edit(drag.current,pos);
     probeAt(q);
   }
   return <dialog ref={dialog} className="radioPlan" onCancel={close}>
@@ -115,7 +116,7 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
         </>}
         <h3>Wandmaterial</h3>
         <small>Wand auf der Karte antippen oder hier auswählen.</small>
-        <select aria-label="Wand auswählen" value={wall} onChange={e=>choose(+e.target.value)}>{p.walls.map((w,i)=>!w.zone&&<option key={i} value={i}>{i<4?"Außenwand":"Innenwand"} {i+1}</option>)}</select>
+        <select aria-label="Wand auswählen" value={wall} onChange={e=>choose(+e.target.value)}>{p.walls.map((w,i)=>!w.zone&&<option key={i} value={i}>{i < exteriorCount(p)?"Außenwand":"Innenwand"} {i+1}</option>)}</select>
         <select aria-label="Wandmaterial" value={material(p,wall)} onChange={e=>set({...p,walls:p.walls.map((w,i)=>wall===i?{...w,material:e.target.value as typeof w.material}:w)})}>{materials.map(m=><option key={m}>{m}</option>)}</select>
         <h3>Automatische Platzierung</h3>
         <p>Ersetzt die APs in der Vorschau durch Decken-APs. Haus und Terrasse werden berücksichtigt.</p>
