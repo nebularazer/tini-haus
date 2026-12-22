@@ -775,3 +775,47 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .radioLegend i {width:12px;height:12px;border-radius:3px}
 .wifiMeter {font-size:12px;line-height:40px;padding:0 10px;white-space:nowrap;font-weight:600}
 @media(max-width:850px){.radioBody{grid-template-columns:1fr;grid-template-rows:55% 45%}.radioMap{gap:5px;padding:7px}.radioLegend{font-size:10px;gap:5px}.radioMap .radioBar button{padding:0 6px;font-size:12px}.radioMenu{padding:12px 20px}}
+
+.single { display:contents }
+.split { display:grid;flex:1;min-width:0;min-height:0;grid-template-columns:100%;grid-template-rows:calc(var(--split) - 6px) 12px 1fr }
+.split.columns { grid-template-columns:calc(var(--split) - 6px) 12px 1fr;grid-template-rows:100% }
+.split .scene,.split .canvas { min-height:0;container-type:inline-size }
+.divider { position:relative;cursor:row-resize;background:#e4ebe3;touch-action:none;z-index:3;display:grid;place-items:center }
+.divider:after { content:"";width:64px;height:4px;border-radius:4px;background:#819689 }
+.divider button {position:absolute;right:16px;background:white;box-shadow:var(--shadow);border:1px solid var(--line);padding:6px;min-height:34px}
+.columns .divider {cursor:col-resize}
+.columns .divider:after {width:4px;height:64px}
+.columns .divider button {right:auto;top:15px}
+.split .walktools,.split .zoom,.split .layer {bottom:10px}
+.split .openingTools {top:10px}
+.split .hint {top:8px;white-space:normal;max-width:85%}
+@container (max-width: 640px){
+ .split .layer {top:10px;bottom:auto;right:8px}
+ .split .layers {top:60px;bottom:auto;right:8px}
+ .split .walktools span,.split .openingTools button span {display:none}
+ .split .openingTools {max-width:calc(100% - 24px);left:12px}
+ .split .hint {top:65px}
+ .split .windowPanel {max-width:90%;max-height:65%;overflow:auto}
+}
+.rail button {font-size:10.5px;min-height:clamp(43px,calc(7.38dvh - 11px),58px)}
+.rail button:last-child {font-size:10px}
+.editRow,.finishes,.calibrateFoot {display:flex;gap:6px;align-items:center;margin:8px 0}
+.editRow button {flex:1;padding:0 6px;background:#eff3ee;font-size:13px;gap:3px}
+.editRow button.active {background:var(--green)}
+.editRow button:hover {box-shadow:inset 0 0 0 1px var(--green)}
+.editRow svg {width:16px}
+.finishes button,.finishes input {min-width:0;flex:1;height:32px;min-height:32px;padding:0;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.finishes [aria-pressed=true] {outline:2px solid var(--green);outline-offset:2px}
+.calibrate {width:94vw;height:92dvh;border:0;border-radius:16px;color:inherit;padding:18px}
+.calibrate[open] {display:flex;flex-direction:column}
+.calibrate::backdrop {background:#142c2488}
+.calibrate svg:not(.lucide) {flex:1;min-height:0;background:#eef2ec;cursor:crosshair;touch-action:none}
+.calibrateFoot {justify-content:flex-end;flex-wrap:wrap;gap:14px}
+.calibrateFoot label {display:flex;align-items:center;gap:8px}
+.calibrateFoot input,.calibrateFoot select {width:96px}
+.calibrate .row h2 {margin:0}
+@media(max-width:1400px){nav button{padding:0 9px}.shareButton span {display:none}}
+@media(max-width:1240px){.export span,.export svg:last-child,.cloud{display:none}.project{max-width:125px}}
+@media(max-width:990px){.logo{font-size:0}.project{max-width:104px}nav button{flex-direction:column;gap:1px;font-size:11px}}
+@media(max-width:825px){.actions button:nth-child(-n + 2){display:none}.actions button{padding:0 5px}}
+@media(max-width:720px){.logo,.project svg{display:none}nav button{padding:0 4px;font-size:10px}}

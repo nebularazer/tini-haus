@@ -1,5 +1,7 @@
 import { WifiPlanner } from "./WifiPlanner";
-import { Wifi } from "lucide-react";
+import {batch,ItemOptions,MarkEditor,Multiple} from "./Editing";
+import {Blueprint} from "./Blueprint";
+import { Wifi, Columns2, Rows2, BoxSelect, ImagePlus } from "lucide-react";
 import { PlotButton } from "./PlotEditor";
 import { maxLength, readLink, shareLink } from "./share";
 import { defaultUnit, type OutdoorUnit, deckFor, sides, span, type Deck } from "./deck";
@@ -75,7 +77,7 @@ import { rooms, contains, roomSize, roomCenter } from "./rooms";
 import { Canvas, type Props } from "./Canvas";
 import type { Sel } from "./Drawing";
 const Scene = lazy(() => import("./Scene"));
-const modes = ["Grundriss", "3D-Ansicht", "Rundgang"];
+const modes = ["Grundriss", "3D-Ansicht", "Rundgang", "Geteilt"];
 const tools = [
   "Auswahl",
   "Hand",
@@ -87,7 +89,7 @@ const tools = [
   "Zone",
   "Elektro",
   "WLAN",
-  "Prüfen",
+  "Prüfen", "Mehrfach", "Planvorlage",
 ];
 const icons = [
   MousePointer2,
@@ -100,7 +102,7 @@ const icons = [
   SquareDashed,
   Plug,
   Wifi,
-  ClipboardCheck,
+  ClipboardCheck, BoxSelect, ImagePlus,
 ];
 const roomIcons: Record<string, typeof Sofa> = {
   Wohnen: Sofa,
@@ -315,7 +317,7 @@ function RoomDimensions({ room }: { room: Props["rs"][number] }) {
 }
 
 function Side({
-  frameConfig, configure,
+  notify,frameConfig, configure,
   warnings,
   p,
   rs,
@@ -338,7 +340,9 @@ function Side({
     rs.find(room => contains(room.poly, point)) : undefined;
   const face = t === "electrical" && point ? mounting(p, point) : undefined;
   const change = (fields: object) => {
-    const n = structuredClone(p);
+    const n = {...p};
+    if(t==="rooms")n.labels=structuredClone(p.labels);
+    else if(t)Object.assign(n,{[t]:structuredClone(p[t])});
     if (t === "rooms") {
       const l = { name: r.name, x: r.x, y: r.y, floor: r.floor, ...fields };
       if (r.id < 0) n.labels.push(l);
@@ -394,7 +398,23 @@ function Side({
       <button className="hideSide" onClick={close}>
         <X />
       </button>
-      {tool === "Außengerät" ? (
+      {sel?.members?.length ? <section>
+        {heading("Mehrfachauswahl")}
+        <Multiple p={p} members={sel.members} save={save} select={select} notify={notify}/>
+      </section> : tool==="Planvorlage"||tool==="Vorlage bewegen"?<section>
+        {heading("Planvorlage")}
+        <Blueprint p={p} save={save} setTool={setTool}/>
+      </section>:tool==="Messen"||tool==="Hinweis"?<section>
+        {heading("Maße & Hinweise")}
+        <div className="editRow">{["Messen","Hinweis"].map(k=><button key={k} className={tool===k?"active":""} onClick={()=>setTool(k)}>{k==="Messen"?"Maßlinie":"Hinweispfeil"}</button>)}</div>
+        <p>{tool==="Messen"?"Start und Ende antippen oder die Strecke ziehen.":"Zuerst die Pfeilspitze und dann die Position des Textes setzen."}</p>
+        {p.marks?.map((mark,j)=><button className="list" key={j} onClick={()=>select({type:"marks",i:j})}>{j+1} · {mark.text??fmt(Math.hypot(mark.x-mark.end.x,mark.y-mark.end.y)/100)+" m"}</button>)}
+      </section>: t==="marks"?<section>
+        {heading(p.marks![i].text===undefined?"Maßlinie":"Hinweispfeil")}
+        <MarkEditor p={p} i={i} change={change}/>
+        <button className="list" onClick={()=>setTool("Messen")}><Plus/>Weitere Markierung</button>
+        <button className="list danger" onClick={remove}><Trash2/>Löschen</button>
+      </section>:tool === "Außengerät" ? (
         <section>
           {heading("Wärmepumpe außen")}
           <UnitControls p={p} save={save}/>
@@ -666,6 +686,7 @@ function Side({
               <p>Alle Maße in Zentimetern</p>
               {t === "items" ? (
                 <>
+                  <ItemOptions p={p} f={f} change={change}/>
                   {f.kind === "Herd" && <label className="deckCheck"><input type="checkbox"
                     checked={f.hood !== false} onChange={e => change({ hood: e.target.checked })}/>Dunstabzugshaube</label>}
                   {(["w", "d", "h", "x", "y", "r"] as const).map((k, j) => (
@@ -700,7 +721,7 @@ function Side({
                         ...p,
                         items: [
                           ...p.items,
-                          { ...f, x: Math.min(1608, f.x + 45) },
+                          { ...f, group:undefined, x: Math.min(1608, f.x + 45) },
                         ],
                       });
                       select({ type: "items", i: p.items.length });
@@ -871,7 +892,7 @@ function ShareMenu({ p }: { p: Plan }) {
   return (
     <>
       <strong>Entwurf teilen</strong>
-      <p>Wer den Link hat, erhält eine eigene Kopie des Entwurfs einschließlich Grundstücksform und Maßen. Standortkoordinaten bleiben privat.</p>
+      <p>Wer den Link hat, erhält eine eigene Kopie des Entwurfs einschließlich Grundstücksform und Maßen. Standortkoordinaten und Planvorlagen bleiben privat. Hinweise sind enthalten.</p>
       {link && <>
         <input ref={input} aria-label="Freigabelink" readOnly value={link}
           onClick={e => e.currentTarget.select()} />
@@ -884,6 +905,13 @@ function ShareMenu({ p }: { p: Plan }) {
   );
 }
 function App() {
+  const [multi,toggle]=useState(false),[split,divide]=useState(50),[columns,layout]=useState(innerWidth>1400);
+  function toggleMulti(){
+    T("Auswahl");
+    if(multi&&sel?.members?.length===1)Q({...sel.members[0]});
+    toggle(!multi);
+    if(innerWidth<=1050)D(multi&&!!sel);
+  }
   const [placementHeight, setPlacementHeight] = useState<number>();
   const [frameConfig, configure] = useState(defaultFrame);
   const [initial] = useState(read),
@@ -925,15 +953,17 @@ function App() {
   function select(s?: Sel) {
     Q(s);
     T("Auswahl");
-    if (s) D(true);
+    if(s&&!s.members)toggle(false);
+    if (s&&(!multi||!s.members||innerWidth>1050)) D(true);
   }
   function setTool(t: string, height?: number) {
+    toggle(false);
     if (t === "WLAN") { showWifi(true); return; }
-    if (t.startsWith("@")) M(0);
+    if (t.startsWith("@")&&mode!==3) M(0);
     setPlacementHeight(height);
     Q(undefined);
     T(t);
-    if (t.startsWith("Prüfen") || ["Möbel", "Haus", "Sonnenstand", "Terrasse", "Außengerät", "Deckenlicht", "Elektro", "Rahmen"].includes(t)) D(true);
+    if (t.startsWith("Prüfen") || ["Messen","Hinweis","Planvorlage","Möbel", "Haus", "Sonnenstand", "Terrasse", "Außengerät", "Deckenlicht", "Elektro", "Rahmen"].includes(t)) D(true);
     else if (innerWidth <= 1050) D(false);
   }
   function update(n: Plan) {
@@ -941,12 +971,13 @@ function App() {
   }
   function save(n: Plan) {
     if (
-      n.walls.length > 200 ||
+      (n.marks?.length??0)>300 || n.walls.length > 200 ||
       n.items.length > 500 ||
       n.labels.length > 500 ||
       n.openings.length > 300
     )
       return N("Maximale Projektgröße erreicht.");
+    if(n.marks?.some(m=>Math.hypot(m.x-m.end.x,m.y-m.end.y)<.01||[m,m.end].some(v=>v.x< -1000||v.x>2608||v.y< -1000||v.y>1832)))return N("Markierung liegt außerhalb des Zeichenbereichs oder ist zu kurz.");
     if (!fits(n))
       return N("Öffnung passt nicht. Höhe, Abstand und Breite prüfen.");
     if (sel?.type === "rooms" && rs[sel.i] && n.labels !== p.labels) {
@@ -970,7 +1001,7 @@ function App() {
     if (n) setAll([...all, n]);
     I(i);
     select();
-    G("");
+    G("");toggle(false);
     U([]);
     F([]);
     M(0);
@@ -1010,7 +1041,7 @@ function App() {
         if (e.key === "Escape") G("");
         return;
       }
-      if (e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (e.key === "Escape") {
         G("");
         setTool("Auswahl");
@@ -1020,8 +1051,8 @@ function App() {
         e.preventDefault();
         history(!e.shiftKey);
       }
-      if (e.key === "Delete" || e.key === "Backspace")
-        document.querySelector<HTMLButtonElement>(".danger")?.click();
+      if (sel&&(e.key === "Delete" || e.key === "Backspace"))
+        document.querySelector<HTMLButtonElement>("aside .danger:last-child")?.click();
     }
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
@@ -1032,7 +1063,7 @@ function App() {
     q.addEventListener("change", resize);
     return () => q.removeEventListener("change", resize);
   }, []);
-  const props = { p, rs, frameConfig, placementHeight, configure, warnings, sel, select, save, tool, setTool, notify: N };
+  const props = { multi,toggleMulti,p, rs, frameConfig, placementHeight, configure, warnings, sel, select, save, tool, setTool, notify: N };
   return (
     <>
       <header>
@@ -1063,12 +1094,12 @@ function App() {
           )}
         </div>
         <nav>
-          {[LayoutDashboard, Box, Footprints].map((Icon, j) => (
+          {[LayoutDashboard, Box, Footprints, Columns2].map((Icon, j) => (
             <button
               key={j}
               className={j === mode ? "active" : ""}
               onClick={() => {
-                M(j);
+                M(j);toggle(false);if(j===3&&mode===0&&sel)return;
                 if (!["Haus","Sonnenstand","Terrasse","Deckenlicht","Außengerät"].includes(tool)) setTool("Auswahl");
               }}
             >
@@ -1186,7 +1217,7 @@ function App() {
                 <button
                   onClick={async () => {
                     G("");
-                    (await import("./files")).json(p);
+                    try{await (await import("./files")).json(p)}catch{N("Export fehlgeschlagen. Bitte die Planvorlage prüfen.")}
                   }}
                 >
                   <FileJson />
@@ -1220,8 +1251,7 @@ function App() {
         </>
       )}
       <main>
-        {mode === 0 ? (
-          <>
+        {(mode===0||mode===3)&&(
             <div className="rail float">
               {tools.map((t, i) => {
                 const Icon = icons[i];
@@ -1229,8 +1259,8 @@ function App() {
                   <button
                     title={t === "Zone" ? "Raumgrenze ohne Wand" : t}
                     key={t}
-                    className={tool === t || (t === "Elektro" && (tool.startsWith("@") || tool === "Rahmen" || tool === "Deckenlicht")) || (t === "Prüfen" && checking) ? "active" : ""}
-                    onClick={() => setTool(t)}
+                    className={(multi?t==="Mehrfach":tool===t) || (t==="Messen"&&tool==="Hinweis") || (t === "Elektro" && (tool.startsWith("@") || tool === "Rahmen" || tool === "Deckenlicht")) || (t === "Prüfen" && checking) ? "active" : ""}
+                    onClick={() => t==="Mehrfach"?toggleMulti():setTool(t)}
                   >
                     <Icon />
                     {t}
@@ -1238,13 +1268,27 @@ function App() {
                 );
               })}
             </div>
-            <Canvas {...props} />
-          </>
-        ) : (
-          <Suspense fallback={<p>3D wird geladen …</p>}>
-            <Scene p={p} rs={rs} save={save} walk={mode === 2} />
-          </Suspense>
         )}
+        <div className={mode===3?"split "+(columns?"columns":"rows"):"single"} style={{"--split":split+"%"} as React.CSSProperties}>
+          {(mode===0||mode===3)&&<Canvas {...props}/>}
+          {mode===3&&<div className="divider" role="separator" aria-label="Ansichten aufteilen" tabIndex={0}
+            aria-orientation={columns?"vertical":"horizontal"} aria-valuenow={Math.round(split)}
+            onKeyDown={e=>{if(e.key.startsWith("Arrow"))divide(Math.min(75,Math.max(25,split+(/Left|Up/.test(e.key)?-5:5))))}}
+            onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+            onPointerMove={e=>{
+              if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
+              const b=e.currentTarget.parentElement!.getBoundingClientRect();
+              divide(Math.max(25,Math.min(75,100*(columns?(e.clientX-b.left)/b.width:(e.clientY-b.top)/b.height))));
+            }}>
+            <button title="Teilung wechseln" onPointerDown={e=>e.stopPropagation()} onClick={()=>{layout(!columns);divide(50)}}>{columns?<Rows2/>:<Columns2/>}</button>
+          </div>}
+          {mode!==0&&<Suspense fallback={<p>3D wird geladen …</p>}>
+            <Scene selectItem={i=>{
+              const m={type:"items" as const,i},group=batch(p,[m]);
+              select(group?.members&&group.members.length>1?group:m);
+            }} key={idx} p={p} rs={rs} save={save} walk={mode===2}/>
+          </Suspense>}
+        </div>
         {side && <Side {...props} close={() => D(false)} />}
       </main>
       {wifi && <WifiPlanner plan={p} rs={rs} save={next=>{select();save(next)}} close={()=>showWifi(false)}/>}

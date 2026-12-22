@@ -260,7 +260,22 @@ try {
   await click("Deckenlicht");
   await page.locator(".addLamp").first().click();
   await page.getByLabel("Licht eingeschaltet").uncheck();
+  await click("Messen");
+  await page.mouse.click(...await pt(410, 200));
+  await page.mouse.click(...await pt(710, 200));
+  const dimension = page.getByLabel("Länge (cm)", {exact:true});
+  await dimension.fill("250");
+  await dimension.press("Enter");
+  await click("Weitere Markierung");
+  await click("Hinweispfeil");
+  await page.mouse.click(...await pt(720, 340));
+  await page.mouse.click(...await pt(840, 420));
+  const note = page.getByLabel("Hinweis", {exact:true});
+  await note.fill("Fenster prüfen");
+  await note.press("Enter");
   const [edited] = await plans();
+  assert.equal(edited.marks[0].end.x-edited.marks[0].x,250);
+  assert.equal(edited.marks[1].text,"Fenster prüfen");
   assert.equal(edited.outdoor.side, 0);
   assert.equal(edited.electrical[lamps+3].on, false);
   assert.deepEqual(edited.electrical[lamps+2].frame, {
@@ -390,6 +405,44 @@ try {
   assert.deepEqual([blank.items, blank.openings, blank.labels], [[], [], []]);
   assert.equal(blank.deck.enabled, false);
   assert.equal(await page.locator(".roomlist button").count(), 1);
+  // Use the real multi-page A3 export as a private background.
+  await click("Planvorlage");
+  await page.locator("aside input[type=file]").setInputFiles(join(dir,"plan.pdf"));
+  const preview=page.locator("dialog.calibrate image");
+  await preview.waitFor({timeout:30000});
+  const rect=await preview.boundingBox();
+  for (const fraction of [.2,.8]) await page.mouse.click(rect.x+rect.width*fraction,rect.y+rect.height*.5);
+  await page.locator("dialog.calibrate button.active").click();
+  await page.locator(".plan image").waitFor();
+  const withReference=(await plans()).at(-1);
+  assert.ok(Math.abs(withReference.reference.width-2680)<12);
+  await click("Auswahl");
+  for(const [x,y] of [[320,210],[650,300],[1040,360]]){
+    await click("Möbel");
+    await page.locator("button.list").filter({hasText:"Nachttisch"}).click();
+    await page.mouse.click(...await pt(x,y));
+  }
+  await click("Mehrfach");
+  for(const [x,y] of [[320,210],[650,300]])await page.mouse.click(...await pt(x,y));
+  await click("Mitte Y");
+  await click("Horizontal");
+  await click("Gruppieren");
+  const arranged=(await plans()).at(-1).items;
+  assert.ok(arranged[0].group&&arranged.every(f=>f.group===arranged[0].group&&f.y===arranged[0].y));
+  assert.equal(arranged[1].x,(arranged[0].x+arranged[2].x)/2);
+  await click("Nachttisch · 3");
+  await page.getByLabel("Aufstellen auf").selectOption("0");
+  await page.getByLabel("Oberfläche").selectOption("Holz");
+  await page.getByTitle("Eiche",{exact:true}).click();
+  const stacked=(await plans()).at(-1);
+  assert.equal(stacked.items[2].lift,stacked.items[0].h);
+  assert.equal(stacked.items[2].surface,"Holz");
+  assert.equal(stacked.items[2].finish,"#c59967");
+  await click("Geteilt");
+  await page.locator(".split .scene canvas").waitFor({timeout:30000});
+  await page.getByTitle("Teilung wechseln").click();
+  assert.ok(await page.locator(".split .plan").isVisible());
+  await click("Grundriss");
   const cabinet = { kind: "Schrank", x: 500, y: 380, r: 90, w: 100, d: 60, h: 210 };
   const collisionPlan = { ...blank,
     items: [cabinet, { ...cabinet, x: 612 }, { ...cabinet, x: 190, y: 85, w: 40, d: 40 },
@@ -445,7 +498,7 @@ try {
       x: 100 + (i * 197) % 1400, y: 80 + (i * 113) % 670, r: i % 360,
     })),
   };
-  for (const draft of [base, {...base, solar:true}, wireless, shaped, standard, blank, large]) {
+  for (const draft of [base, {...base, solar:true}, wireless, shaped, standard, blank, stacked, large]) {
     await page.evaluate(draft => {
       localStorage["tini-1"] = JSON.stringify([draft]);
       localStorage["tini-active"] = "0";
@@ -460,7 +513,7 @@ try {
     await recipient.goto(link);
     await recipient.waitForFunction(() => !location.hash);
     assert.equal(recipient.url(), url);
-    const { latitude, longitude, ...shared } = draft;
+    const { latitude, longitude, reference, ...shared } = draft;
     const copies = [draft, { ...shared, name: draft.name + " 2" }];
     await recipient.waitForFunction(() => JSON.parse(localStorage["tini-1"]).length === 2);
     assert.deepEqual(await plans(), copies);

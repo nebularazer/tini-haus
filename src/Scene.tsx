@@ -48,18 +48,22 @@ export default function Scene({
   p,
   rs,
   walk,
-  save,
+  save,selectItem,
 }: {
+  selectItem?:(i:number)=>void;
   save: (p: Plan) => void;
   p: Plan;
   rs: Room[];
   walk: boolean;
 }) {
+  const choose=useRef(selectItem);choose.current=selectItem;
   const quick = useRef((_: boolean) => {});
   const [fast, setFast] = useState(true);
   const meter = useRef<HTMLOutputElement>(null);
   const radio = useRef<ReturnType<typeof receiver>>(null);
   useEffect(()=>{ radio.current = receiver(p); },[p]);
+  const gpu=useRef<T.WebGLRenderer|null>(null);
+  const lastView=useRef<{site:boolean;roof:boolean;position:T.Vector3;target:T.Vector3}|undefined>(undefined);
   const ref = useRef<HTMLDivElement>(null),
     keys = useRef(new Set<string>()),
     moveDevices = useRef<(p: Plan) => void>(() => {}),
@@ -92,7 +96,7 @@ export default function Scene({
     const el = ref.current!;
     let renderer: T.WebGLRenderer;
     try {
-      renderer = new T.WebGLRenderer({
+      renderer = gpu.current ??= new T.WebGLRenderer({
         antialias: true,
         powerPreference: "high-performance",
       });
@@ -252,6 +256,10 @@ export default function Scene({
       render();
     };
     reset.current();
+    const view=lastView.current;
+    if(orbit&&view&&view.site===site&&view.roof===roof){
+      orbit.target.copy(view.target);camera.position.copy(view.position);orbit.update();
+    }
     jump.current = (r) => {
       if (r === "deck") {
         const rect = deckRect(deck);
@@ -327,7 +335,10 @@ export default function Scene({
         ), camera);
         const targets: T.Mesh[] = [];
         scene.traverseVisible(obj => { if (obj instanceof T.Mesh) targets.push(obj); });
-        const hit = ray.intersectObjects(targets, false)[0]?.object.userData;
+        const intersection=ray.intersectObjects(targets,false)[0];
+        const hit=intersection?.object.userData;
+        const item=hit?.itemAt?.(intersection.faceIndex);
+        if(item!=null&&!walk)choose.current?.(item);
         if (walk && hit?.handle !== undefined) {
           const index = hit.handle;
           if (!(hasBlind(currentOpenings[index]) && currentOpenings[index].blindClosed)) {
@@ -409,6 +420,7 @@ export default function Scene({
       cancelAnimationFrame(frame);
       clear();
       ro.disconnect();
+      lastView.current=orbit?{site,roof,position:camera.position.clone(),target:orbit.target.clone()}:undefined;
       orbit?.dispose();
       window.removeEventListener("keydown", press);
       window.removeEventListener("keyup", release);
@@ -423,7 +435,7 @@ export default function Scene({
       daylightField.dispose();
       contact?.dispose();
       sun.shadow.dispose();
-      renderer.dispose();
+      renderer.renderLists.dispose();
       canvas.remove();
     };
   }, [
@@ -443,6 +455,7 @@ export default function Scene({
     p.side,
     rs,
   ]);
+  useEffect(()=>()=>{gpu.current?.dispose();gpu.current=null},[]);
   useEffect(() => solarChange.current(!!p.solar), [p.solar]);
   useEffect(() => { if (walk) fovChange.current(fov); }, [walk, fov]);
   useEffect(() => moveDevices.current(p), [p.electrical]);

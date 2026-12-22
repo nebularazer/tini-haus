@@ -1,3 +1,6 @@
+import {Underlay} from "./Blueprint";
+import {allMembers,batch,entity,same,translate} from "./Editing";
+import type {Member} from "./Drawing";
 import { snapDevice } from "./mounting";
 import type { Warning } from "./checks";
 import { bounds, deckFor, span, unitAt, unitPosition } from "./deck";
@@ -19,6 +22,7 @@ import {
 import { contains, type Room } from "./rooms";
 import { Minus, Plus, Maximize, Layers, Magnet } from "lucide-react";
 export type Props = {
+  multi:boolean; toggleMulti:()=>void;
   frameConfig: Frame;
   placementHeight?: number;
   configure: (frame: Frame) => void;
@@ -32,9 +36,9 @@ export type Props = {
   setTool: (s: string, placementHeight?: number) => void;
   notify: (s: string) => void;
 };
-type Drag = { outdoor?: boolean; deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
+type Drag = { rect?:boolean; outdoor?: boolean; deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
 export function Canvas({
-  frameConfig,
+  multi,toggleMulti,frameConfig,
   placementHeight,
   warnings,
   p,
@@ -56,7 +60,8 @@ export function Canvas({
     [b, B] = useState<Point>(),
     [snap, S] = useState(true),
     [layers, L] = useState(false),
-    [show, setShow] = useState({ Maße: true, Raumnamen: true, Möbel: true, Innenmaße: false, Elektroplan: true });
+    [show, setShow] = useState({ Maße: true, Raumnamen: true, Möbel: true, Innenmaße: false, Elektroplan: true, Markierungen:true });
+  const [rect,box]=useState<{a:Point;b:Point}>();
   const placing = tool.startsWith("@");
   const checking = tool.startsWith("Prüfen");
   const focus = Number(tool.split(":")[1]);
@@ -66,10 +71,11 @@ export function Canvas({
   useEffect(() => {
     A(undefined);
     B(undefined);
+    if(tool==="Messen"||tool==="Hinweis")setShow(s=>({...s,Markierungen:true}));
   }, [tool]);
   const deck = deckFor(p), frame = bounds(deck, p.outdoor);
   const vw = (frame.width + 276) / zoom, vh = (frame.height + 326) / zoom;
-  const line = ["Wand", "Messen", "Zone"].includes(tool);
+  const line = ["Wand", "Messen", "Hinweis", "Zone"].includes(tool);
   const round = (n: number) => Math.round(n / (snap ? 5 : 1)) * (snap ? 5 : 1);
   function pos(e: PointerEvent) {
     const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(
@@ -78,6 +84,14 @@ export function Canvas({
     return { x: q.x, y: q.y };
   }
   function fit(q: Point, from?: Point, moving = -1) {
+    if(tool==="Messen"||tool==="Hinweis"){
+      const pt={x:clamp(round(q.x),-1000,2608),y:clamp(round(q.y),-1000,1832)};
+      if(snap&&from){
+        if(Math.abs(q.x-from.x)<8)pt.x=from.x;
+        if(Math.abs(q.y-from.y)<8)pt.y=from.y;
+      }
+      return pt;
+    }
     let x = round(q.x),
       y = round(q.y);
     if (snap) {
@@ -98,6 +112,7 @@ export function Canvas({
     }
     return { x: clamp(x, 16, W - 16), y: clamp(y, 16, H - 16) };
   }
+  const fitFree=(q:Point)=>({x:round(q.x),y:round(q.y)});
   const screen = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
   function place(kind: string, q: Point) {
     const f = item(kind, round(q.x), round(q.y));
@@ -112,17 +127,36 @@ export function Canvas({
     touch.current.set(e.pointerId, screen(e));
     if (touch.current.size > 1) {
       drag.current = null;
-      V(undefined);
+      V(undefined);box(undefined);
       return;
     }
     const q = pos(e),
       hit = el.closest("[data-hit]")?.getAttribute("data-hit")?.split(" "),
       end = el.getAttribute("data-end") ?? undefined;
-    const s = end
+    let s:Sel|undefined = end
       ? sel
       : hit
         ? { type: hit[0] as Sel["type"], i: +hit[1] }
         : undefined;
+    if(tool==="Vorlage bewegen"){drag.current={start:q,screen:screen(e),pan};return}
+    if(tool==="Auswahl"&&!end){
+      const m=s&&(s.type==="items"||s.type==="electrical")?s as Member:undefined;
+      const selected=sel?.members??(sel&&(sel.type==="items"||sel.type==="electrical")?[sel as Member]:[]);
+      if(m){
+        const full=batch(p,[m])!,present=selected.some(v=>same(v,m));
+        if(e.shiftKey||multi){
+          if(!present||e.shiftKey){
+            select(batch(p,present?selected.filter(v=>!full.members!.some(a=>same(a,v))):[...selected,m]));
+            return;
+          }
+        }
+        if(present&&sel?.members)s=sel;
+        else if(full.members!.length>1)s=full;
+      }else if(multi||e.shiftKey){
+        drag.current={start:q,screen:screen(e),pan,rect:true};
+        box({a:q,b:q});return;
+      }
+    }
     if (placing) {
       const outside = tool === "@Außensteckdose";
       if (!outside && (q.x < 0 || q.x > W || q.y < 0 || q.y > H)) return notify("Bitte innerhalb des Hauses platzieren.");
@@ -144,7 +178,7 @@ export function Canvas({
       return;
     }
     if (line) {
-      if (!a || (tool === "Messen" && b && dist(a, b) > 2)) {
+      if (!a) {
         A(fit(q));
         B(fit(q));
       }
@@ -198,6 +232,12 @@ export function Canvas({
     const q = pos(e),
       d = drag.current;
     if (!d) return;
+    if(d.rect){box({a:d.start,b:q});return}
+    if(tool==="Vorlage bewegen"&&p.reference){
+      const r=p.reference;
+      V({...p,reference:{...r,x:clamp(r.x+q.x-d.start.x,-50000,50000),y:clamp(r.y+q.y-d.start.y,-50000,50000)}});
+      return;
+    }
     if (line) {
       B(fit(q, a));
       return;
@@ -227,12 +267,23 @@ export function Canvas({
       return;
     }
     if (dist(d.screen, screen(e)) < 4) return;
+    if(s.members?.length){
+      V(translate(p,s.members,{x:round(q.x-start.x),y:round(q.y-start.y)}));return;
+    }
     const n = structuredClone(p),
       i = s.i;
     const shift = (v: Point) => ({
       x: clamp(round(v.x + q.x - start.x), 16, W - 16),
       y: clamp(round(v.y + q.y - start.y), 16, H - 16),
     });
+    if(s.type==="marks"){
+      const mark=n.marks![i];
+      if(end==="1")mark.end=fitFree(q);
+      else if(end==="0")Object.assign(mark,fitFree(q));
+      else for(const pt of [mark,mark.end]){
+        pt.x+=round(q.x-start.x);pt.y+=round(q.y-start.y);
+      }
+    }
     if (s.type === "electrical") {
       const pt = n.electrical![i];
       pt.x = clamp(round(pt.x + q.x - start.x), 0, W);
@@ -300,6 +351,19 @@ export function Canvas({
   function up(e: PointerEvent) {
     touch.current.delete(e.pointerId);
     if (!drag.current) return;
+    if(drag.current.rect){
+      const a=drag.current.start,b=pos(e);
+      const hits=allMembers(p).filter(m=>{
+        const pt=entity(p,m);
+        return (m.type==="items"?show.Möbel:show.Elektroplan)&&(pt.x-a.x)*(pt.x-b.x)<=0&&(pt.y-a.y)*(pt.y-b.y)<=0;
+      });
+      select(batch(p,[...(e.shiftKey?sel?.members??[]:[]),...hits]));
+      box(undefined);drag.current=null;return;
+    }
+    if(tool==="Vorlage bewegen"){
+      if(preview)save(preview);
+      V(undefined);drag.current=null;return;
+    }
     if (drag.current.deck || drag.current.outdoor) {
       if (preview && dist(drag.current.screen, screen(e)) >= 4) save(preview);
       else setTool(drag.current.outdoor ? "Außengerät" : "Terrasse");
@@ -314,11 +378,24 @@ export function Canvas({
       dist(drag.current.screen, screen(e)) < 4
     )
       select(drag.current.s);
+    if(multi&&drag.current.s?.members&&!preview){
+      const at=pos(e),hit=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-hit]")?.getAttribute("data-hit");
+      const m=drag.current.s.members.find(v=>hit===v.type+" "+v.i);
+      if(m&&dist(at,drag.current.start)<5){
+        const group=batch(p,[m])!.members!;
+        select(batch(p,drag.current.s.members.filter(v=>!group.some(a=>same(a,v)))));
+      }
+    }
     drag.current = null;
     if (line && a) {
       const end = fit(pos(e), a);
       B(end);
-      if (dist(a, end) >= 10 && tool !== "Messen") {
+      if((tool==="Messen"||tool==="Hinweis")&&dist(a,end)>=1){
+        const marks=p.marks??[];
+        if(marks.length>=300)return notify("Maximal 300 Markierungen.");
+        save({...p,marks:[...marks,{...a,end,offset:0,print:true,text:tool==="Hinweis"?"Hinweis":undefined}]});
+        select({type:"marks",i:marks.length});A(undefined);B(undefined);
+      }else if (dist(a, end) >= 10 && !["Messen","Hinweis"].includes(tool)) {
         save({
           ...p,
           walls: [...p.walls, { ...a, end, t: 12, zone: tool === "Zone" }],
@@ -350,13 +427,15 @@ export function Canvas({
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={(e) => {
-          touch.current.delete(e.pointerId);
+          box(undefined);touch.current.delete(e.pointerId);
           drag.current = null;
           V(undefined);
         }}
       >
         <Drawing
           p={preview ?? p}
+          annotations={show.Markierungen}
+          underlay={p.reference&&!p.reference.hidden?<Underlay r={preview?.reference??p.reference}/>:undefined}
           deckSelected={tool === "Terrasse"}
           unitSelected={tool === "Außengerät"}
           rs={
@@ -374,6 +453,9 @@ export function Canvas({
           names={show.Raumnamen}
           furn={show.Möbel}
         />
+        {rect&&<rect x={Math.min(rect.a.x,rect.b.x)} y={Math.min(rect.a.y,rect.b.y)}
+          width={Math.abs(rect.a.x-rect.b.x)} height={Math.abs(rect.a.y-rect.b.y)}
+          stroke={green} strokeWidth="3" fill={green} fillOpacity=".14" strokeDasharray="9 5"/>}
         {checking && warnings.slice(0, 100).map((warning, i) => {
           if (Number.isFinite(focus) && focus !== i) return null;
           const color = warning.gap ? "#b35b09" : "#b1352b";
@@ -454,19 +536,20 @@ export function Canvas({
           ))}
         </div>
       )}
+      {multi&&<button className="hint" onClick={toggleMulti}>Antippen oder Rahmen ziehen · Fertig</button>}
       {tool !== "Auswahl" &&
         tool !== "Hand" &&
-        tool !== "Haus" &&
+        tool !== "Haus" && tool !== "Sonnenstand" && tool !== "Planvorlage" &&
         tool !== "Terrasse" && tool !== "Außengerät" && tool !== "Deckenlicht" &&
         tool !== "Möbel" && tool !== "Elektro" && tool !== "Rahmen" && !checking && (
           <button
             className="hint"
             onClick={() => {
-              setTool("Auswahl");
+              setTool(tool==="Vorlage bewegen"?"Planvorlage":"Auswahl");
               A(undefined);
             }}
           >
-            {line
+            {tool==="Vorlage bewegen"?"Vorlage ziehen · Fixieren":line
               ? tool === "Zone"
                 ? "Raumgrenze ohne Wand zeichnen"
                 : "Start- und Endpunkt setzen"

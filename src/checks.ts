@@ -1,4 +1,4 @@
-import { tvStand } from "./model";
+import { elevation } from "./model";
 import { along, angle, doubleLeaf, flipped, len, type Plan, type Point } from "./model";
 
 type Shape = Point[];
@@ -48,10 +48,10 @@ export function inspectPlan(p: Plan) {
   const warnings: Warning[] = [], gaps: Warning[] = [];
   const limit = p.clearance ?? 80;
   const furniture = p.items.flatMap((f, item) => f.kind === "Teppich" ? [] : [{
-    item, name: f.kind, shape: box(f, f.r * Math.PI / 180, f.w, f.d),
+    low:elevation(p.items,f), high:elevation(p.items,f)+f.h, item, name: f.kind, shape: box(f, f.r * Math.PI / 180, f.w, f.d),
   }]);
   const walls = p.walls.flatMap((v, i) => v.zone ? [] : [{
-    name: "Wand " + (i + 1), wall: i,
+    low:0,high:p.height,name: "Wand " + (i + 1), wall: i,
     shape: box(along(v, len(v) / 2), angle(v), len(v) + v.t, v.t),
   }]);
   const objects = [...furniture, ...walls].map(obj => ({
@@ -72,6 +72,7 @@ export function inspectPlan(p: Plan) {
       });
     const passage = box(along(wall, o.at), angle(wall), o.w, wall.t + 20);
     for (const obj of objects) {
+      if (obj.low >= o.h) continue;
       if ("wall" in obj && obj.wall === o.wall) continue;
       const obstruction = sectors.find(s => overlaps(obj.shape, s)) ??
         ("item" in obj && overlaps(obj.shape, passage) ? passage : undefined);
@@ -86,9 +87,7 @@ export function inspectPlan(p: Plan) {
       const b = objects[j];
       if (Math.max(a.x.min - b.x.max, b.x.min - a.x.max,
         a.y.min - b.y.max, b.y.min - a.y.max) >= limit) continue;
-      if ("item" in a && "item" in b &&
-          (tvStand(p.items, p.items[a.item]) === p.items[b.item] ||
-           tvStand(p.items, p.items[b.item]) === p.items[a.item])) continue;
+      if (a.low>=b.high || b.low>=a.high) continue;
       const kinds = [a.name, b.name];
       if (kinds.includes("Küchenzeile") && kinds.some(k => ["Spüle", "Herd"].includes(k))) continue;
       if (kinds.includes("Stuhl") && kinds.some(k => ["Schreibtisch", "Esstisch"].includes(k))) continue;

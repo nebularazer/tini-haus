@@ -26,6 +26,7 @@ export type Opening = {
   sash?: "Fest" | "Einflügelig" | "Zweiflügelig";
 };
 export type Item = Point & {
+  surface?: "Holz"|"Stoff"|"Lack"|"Metall"; lift?: number; finish?: string; group?: number;
   hood?: boolean;
   kind: string;
   w: number;
@@ -47,7 +48,7 @@ export const electricalKinds = [
   "Kombirahmen", "Außensteckdose", ...moduleKinds, "Deckenleuchte", "Wandleuchte", "Starkstrom", "WLAN-Access-Point",
 ] as const;
 export type ElectricalKind = typeof electricalKinds[number];
-export type Electrical = Point & { amps?: number; phases?: 1|2|3; radio?: typeof radios[number]; power?: number; kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
+export type Electrical = Point & { group?: number; amps?: number; phases?: 1|2|3; radio?: typeof radios[number]; power?: number; kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
 export function powerConnection(pt: Electrical) {
   const socket = (kind: ElectricalKind) => kind === "Steckdose" || kind === "Doppelsteckdose";
   return socket(pt.kind) || pt.kind === "Starkstrom" || pt.kind === "Außensteckdose" ||
@@ -58,7 +59,11 @@ export function currentLabel(pt: Electrical) {
   return (pt.phases ? pt.phases + " × " : "") + String(pt.amps).replace(".", ",") + " A";
 }
 
+export type Mark = Point & { end: Point; text?: string; offset: number; print: boolean };
+export type Reference = Point & { id: string; width: number; ratio: number; rotation: number; opacity: number; hidden?: boolean };
 export type Plan = {
+  marks?: Mark[];
+  reference?: Reference;
   band?: number;
   solar?: boolean;
   boundary?: Point[];
@@ -139,8 +144,12 @@ export const catalog: Record<string, number[]> = {
 export const appliances = ["Flachbildfernseher", "Waschmaschine", "Trockner", "Geschirrspüler",
   "Kühlschrank", "Gefrierschrank", "Backofen", "Herd", "Wärmepumpe", "Speicher"];
 
+export function elevation(items:Item[], f:Item):number {
+  const support=tvStand(items,f);
+  return f.lift ?? (support ? (support.lift ?? 0)+support.h : 0);
+}
 export function tvStand(items: Item[], tv: Item) {
-  if (tv.kind !== "Flachbildfernseher") return;
+  if (tv.lift != null || tv.kind !== "Flachbildfernseher") return;
   return items.find(f => {
     if (f.kind !== "Sideboard") return false;
     const a = f.r * Math.PI / 180, x = tv.x - f.x, y = tv.y - f.y;

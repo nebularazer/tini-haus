@@ -5,7 +5,7 @@ import { deckFurniture, deckFor, deckRect, unitPosition } from "./deck";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { doorColors, doorFinish, isEntrance, tvStand, hasBlind, W, H, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
+import { doorColors, doorFinish, isEntrance, elevation, hasBlind, W, H, len, angle, colors, doubleLeaf, flipped, sashType, type Plan } from "./model";
 import type { Room } from "./rooms";
 export function world(
   p: Plan,
@@ -24,9 +24,12 @@ export function world(
   }>();
   let batch = parts;
 
+  let lift=0, finish:string|undefined, itemIndex=-1;
+  const surfaces=new Map<string,T.BufferGeometry[]>();
+  let surface:string|undefined;
   let transform = new T.Matrix4();
   function origin(x = 0, z = 0, a = 0) {
-    transform.makeRotationY(-a).setPosition(x, 0, z);
+    transform.makeRotationY(-a).setPosition(x, lift, z);
   }
   function add(
     g: T.BufferGeometry,
@@ -37,13 +40,27 @@ export function world(
   ) {
     if (g.index) g = g.toNonIndexed();
     g.translate(x, y, z).applyMatrix4(transform);
-    const c = new T.Color(color),
-      n = g.attributes.position.count,
+    const c = new T.Color(color);
+    // Keep hardware and screens dark, retain the original shading of the upholstery.
+    if (finish && c.getHSL({h:0,s:0,l:0}).l > .095)
+      c.lerp(new T.Color(finish),.78);
+    const n = g.attributes.position.count,
       arr = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) c.toArray(arr, i * 3);
     g.setAttribute("color", new T.BufferAttribute(arr, 3));
-    g.deleteAttribute("uv");
-    batch.push(g);
+    if (itemIndex>=0) g.userData.item=itemIndex;
+    if(surface && c.getHSL({h:0,s:0,l:0}).l>.04){
+      if(!surfaces.has(surface))surfaces.set(surface,[]);
+      if(!g.attributes.uv){
+        const uv=new Float32Array(2*n);
+        for(let i=0;i<n;i++){uv[i*2]=g.attributes.position.getX(i)/80;uv[i*2+1]=g.attributes.position.getZ(i)/80}
+        g.setAttribute("uv",new T.BufferAttribute(uv,2));
+      }
+      surfaces.get(surface)!.push(g);
+    }else{
+      g.deleteAttribute("uv");
+      batch.push(g);
+    }
   }
   function box(
     x: number,
@@ -303,6 +320,9 @@ export function world(
   const counters = p.items.filter(f => f.kind === "Küchenzeile");
   const sinks = p.items.filter(f => f.kind === "Spüle");
   for (const f of [...p.items,...deckFurniture(deck)]) {
+    itemIndex=p.items.indexOf(f);surface=f.surface;
+    lift=elevation(p.items,f);
+    finish=f.finish;
     const { kind: k, w, d } = f;
     const axis = f.r*Math.PI/180;
     const offset = (x: number,y: number) => (x-f.x)*Math.cos(axis)+(y-f.y)*Math.sin(axis);
@@ -489,7 +509,7 @@ export function world(
             );
         break;
       case "Flachbildfernseher": {
-        const base = tvStand(p.items, f)?.h ?? 0;
+        const base = 0;
         box(0, base, 0, w*.37, 1.6, d*.77, "#394349", .6);
         box(0, base+1, 0, w*.085, h*.14, 5, "#30363b");
         box(0, base+h*.1, 0, w, h*.9, 4, "#191c22", 1);
@@ -565,6 +585,7 @@ export function world(
       }
     }
   }
+  lift=0; finish=undefined; surface=undefined;itemIndex=-1;
   origin();
 
   if (p.outdoor) {
@@ -839,12 +860,38 @@ export function world(
       }
     });
   } else box(W / 2, -34, H / 2, 18000, 11, 18000, "#e2e7df");
-  const mesh = new T.Mesh(
-    mergeGeometries(parts),
-    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide }),
-  );
-  mesh.castShadow = mesh.receiveShadow = true;
-  scene.add(mesh);
+  // Track face ranges so picking works without one draw call per piece.
+  function addBatch(parts:T.BufferGeometry[],params:T.MeshStandardMaterialParameters){
+    const mesh=new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,...params}));
+    let start=0;
+    const ranges=parts.flatMap(g=>{
+      const first=start;
+      start+=g.attributes.position.count/3;
+      return g.userData.item==null?[]:[{first,end:start,index:g.userData.item}];
+    });
+    mesh.userData.itemAt=(face:number)=>ranges.find(r=>face>=r.first&&face<r.end)?.index;
+    mesh.castShadow=mesh.receiveShadow=true;
+    scene.add(mesh);
+  }
+  addBatch(parts,{});
+  for(const [surface,list] of surfaces){
+    const metal=surface==="Metall";
+    const params:T.MeshStandardMaterialParameters={roughness:metal?.36:surface==="Lack"?.23:.87,metalness:metal?.55:0};
+    if(surface==="Holz"||surface==="Stoff"){
+      const size=256, pixels=new Uint8Array(size*size*4);
+      for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+        const wave=2*Math.PI/size;
+        const tone=surface==="Holz"?221+19*Math.sin(y*wave*24+Math.sin(x*wave*2)+Math.sin(y*wave*5))+10*Math.cos(y*wave*61)
+          :224+14*Math.cos(x*wave*52)+14*Math.sin(y*wave*52);
+        pixels.set([tone,tone,tone,255],4*(x+y*size));
+      }
+      const map=new T.DataTexture(pixels,size,size);
+      map.wrapS=map.wrapT=T.RepeatWrapping;
+      map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+      map.needsUpdate=true;params.map=map;
+    }
+    addBatch(list,params);
+  }
   function addLeaves(group: T.Group, geometries: T.BufferGeometry[]) {
     const leaves = new T.Mesh(mergeGeometries(geometries),
       new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide }));

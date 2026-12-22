@@ -1,9 +1,10 @@
 import { deckFurniture, deckFor, deckRect, bounds, unitPosition } from "./deck";
-import { isEntrance, doorColors, doorFinish, hasBlind, flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
+import { elevation, isEntrance, doorColors, doorFinish, hasBlind, flipped, doubleLeaf, sashType, W, H, angle, len, colors, fmt, type Plan, type Point } from "./model";
 import { Marker } from "./Electrical";
 import { roomSize, type Room } from "./rooms";
 import { Furniture } from "./Furniture";
-export type Sel = { type: "items" | "openings" | "walls" | "rooms" | "electrical"; i: number };
+export type Member={type:"items"|"electrical";i:number};
+export type Sel = { type: "items" | "openings" | "walls" | "rooms" | "electrical" | "marks"; i: number; members?: Member[] };
 export const green = "#28674f";
 export function Dim({ a, b, text }: { a: Point; b: Point; text?: string }) {
   const l = Math.hypot(a.x - b.x, a.y - b.y);
@@ -62,7 +63,7 @@ export function Drawing({
   names = true,
   print = false,
   deckSelected = false,
-  overlay,
+  overlay, underlay, annotations=true,
   unitSelected = false,
 }: {
   p: Plan;
@@ -76,13 +77,14 @@ export function Drawing({
   names?: boolean;
   print?: boolean;
   deckSelected?: boolean;
+  underlay?:React.ReactNode; annotations?:boolean;
   overlay?: React.ReactNode;
   unitSelected?: boolean;
 }) {
-  const active = (type: string, i: number) => sel?.type === type && sel.i === i;
+  const active = (type: string, i: number) => (sel?.type === type && sel.i === i) || !!sel?.members?.some(m=>m.type===type&&m.i===i);
   const deck = deckFor(p), rect = deckRect(deck), frame = bounds(deck, p.outdoor);
   const unit = p.outdoor, pos = unit && unitPosition(unit);
-  const stack = p.items.map((f, i) => ({ f, i })).sort((a, b) => a.f.h - b.f.h);
+  const stack = p.items.map((f, i) => ({ f, i })).sort((a, b) => elevation(p.items,a.f)+a.f.h - elevation(p.items,b.f)-b.f.h);
   const selected = sel?.type === "walls" ? p.walls[sel.i] : null;
   return (
     <g fontFamily="'DM Sans Variable',Arial,sans-serif">
@@ -181,6 +183,7 @@ export function Drawing({
           strokeWidth={10}
         />
       ))}
+      {underlay}
       {furn && (
         <g
           style={print ? {} : { filter: "drop-shadow(2px 4px 4px #38261240)" }}
@@ -197,7 +200,7 @@ export function Drawing({
                 y={-f.d / 2}
                 width={f.w}
                 height={f.d}
-                fill="transparent"
+                fill={f.finish??"transparent"} fillOpacity=".53"
                 stroke={active("items", i) ? green : "none"}
                 strokeWidth="5"
               />
@@ -372,6 +375,29 @@ export function Drawing({
       {dims && selected && <Dim a={selected} b={selected.end}/>}
       {electric && p.electrical?.map((point, i) =>
         <Marker zoom={zoom} key={i} point={point} i={i} print={print} active={active("electrical", i)} />)}
+      {annotations && p.marks?.map((m,i)=>{
+        if(print && (!m.print || electric)) return null;
+        const dx=m.end.x-m.x,dy=m.end.y-m.y,l=Math.hypot(dx,dy)||1;
+        const x=-dy*m.offset/l,y=dx*m.offset/l, color=active("marks",i)?green:"#185786";
+        const lines=m.text?.match(/.{1,24}(?:\s|$)|.{1,24}/g)??[];
+        const width=Math.max(70,...lines.map(s=>s.length*12+24));
+        const left=dx<0?-width:0;
+        return <g key={i} data-hit={"marks "+i} stroke={color} strokeWidth="2.5" fill={color}>
+          <path d={`M${m.x+x} ${m.y+y}l${dx} ${dy}`} stroke="transparent" strokeWidth="26"/>
+          {m.text!==undefined ? <>
+            <path d={`M${m.x} ${m.y}l${dx} ${dy}`}/>
+            <path transform={`translate(${m.x} ${m.y}) rotate(${Math.atan2(dy,dx)*180/Math.PI})`} d="M0 0L17 -5V5Z"/>
+            <g transform={`translate(${m.end.x} ${m.end.y})`}>
+              <rect x={left} y="-18" width={width} height={lines.length*25+12} rx="7" fill="#f3f9ff"/>
+              {lines.map((s,j)=><text key={j} stroke="none" fontSize="20" x={left+10} y={7+j*25}>{s}</text>)}
+            </g>
+          </> : <>
+            <path fill="none" d={`M${m.x} ${m.y}l${x} ${y}l${dx} ${dy}l${-x} ${-y}`}/>
+            {dx<0?<Dim b={{x:m.x+x,y:m.y+y}} a={{x:m.end.x+x,y:m.end.y+y}}/>:<Dim a={{x:m.x+x,y:m.y+y}} b={{x:m.end.x+x,y:m.end.y+y}}/>}
+          </>}
+          {active("marks",i)&&[m,m.end].map((v,j)=><circle key={j} data-end={j} cx={v.x} cy={v.y} r="12" fill="white" strokeWidth="5"/>)}
+        </g>
+      })}
       {selected && sel!.i >= 4 && (
         <g>
           {[selected, selected.end].map((q, i) => (

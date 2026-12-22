@@ -1,3 +1,4 @@
+import {drawing} from "./reference";
 import {WifiMap,wifiFrame} from "./WifiPlanner";
 import {accessPoints,bandName,coverage,legend,profile} from "./wifi";
 import { validParcel } from "./parcel";
@@ -12,13 +13,17 @@ import { Drawing } from "./Drawing";
 const number = (min = 0, max = 2000) => z.number().min(min).max(max);
 const point = { x: number(0, 1608), y: number(0, 832) };
 const name = z.string().min(1).max(80);
+const group = z.int().positive().optional();
+const anchor = {x:number(-1000,2608),y:number(-1000,1832)};
 const schema = z.object({
+  marks: z.array(z.object({...anchor, end:z.object(anchor), text:z.string().max(120).optional(), offset:number(-300,300), print:z.boolean()})).max(300).optional(),
+  reference:z.object({id:z.string().uuid(),x:number(-50000,50000),y:number(-50000,50000),width:number(1,50000),ratio:number(.01,100),rotation:number(-360,360),opacity:number(0,1),hidden:z.boolean().optional()}).optional(),
   band: z.union([z.literal(2.4),z.literal(5),z.literal(6)]).optional(),
   solar: z.boolean().optional(),
   name,
   clearance: number(20, 200).optional(),
   electrical: z.array(z.object({
-    amps: number(0.01, 999).optional(), phases: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+    group, amps: number(0.01, 999).optional(), phases: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     radio: z.enum(radios).optional(), power: number(1,30).optional(),
     ...point, on: z.boolean().optional(), kind: z.enum(electricalKinds), note: z.string().max(48),
     height: number(0, 500).optional(),
@@ -63,6 +68,7 @@ const schema = z.object({
     .array(
       z.object({
         ...point,
+        surface:z.enum(["Holz","Stoff","Lack","Metall"]).optional(),group, lift:number(0,500).optional(), finish:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
         hood: z.boolean().optional(),
         kind: z.string().refine((k) => Object.hasOwn(catalog, k)),
         w: number(1, 1000),
@@ -97,8 +103,15 @@ const schema = z.object({
     .max(500),
 });
 export async function parse(file: File) {
-  if (file.size > 1000000) throw Error();
-  return validate(JSON.parse(await file.text()));
+  if (file.size > 18000000) throw Error();
+  const raw=JSON.parse(await file.text());
+  const plan=validate(raw);
+  if(plan.reference){
+    if(typeof raw.image!=="string"||!raw.image.startsWith("data:image/jpeg;base64,"))throw Error();
+    plan.reference.id=crypto.randomUUID();
+    await drawing(plan.reference.id,raw.image);
+  }
+  return plan;
 }
 export function validate({ version, plan }: { version: unknown; plan: unknown }) {
   const p = schema.parse(plan);
@@ -115,10 +128,11 @@ export function validate({ version, plan }: { version: unknown; plan: unknown })
   rooms(p);
   return p;
 }
-export function json(p: Plan) {
+export async function json(p: Plan) {
+  const image=p.reference?await drawing(p.reference.id):undefined;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ version: 1, plan: p }, null, 2)], {
+    new Blob([JSON.stringify({ version: 1, plan: p, image }, null, 2)], {
       type: "application/json",
     }),
   );
