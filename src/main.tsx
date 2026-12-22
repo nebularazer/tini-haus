@@ -176,6 +176,7 @@ function OpeningControls({ p, o, wall, change }: { p:Plan;
     : (forward ? acrossWall : acrossWall.reverse());
   const hinge = forward ? alongWall : alongWall.reverse();
   const sliding = o.style === "Schiebetür";
+  const finishLabel = hasBlind(o,p) ? "Rahmenfarbe" : "Türfarbe";
   return <>
     {o.door ? (
       <label className="field">Türart
@@ -201,10 +202,10 @@ function OpeningControls({ p, o, wall, change }: { p:Plan;
       </>
     )}
     {o.door && o.style !== "Durchgang" && <label className="field">
-      {hasBlind(o,p) ? "Rahmenfarbe" : "Türfarbe"}
+      {finishLabel}
       <span className="finishSelect">
         <span aria-hidden="true" style={{backgroundColor:doorColors[doorFinish(o,p)]}}/>
-        <select value={doorFinish(o,p)} onChange={e => change({finish: e.target.value as Opening["finish"]})}>
+        <select aria-label={finishLabel} value={doorFinish(o,p)} onChange={e => change({finish: e.target.value as Opening["finish"]})}>
           {doorFinishes.map(color => <option key={color}>{color}</option>)}
         </select>
       </span>
