@@ -17,7 +17,9 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
   });
   const area = sources.reduce((sum, s) => sum + s.area, 0);
   const local = rooms.map((_, i) => sources.filter(s => s.room === i));
-  const width = Math.ceil(W / 8), height = Math.ceil(H / 8);
+  const cellSize = 8; // cm per texel
+  const center = (i: number) => (i + 0.5) * cellSize;
+  const width = Math.ceil(W / cellSize), height = Math.ceil(H / cellSize);
   const count = width * height;
   const daylight = new Uint8Array(2 * width * height).fill(255);
   const map = new T.DataTexture(daylight, width, height, T.RGFormat);
@@ -28,8 +30,8 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
   // share a continuous field. The roof and exterior stay in outdoor light.
   const cells = new Int16Array(count);
   for (let i = 0; i < count; i++) {
-    const x = T.MathUtils.clamp((i % width) * 8 + 4, 33, W - 33);
-    const y = T.MathUtils.clamp(Math.floor(i / width) * 8 + 4, 33, H - 33);
+    const x = T.MathUtils.clamp(center(i % width), 33, W - 33);
+    const y = T.MathUtils.clamp(center(Math.floor(i / width)), 33, H - 33);
     cells[i] = rooms.findIndex(r => contains(r.poly, { x, y }));
   }
   // A second, room-masked field keeps the cost independent of the number of
@@ -45,11 +47,11 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
       if (room < 0) continue;
       const reach = Math.max(100, pt.height ?? p.height);
       const radius = reach * 1.65;
-      for (let j = Math.max(0, Math.floor((pt.y-radius)/8)); j < Math.min(height, (pt.y+radius)/8); j++)
-        for (let i = Math.max(0, Math.floor((pt.x-radius)/8)); i < Math.min(width, (pt.x+radius)/8); i++) {
+      for (let j = Math.max(0, Math.floor((pt.y-radius)/cellSize)); j < Math.min(height, (pt.y+radius)/cellSize); j++)
+        for (let i = Math.max(0, Math.floor((pt.x-radius)/cellSize)); i < Math.min(width, (pt.x+radius)/cellSize); i++) {
           const k = j * width + i;
           if (cells[k] !== room) continue;
-          const d2 = ((i*8+4-pt.x)**2 + (j*8+4-pt.y)**2) / (radius*radius);
+          const d2 = ((center(i)-pt.x)**2 + (center(j)-pt.y)**2) / (radius*radius);
           glow[k] = Math.min(255, glow[k] + 175 * Math.max(0, 1-d2)**3);
         }
     }
@@ -60,16 +62,32 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
   scene.traverse(obj => {
     if (!(obj instanceof T.Mesh) || !(obj.material instanceof T.MeshStandardMaterial) ||
         obj.material.transparent) return;
+    const doorPlane: T.Vector4 | undefined = obj.userData.doorPlane;
+    if (doorPlane) obj.material.defines = { ...obj.material.defines, CLOSED_DOOR: 1 };
     obj.material.onBeforeCompile = shader => {
+      if (doorPlane) shader.uniforms.doorPlane = { value: doorPlane };
       shader.uniforms.quick = quickEnabled;
       shader.uniforms.roomLight = { value: map };
       shader.uniforms.lampLight = { value: lampMap };
-      shader.vertexShader = "varying vec3 housePosition;\n" + shader.vertexShader.replace(
+      shader.vertexShader = `varying vec3 housePosition;
+        #ifdef CLOSED_DOOR
+          uniform vec4 doorPlane;
+        #endif
+      ` + shader.vertexShader.replace(
         "#include <project_vertex>", `#include <project_vertex>
-        housePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+        housePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #ifdef CLOSED_DOOR
+          // A closed leaf and its hardware lie in the wall's unlit cells.
+          // Sample one cell past the visible wall face, without blending
+          // light through the door from the room on the opposite side.
+          vec2 axis = doorPlane.xy;
+          float sideSign = sign(dot(cameraPosition.xz, axis) - doorPlane.z);
+          float offset = doorPlane.z + sideSign * (doorPlane.w + ${cellSize.toFixed(1)});
+          housePosition.xz += axis * (offset - dot(housePosition.xz, axis));
+        #endif`);
       shader.fragmentShader = "varying vec3 housePosition; uniform sampler2D roomLight, lampLight; uniform bool quick;\n" +
         shader.fragmentShader.replace("#include <opaque_fragment>", `
-          vec2 floorUV = housePosition.xz / vec2(${W.toFixed(4)}, ${H.toFixed(4)});
+          vec2 floorUV = housePosition.xz / vec2(${(width*cellSize).toFixed(1)}, ${(height*cellSize).toFixed(1)});
           vec2 margin = min(housePosition.xz, vec2(${W.toFixed(4)}, ${H.toFixed(4)}) - housePosition.xz);
           if (housePosition.y >= 0.0 && housePosition.y < float(${p.height + 2.0}) && min(margin.x, margin.y) > 0.0) {
             // The recess and inside face of a shutter receive room light.
@@ -110,7 +128,7 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene) {
     const house = sources.reduce((sum, s, j) => sum + s.area * transmission[j], 0) / area;
     const light = new Map(sources.map((s, j) => [s, transmission[j]]));
     for (let i = 0; i < count; i++) {
-      const x = (i % width) * 8 + 4, y = Math.floor(i / width) * 8 + 4;
+      const x = center(i % width), y = center(Math.floor(i / width));
       let total = 0, passed = 0;
       for (const s of local[cells[i]] ?? []) {
         const weight = s.area / (180 ** 2 + (x - s.x) ** 2 + (y - s.y) ** 2);

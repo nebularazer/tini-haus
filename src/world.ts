@@ -328,7 +328,12 @@ export function world(
               }
             }
           }
-          addLeaves(pose, batch);
+          const mesh = addLeaves(pose, batch);
+          if (o.door && pose === shut) {
+            // In plan coordinates the wall plane is dot(normal, point) = offset.
+            const nx = -Math.sin(angle(v)), nz = Math.cos(angle(v));
+            mesh.userData.doorPlane = new T.Vector4(nx, nz, nx*v.x + nz*v.y, v.t/2);
+          }
         }
         transform = wallFrame;
         batch = parts;
@@ -924,6 +929,7 @@ export function world(
       new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide }));
     leaves.castShadow = leaves.receiveShadow = true;
     group.add(leaves);
+    return leaves;
   }
   const openDoors = new Set<number>();
   function setWindows(openings: Plan["openings"], mode: string, allOpen: boolean, exceptions: Set<number>) {

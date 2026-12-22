@@ -424,6 +424,32 @@ try {
   await quickLight.click();
   assert.equal(await quickLight.getAttribute("aria-pressed"), "false");
   await quickLight.click();
+  // The bedroom viewpoint looks straight at its oak door. With all blinds
+  // down, switching on ceiling lights must brighten the closed leaf itself.
+  const doors=page.getByRole("button",{name:"Türen",exact:true});
+  if(await doors.getAttribute("aria-pressed")==="true")await doors.click();
+  await page.getByLabel("Standort",{exact:true}).selectOption({label:"Schlafzimmer"});
+  async function doorBrightness(){
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const box=await page.locator(".scene canvas").boundingBox();
+    const clip={x:box.x+box.width/2-8,y:box.y+box.height/2-8,width:16,height:16};
+    const png=await page.screenshot({clip,timeout:20000});
+    return page.evaluate(async data=>{
+      const image=new Image();
+      image.src="data:image/png;base64,"+data;
+      await image.decode();
+      const ctx=document.createElement("canvas").getContext("2d");
+      ctx.drawImage(image,0,0,1,1);
+      const [r,g,b]=ctx.getImageData(0,0,1,1).data;
+      return (r+g+b)/3;
+    },png.toString("base64"));
+  }
+  const darkDoor=await doorBrightness();
+  await lighting.click();
+  const litDoor=await doorBrightness();
+  console.log("Closed door, ceiling lights off/on",darkDoor,litDoor);
+  assert.ok(litDoor>darkDoor+20);
+  await lighting.click();
   await click("Alle öffnen");
   assert.ok((await plans())[1].openings.every(o => !o.blindClosed));
   await page.getByLabel("Standort", { exact: true }).selectOption("deck");
