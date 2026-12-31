@@ -229,6 +229,10 @@ async function checkPlanner(browser) {
   assert.equal((await plans())[0].annexes[0].building.openings[0].style,"Rolltor");
   assert.deepEqual((await plans())[0].openings,base.openings);
   await page.getByTitle("Rückgängig").click();
+  await click("WLAN-Planung");
+  await page.locator(".radioMap").getByRole("button",{name:"Garten",exact:true}).click();
+  assert.ok(await page.locator(".radioMap polygon").count()>=3);
+  await page.locator(".radioMenu").getByTitle("Zurück",{exact:true}).click();
   // Garage and shed lights both have local ID 1. Only linked devices should change.
   await page.mouse.click(...await pt(384,415));
   await page.locator(".targets label").filter({hasText:"Schuppen · Deckenleuchte"}).first().click();

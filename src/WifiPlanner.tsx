@@ -91,7 +91,6 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
   }
   return <div className="radioPlan mapWorkspace">
       <div className="radioMap">
-        {!!p.peers?.length&&<p>Funkabdeckung mit allen Gebäuden und {network(p).length} Access Points. Geräte im jeweiligen Gebäude bearbeiten.</p>}
         <div className="radioBar">{bands.map(b=><button key={b} className={band===b?"active":""} onClick={()=>set({...p,band:b})}>{bandName(b)}</button>)}
           <button className={garden?"active":""} onClick={()=>plot(!garden)}>Garten</button></div>
         <svg viewBox={`${f.x} ${f.y} ${f.w} ${f.h}`} onPointerDown={pointer} onPointerMove={pointer} onLostPointerCapture={()=>drag.current=null}
@@ -125,7 +124,6 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
         <select aria-label="Wandmaterial" value={material(p,wall)} onChange={e=>set({...p,walls:p.walls.map((w,i)=>wall===i?{...w,material:e.target.value as typeof w.material}:w)})}>{materials.map(m=><option key={m}>{m}</option>)}</select>
         <h3>Automatische Platzierung</h3>
         <p>Ersetzt die APs in der Vorschau durch Decken-APs. Haus und Terrasse werden berücksichtigt.</p>
-        {!!p.peers?.length&&<p>Funkabdeckung mit allen Gebäuden und {network(p).length} Access Points. Geräte im jeweiligen Gebäude bearbeiten.</p>}
         <div className="radioBar">{[1,2,3].map(n=><button key={n} className={n===count?"active":""} onClick={()=>number(n)}>{n} AP</button>)}</div>
         <button className="list" disabled={other.length+count>500} onClick={()=>{
           const next=suggest(p,count);
