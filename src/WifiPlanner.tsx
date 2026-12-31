@@ -1,3 +1,6 @@
+import {network} from "./wifi";
+import {houseRing} from "./annex";
+import {housePoint as localPoint} from "./parcel";
 import {inside} from "./outline";
 import {slab} from "./slab";
 import {useMemo,useRef,useState,type PointerEvent} from "react";
@@ -41,6 +44,8 @@ export function WifiMap({p,rs,garden=false,active=-1,wall}:{p:Plan;rs:Room[];gar
       overlay={<image x={f.x} y={f.y} width={f.w} height={f.h} preserveAspectRatio="none" opacity=".8" href={image} pointerEvents="none"/>}/>
     {wall!==undefined && <line pointerEvents="none" x1={p.walls[wall].x} x2={p.walls[wall].end.x}
       y1={p.walls[wall].y} y2={p.walls[wall].end.y} stroke="#244bd1" strokeWidth="9" strokeDasharray="17 6"/>}
+    {garden&&p.peers?.map((b,i)=><polygon key={i} points={houseRing(b).map(q=>localPoint(p,q)).map(q=>q.x+","+q.y).join(" ")} stroke="#294c42" strokeWidth="9" fill="none"/>)}
+    {garden&&network(p).map((pt,i)=>i>=accessPoints(p).length&&<text key={i} x={pt.x} y={pt.y} fontSize="36" stroke="white" strokeWidth="8" paintOrder="stroke">AP {i+1}</text>)}
     {garden && <polygon points={f.outline.map(q=>q.x+","+q.y).join(" ")} fill="none" stroke="#173c34" strokeWidth="6" strokeDasharray="22 10"/>}
     {rs.map((r,i)=><text key={i} x={r.x} y={r.y+(accessPoints(p).some(q=>Math.abs(q.x-r.x)<95&&Math.abs(q.y-r.y)<radius*1.35)?radius*1.85:0)} fontSize={garden?33:25} fontWeight="600" textAnchor="middle" fill="#16342b" stroke="#ffffffa8" strokeWidth="6" paintOrder="stroke">{r.name}</text>)}
     {accessPoints(p).map((pt,i)=><g key={i} transform={`translate(${pt.x} ${pt.y})`} data-ap={i} style={{cursor:"grab"}}>
@@ -86,6 +91,7 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
   }
   return <div className="radioPlan mapWorkspace">
       <div className="radioMap">
+        {!!p.peers?.length&&<p>Funkabdeckung mit allen Gebäuden und {network(p).length} Access Points. Geräte im jeweiligen Gebäude bearbeiten.</p>}
         <div className="radioBar">{bands.map(b=><button key={b} className={band===b?"active":""} onClick={()=>set({...p,band:b})}>{bandName(b)}</button>)}
           <button className={garden?"active":""} onClick={()=>plot(!garden)}>Garten</button></div>
         <svg viewBox={`${f.x} ${f.y} ${f.w} ${f.h}`} onPointerDown={pointer} onPointerMove={pointer} onLostPointerCapture={()=>drag.current=null}
@@ -93,12 +99,13 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
           <WifiMap p={p} rs={rs} garden={garden} active={selected} wall={wall}/>
         </svg>
         <div className="radioLegend">dBm{legend.map(([db,c,name])=><span key={name}><i style={{background:c}}/>{name} {isFinite(db)?'≥ '+db:'< −85'}</span>)}</div>
-        <output>{placing?"Zum Platzieren ins Haus tippen":sample ? sample.index<0?"Kein Signal":`AP ${sample.index+1} · ${profile(points[sample.index])} · ${Math.round(sample.db)} dBm`:"Messpunkt antippen oder Access Point verschieben"}</output>
+        <output>{placing?"Zum Platzieren ins Haus tippen":sample ? sample.index<0?"Kein Signal":`AP ${sample.index+1} · ${profile(network(p)[sample.index])} · ${Math.round(sample.db)} dBm`:"Messpunkt antippen oder Access Point verschieben"}</output>
       </div>
       <aside className="radioMenu">
         <SidebarHeading title="WLAN-Planung" back={close}/>
         <strong>{percent} % Abdeckung im Haus</strong>
         <p>Schätzung ab −67 dBm in 1,20 m Höhe. Störungen und Nachbarn sind nicht berücksichtigt.</p>
+        {!!p.peers?.length&&<p>Funkabdeckung mit allen Gebäuden und {network(p).length} Access Points. Geräte im jeweiligen Gebäude bearbeiten.</p>}
         <div className="radioBar">{points.map((q,i)=><button key={i} className={i===selected?"active":""} onClick={()=>{pick(i);place(false)}}>AP {i+1}</button>)}
           <button aria-label="Access Point hinzufügen" disabled={(p.electrical?.length??0)>=500} onClick={()=>place(!placing)}>{placing?<X/>:<Plus/>}</button></div>
         {pt && <>
@@ -118,6 +125,7 @@ export function WifiPlanner({plan,rs,save,close}:{plan:Plan;rs:Room[];save:(p:Pl
         <select aria-label="Wandmaterial" value={material(p,wall)} onChange={e=>set({...p,walls:p.walls.map((w,i)=>wall===i?{...w,material:e.target.value as typeof w.material}:w)})}>{materials.map(m=><option key={m}>{m}</option>)}</select>
         <h3>Automatische Platzierung</h3>
         <p>Ersetzt die APs in der Vorschau durch Decken-APs. Haus und Terrasse werden berücksichtigt.</p>
+        {!!p.peers?.length&&<p>Funkabdeckung mit allen Gebäuden und {network(p).length} Access Points. Geräte im jeweiligen Gebäude bearbeiten.</p>}
         <div className="radioBar">{[1,2,3].map(n=><button key={n} className={n===count?"active":""} onClick={()=>number(n)}>{n} AP</button>)}</div>
         <button className="list" disabled={other.length+count>500} onClick={()=>{
           const next=suggest(p,count);

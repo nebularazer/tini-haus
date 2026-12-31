@@ -1,5 +1,5 @@
 import clip,{type Pair} from "polygon-clipping";
-import {clamp,dist,fmt,type Plan,type Point} from "./model";
+import {isGate,project,clamp,dist,fmt,type Plan,type Point} from "./model";
 import {rectangle} from "./outline";
 import {areaOf,parcel,housePoint} from "./parcel";
 import {slab} from "./slab";
@@ -7,7 +7,7 @@ import {deckFor,deckRect,unitPosition} from "./deck";
 
 // Metres on the plot, clockwise from a gate facing the bottom of the map.
 export type Annex=Point & {
-  kind:"Garage"|"Carport"|"Schuppen"; width:number; depth:number;
+  building?:Plan; kind:"Garage"|"Carport"|"Schuppen"; width:number; depth:number;
   storage:number; height:number; turn:number; gate:number; right:boolean;
 };
 export function rotatePoint(q:Point,degrees:number){
@@ -23,8 +23,9 @@ export function houseRing(p:Plan){
   const {W,H}=slab(p);
   return (p.outline??rectangle(W,H)).map(q=>sitePoint(p,q));
 }
-export function corners(b:Pick<Annex,"x"|"y"|"width"|"depth"|"turn">){
-  return rectangle(b.width,b.depth).map(pt=>{
+export function corners(b:Pick<Annex,"x"|"y"|"width"|"depth"|"turn"|"building">){
+  const child=b.building;
+  return (child?.outline?.map(q=>({x:q.x/100,y:q.y/100}))??rectangle(b.width,b.depth)).map(pt=>{
     const d=rotatePoint({x:pt.x-b.width/2,y:pt.y-b.depth/2},b.turn);
     return {x:b.x+d.x,y:b.y+d.y};
   });
@@ -106,16 +107,20 @@ export function frontage(points:Point[]){
 // Project both gate edges onto the street in the building's local axes.
 // A bend or an obstructed route needs a separate driveway design.
 export function driveway(p:Plan,b:Annex){
-  if(b.kind==="Schuppen")return [];
+  const child=b.building;
+  const gate=child?.openings.find(o=>o.wall===2&&isGate(o));
+  if(child?child.outline||(!gate&&!child.walls[2].open):b.kind==="Schuppen")return [];
   const plot=parcel(p),road=frontage(plot);
   const a=relative(road.a,b),z=relative(road.b,b);
-  const half=b.kind==="Garage"?b.gate/2:b.width/2-.16;
+  const shift=gate?gate.at/100-b.width/2:0;
+  a.x-=shift;z.x-=shift;
+  const half=gate?gate.w/200:!child&&b.kind==="Garage"?b.gate/2:b.width/2-.16;
   if(z.x-a.x<.01||a.x>-half||z.x<half)return [];
   const front=b.depth/2;
   const end=(x:number)=>a.y+(x-a.x)*(z.y-a.y)/(z.x-a.x);
   if(Math.min(end(-half),end(half))<front)return [];
   const ring=[[-half,front],[half,front],[half,end(half)],[-half,end(-half)]].map(([x,y])=>{
-    const v=rotatePoint({x,y},b.turn);
+    const v=rotatePoint({x:x+shift,y},b.turn);
     return {x:v.x+b.x,y:v.y+b.y};
   });
   const excess=clip.difference(toRing(ring),toRing(plot));
@@ -130,19 +135,15 @@ export function relative(q:Point,pose:Point & {turn:number}){
   return rotatePoint({x:q.x-pose.x,y:q.y-pose.y},-pose.turn);
 }
 
-// Door and collision geometry use the same local axes as the site drawing.
-export function layout(b:Annex){
-  const half=b.width/2,front=b.depth/2,rear=-front,split=rear+b.storage;
-  const sideDoors=b.kind==="Carport"?[]:b.kind==="Schuppen"?[0]:
-    [split+1,...(b.storage?[rear+b.storage/2]:[])];
-  return {half,front,rear,split,sideDoors,side:b.right?1:-1};
-}
 export function blocks(b:Annex,q:Point,open:boolean){
-  const {half,front,rear,split,sideDoors,side}=layout(b),x=q.x/100,y=q.y/100;
-  const edge=half-Math.abs(x),end=front-Math.abs(y);
-  if(edge<-.13||end<-.13)return false;
-  if(b.kind==="Carport")return edge<.3&&end<.3;
-  if(edge<.28&&!(open&&x*side>0&&sideDoors.some(d=>Math.abs(d-y)<.32)))return true;
-  if(y<rear+.28||b.storage&&Math.abs(y-split)<.21)return true;
-  return y>front-.28&&!(open&&b.kind==="Garage"&&Math.abs(x)<b.gate/2-.13);
+  if(b.building){
+    const c=b.building,pt={x:q.x+b.width*50,y:q.y+b.depth*50};
+    return c.walls.some((w,i)=>{
+      if(w.zone)return false;
+      if(w.open)return Math.min(dist(pt,w),dist(pt,w.end))<20;
+      const hit=project(w,pt);
+      return hit.d<w.t/2+13&&!c.openings.some(o=>o.wall===i&&o.door&&(open||o.style==="Durchgang")&&Math.abs(hit.at-o.at)<o.w/2-13);
+    });
+  }
+  return false;
 }

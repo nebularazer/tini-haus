@@ -1,3 +1,5 @@
+import {vehicles,isGate} from "./model";
+import {Clearance} from "./Clearance";
 import {targets} from "./connections";
 import {deviceLayer} from "./Layers";
 import {inner,rectangle} from "./outline";
@@ -86,7 +88,7 @@ export function Drawing({
   p,
   rs,
   sel,
-  dims = true,
+  labelAngle=0,dims = true,
   inside = false,
   electric = false, deviceFilter, lamps=electric, doors=true,
   zoom = 1, overview = false,
@@ -100,7 +102,7 @@ export function Drawing({
   p: Plan;
   rs: Room[];
   sel?: Sel;
-  dims?: boolean;
+  labelAngle?:number; dims?: boolean;
   inside?: boolean;
   deviceFilter?:(pt:Electrical)=>boolean;
   electric?: boolean; lamps?:boolean; doors?:boolean;
@@ -128,18 +130,18 @@ export function Drawing({
       <defs>
         {[...colors, "#dfbe95"].map((c, i) => (
           <pattern
-            id={i === 7 ? "wood" : "floor" + i}
+            id={i === colors.length ? "wood" : "floor" + i}
             key={i}
-            width={i < 3 ? 360 : i === 7 ? 90 : 60}
+            width={i < 3 ? 360 : i === colors.length ? 90 : 60}
             height={i < 3 ? 72 : 60}
             patternUnits="userSpaceOnUse"
           >
             <rect width="100%" height="100%" fill={c} />
-            {i < 3 || i === 7 ? (
-              Array.from({ length: i === 7 ? 6 : 4 }, (_, j) => (
+            {i < 3 || i === colors.length ? (
+              Array.from({ length: i === colors.length ? 6 : 4 }, (_, j) => (
                 <g
                   key={j}
-                  transform={"translate(0 " + j * (i === 7 ? 10 : 18) + ")"}
+                  transform={"translate(0 " + j * (i === colors.length ? 10 : 18) + ")"}
                 >
                   <rect
                     width="360"
@@ -201,7 +203,7 @@ export function Drawing({
         <text transform={`rotate(${unit.side % 2 ? -90 : 0})`} y="6" textAnchor="middle" fill="#253b36" fontSize="18" fontWeight="bold">WP</text>
       </g>}
       <polygon points={(p.outline??rectangle(W,H)).map(q=>q.x+","+q.y).join(" ")}
-        fill={p.outline?"#393d39":"#ede7dd"}
+        fill={p.outline&&!p.walls.some(w=>w.open)?"#393d39":"#ede7dd"}
         style={print ? {} : { filter: "drop-shadow(3px 9px 10px #35251323)" }}
       />
       {rs.map((r, i) => (
@@ -231,7 +233,7 @@ export function Drawing({
                 y={-f.d / 2}
                 width={f.w}
                 height={f.d}
-                fill={f.finish??"transparent"} fillOpacity=".53"
+                fill={vehicles[f.kind]?"transparent":f.finish??"transparent"} fillOpacity=".53"
                 stroke={active("items", i) ? green : "none"}
                 strokeWidth="5"
               />
@@ -239,9 +241,11 @@ export function Drawing({
           ))}
         </g>
       )}
+      {furn&&p.items.map((f,i)=>vehicles[f.kind]&&(f.clearance||active("items",i))&&<Clearance key={i} f={f} p={p}/>)}
       {overlay}
       {p.outline?.map((q,i)=>{
         const j=(i+1)%p.outline!.length;
+        if(p.walls[i].open)return null;
         return <polygon key={i} data-hit={"walls "+i} points={[q,p.outline![j],rim![j],rim![i]].map(v=>v.x+","+v.y).join(" ")}
           fill={active("walls",i)?green:"#393d39"}/>;
       })}
@@ -251,13 +255,14 @@ export function Drawing({
           data-hit={"walls " + i}
           transform={`translate(${v.x} ${v.y}) rotate(${(angle(v) * 180) / Math.PI})`}
         >
-          {(!p.outline||i>=p.outline.length)&&<path
+          {(v.open||!p.outline||i>=p.outline.length)&&<path
             d={"M0 0H" + len(v)}
             stroke={active("walls", i) ? green : v.zone ? "#807057" : "#393d39"}
-            strokeWidth={v.zone ? 2 : v.t}
+            strokeWidth={v.zone||v.open ? 2 : v.t}
             strokeLinecap={i >= exteriorCount(p) && !v.zone ? "square" : "butt"}
-            strokeDasharray={v.zone ? "7 6" : undefined}
+            strokeDasharray={v.zone||v.open ? "7 6" : undefined}
           />}
+          {v.open&&[0,len(v)-v.t].map((x,j)=><rect key={j} x={x} y={-v.t/2} width={v.t} height={v.t} fill="#393d39"/>)}
           <path
             d={"M0 0H" + len(v)}
             stroke="transparent"
@@ -287,13 +292,13 @@ export function Drawing({
             />
             {hasBlind(o,p) && o.blindClosed && <path d={`M0 ${(!p.outline && (wall === 2 || wall === 3) ? 1 : -1) * (flip ? -1 : 1) * (t/2+2)}H${w}`} strokeWidth="7" stroke="#394a55"
               strokeDasharray={o.blind === "ZIP-Screen" ? "8 4" : undefined}/>}
-            {(door&&!doors)||style === "Durchgang" ? null : style === "Schiebetür" ? (
+            {(door&&!doors)||style === "Durchgang" ? null : isGate(o)&&style!=="Flügeltor"? <g fill={doorColors[doorFinish(o,p)]}><rect y={-4} width={w} height="8"/><path d={`M0 10h${w}M${w/2-12} 28l12 -12 12 12`} fill="none"/></g> : style === "Schiebetür" ? (
               <g transform={hingeRight ? `translate(${w} 0) scale(-1 1)` : undefined}>
                 <rect y={t / 2 + 2} width={w} height={5} fill={doorColors[doorFinish(o,p)]}/>
                 <path d={`M${w} ${t / 2 + 4}h${w}m-8 -5l8 5-8 5`} fill="none" />
               </g>
             ) : door ? (
-              (style === "Doppeltür" ? [false, true] : [hingeRight]).map((right, j) => (
+              (doubleLeaf(o) ? [false, true] : [hingeRight]).map((right, j) => (
                 <g key={j} transform={right ? `translate(${w} 0) scale(-1 1)` : undefined}>
                   <path
                     d={`M0 ${t / 2 + leaf}a${leaf} ${leaf} 0 0 0 ${leaf} ${-leaf}`}
@@ -326,7 +331,7 @@ export function Drawing({
         const size=inside || (dims && selected) ? roomSize(r) : undefined;
         const base=!names ? 1 : r.name==="Garderobe" ? .57 : r.area<3 ? .84 : 1;
         const scale=names&&!size&&labelScale>1?roomLabelScale(r,base,labelScale):base;
-        return <g key={i} transform={`translate(${r.x} ${r.y}) scale(${scale})`}
+        return <g key={i} transform={`translate(${r.x} ${r.y}) rotate(${labelAngle}) scale(${scale})`}
           data-hit={names?"rooms "+i:undefined} pointerEvents={names?undefined:"none"}>
           <AreaLabel name={r.name} area={r.area} names={names} size={size} selected={selected}/>
         </g>;
@@ -382,7 +387,7 @@ export function Drawing({
       {electric&&sel?.type==="electrical"&&!sel.members&&(()=>{
         const source=p.electrical?.[sel.i];
         if(!source?.links)return null;
-        return targets(p).filter(t=>source.links!.some(l=>l.target===t.uid)).map(t=>
+        return targets(p).filter(t=>!t.building&&source.links!.some(l=>!l.building&&l.target===t.uid)).map(t=>
           <g key={t.uid} pointerEvents="none" stroke="#14634c" fill="none" strokeWidth="2.5">
             <line x1={source.x} y1={source.y} x2={t.x} y2={t.y} strokeDasharray="7 6"/>
             <circle cx={t.x} cy={t.y} r="18"/>

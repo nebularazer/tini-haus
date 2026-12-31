@@ -46,7 +46,12 @@ function deviceGeometry(pt: Electrical, ceiling: number) {
     parts.push(g);
   }
 
-  if (pt.kind === "Deckenleuchte") {
+  if(pt.kind==="Wallbox"){
+    add(rounded(34,46,6),0,13,"#39464e",1);
+    add(rounded(31,43,5),13,14,"#dbe1de");
+    add(rounded(18,3,1),14,15,"#479771");
+    add(circle(5,0,-10),14,16,"#263039");
+  } else if (pt.kind === "Deckenleuchte") {
     add(circle(10), 0, 2, metal, .2, 24);
     add(circle(9.6), 2, 4, white, .4, 24);
   } else if (pt.kind === "WLAN-Access-Point") {

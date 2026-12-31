@@ -51,7 +51,7 @@ export function furnitureFace(v:Wall,f:Item){
 export function nearestFace(p:Plan,f:Item){
   const candidates=p.walls.flatMap((v,i)=>{
     const face=furnitureFace(v,f);
-    return v.zone||face.at<0||face.at>len(v)||face.gap< -Math.max(v.t/2,10)?[]:[{...face,i}];
+    return v.open||v.zone||face.at<0||face.at>len(v)||face.gap< -Math.max(v.t/2,10)?[]:[{...face,i}];
   });
   return candidates.sort((a,b)=>Math.abs(a.gap)-Math.abs(b.gap))[0];
 }

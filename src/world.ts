@@ -1,5 +1,7 @@
 import {annexPose,driveway,frontage,relative,walkway} from "./annex";
-import {annex3d} from "./annex3d";
+import {vehicles,isGate} from "./model";
+import {rectangle} from "./outline";
+import clip,{type Pair} from "polygon-clipping";
 import {slab} from "./slab";
 import { basin } from "./basin";
 import { parcel, housePoint } from "./parcel";
@@ -15,10 +17,11 @@ export function world(
   rooms: Room[],
   walk: boolean,
   site: boolean,
-  roof: boolean,
+  roof: boolean,nested=false,
 ) {
 
   const {W,H}=slab(p);
+  roof=roof&&p.roof!=="Ohne Dach";
   const scene = new T.Scene();
   scene.background = new T.Color(walk || site ? "#c5deea" : "#e9ede6");
   scene.fog = new T.FogExp2(scene.background, walk ? 0.0002 : 0.000032);
@@ -157,8 +160,8 @@ export function world(
       const c = canvas.getContext("2d")!;
       c.fillStyle = colors[f];
       c.fillRect(0, 0, 1024, 1024);
-      if (f < 5) {
-        const step = f < 3 ? 64 : 256;
+      if (f < 5||f===9||f===10) {
+        const step = f < 3 ? 64 : f===10?128:256;
         for (let y = 0; y < 1024; y += step)
           for (
             let x = f < 3 ? -((y / 64) * 201) % 512 : 0;
@@ -206,6 +209,10 @@ export function world(
   p.walls.forEach((v, i) => {
     if (v.zone) return;
     origin(v.x, v.y, angle(v));
+    if(v.open){
+      for(const x of [v.t/2,len(v)-v.t/2])box(x,0,0,v.t,p.height,v.t,"#525957");
+      return;
+    }
     const wall = (a: number, b: number, y = 0, h = p.height) => {
       if(p.outline&&i<p.outline.length){
         if(b<=a||h<=0)return;
@@ -249,6 +256,22 @@ export function world(
       const outward = flipped(o,p) ? -1 : 1;
       leaves.set(index, { open, shut, tilt, outward: outward === exterior, blind });
       scene.add(open, shut, tilt);
+      if(isGate(o)&&o.style!=="Flügeltor"){
+        batch=[];
+        const n=o.style==="Rolltor"?Math.ceil(o.h/9):o.style==="Sektionaltor"?5:1;
+        const segment=(o.h-4)/n;
+        for(let j=0;j<n;j++)box(o.at,j*segment,0,o.w-8,segment-.7,5,finish,1);
+        box(o.at,95,exterior*3,20,4,4,"#202529");
+        const gate=addLeaves(shut,batch);
+        gate.userData.handle=index;
+        batch=[];
+        if(o.style==="Rolltor")box(o.at,o.h-11,-exterior*12,o.w,17,22,finish,4);
+        else for(let j=0;j<n;j++)box(o.at,o.h-7,-exterior*((j+.5)*segment-(n===1?o.h*.26:0)),o.w-8,5,segment-.7,finish,1);
+        addLeaves(open,batch).userData.handle=index;
+        batch=parts;
+        start=u;
+        continue;
+      }
       if (blind) {
         scene.add(blind.group);
         for (const x of [l + 1.6, u - 1.6]) box(x, o.s, z, 3.2, o.h, 3, o.door ? finish : "#545d60");
@@ -378,6 +401,24 @@ export function world(
         for (const z of [-1, 1])
           box(x * w * inset, 0.6, z * d * inset, 5, top, 5, dark);
     };
+    if(vehicles[k]){
+      const tall=["SUV","Van","Kombi"].includes(k),paint=finish??"#7894a4";
+      finish=undefined;
+      const wheel=Math.min(w*.18,h*.22);
+      box(0,h*.12,0,w,h*.48,d,paint,Math.min(w,d)*.15);
+      box(0,h*.48,d*.055,w*.9,h*.49,d*(tall?.72:.62),"#354853",wheel*.8);
+      box(0,h*.91,d*.075,w*.79,h*.09,d*(tall?.58:.46),paint,wheel*.24);
+      for(const a of [-1,1]){
+        for(const z of [-1,1]){
+          add(new T.CylinderGeometry(wheel,wheel,w*.12,24).rotateZ(Math.PI/2),"#22272a",a*w*.45,wheel,z*d*.316);
+          add(new T.CylinderGeometry(wheel*.61,wheel*.61,w*.13,16).rotateZ(Math.PI/2),"#c9cecd",a*w*.45,wheel,z*d*.316);
+          box(a*w*.29,h*.36,z*d*.49,w*.21,h*.1,d*.028,z===1?"#b64032":"#fff7dd",3);
+        }
+        box(a*(w/2+4),h*.58,-d*.18,16,10,14,paint,4);
+        box(a*w*.445,h*.52,d*.04,w*.015,h*.36,8,paint);
+      }
+      continue;
+    }
     switch (k) {
       case "Platzhalter":box(0,0,0,w,h,d,"#c6cfc6");break;
       case "Liege":
@@ -655,7 +696,7 @@ export function world(
   const solar = new T.Group();
   solar.visible = !!p.solar;
   scene.add(solar);
-  if (!roof) {
+  if (!roof&&p.roof!=="Ohne Dach") {
     // The cutaway hides the roof from the viewer, but the eaves still block sun.
     const cover = new T.Mesh(p.outline?prism(p.outline,8):new T.BoxGeometry(W+110, 8, H+110),
       new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, side: T.DoubleSide }));
@@ -665,9 +706,22 @@ export function world(
     cover.raycast = () => {};
     scene.add(cover);
   }
-  if(roof&&p.outline){
-    add(prism(p.outline,8),white,0,p.height+1,0);
-    add(prism(p.outline,12),"#353c42",0,p.height+9,0);
+  if(roof&&(p.outline||(p.roof&&p.roof!=="Walmdach"))){
+    const ring=p.outline??rectangle(W,H);
+    const cross=W<=H;
+    const rise=(x:number,z:number)=>p.roof==="Pultdach"?(1-z/H)*Math.min(125,H*.16):
+      p.roof==="Satteldach"?Math.min(cross?x:z,cross?W-x:H-z)*.42:0;
+    const halves=[0,1].flatMap(i=>{
+      if(p.roof!=="Satteldach")return i?[]:[ring];
+      const bounds=rectangle(cross?W/2:W,cross?H:H/2).map((q):Pair=>[q.x+(cross?i*W/2:0),q.y+(cross?0:i*H/2)]);
+      return clip.intersection([ring.map((q):Pair=>[q.x,q.y])],[bounds]).map(poly=>poly[0].map(([x,y])=>({x,y})));
+    });
+    for(const half of halves)for(const panel of [false,true]){
+      const geo=prism(half,12),pos=geo.attributes.position;
+      for(let j=0;j<pos.count;j++)if(panel||pos.getY(j)>5)pos.setY(j,pos.getY(j)+rise(pos.getX(j),pos.getZ(j)));
+      geo.computeVertexNormals();
+      add(geo,panel?"#39444b":white,0,p.height+(panel?12:0),0);
+    }
   }else if (roof) {
     // Equal pitches on all four sides. Dimensions are illustrative, in cm.
     const overhang = 55;
@@ -834,8 +888,7 @@ export function world(
     }
     origin();
   }
-  const annexPanels:T.BufferGeometry[]=[];
-  if (site || walk) {
+  if (!nested&&(site || walk)) {
     const outline = parcel(p);
     const local = outline.map(q=>housePoint(p,q));
     const lawn = new T.Shape(local.map(q=>new T.Vector2(q.x,-q.y)));
@@ -847,19 +900,13 @@ export function world(
     box(0,-28,340,100000,10,650,"#989993");
     for(let i=-16;i<=16;i++) box(i*560,-18,340,240,1,10,"#eee9df");
     const structures=(p.annexes??[]).map(b=>({b,pose:annexPose(p,b)}));
-    for(const {b,pose} of structures){
+    for(const {b} of structures){
       const apron=driveway(p,b).map(q=>housePoint(p,q));
       if(apron.length){
         origin();
         const shape=new T.Shape(apron.map(q=>new T.Vector2(q.x,-q.y)));
         add(new T.ShapeGeometry(shape).rotateX(-Math.PI/2),"#c9c6bb",0,-15.5,0);
       }
-      origin(pose.x,pose.y,pose.turn*Math.PI/180);
-      annex3d(b,roof,box,(...args)=>{
-        batch=annexPanels;
-        box(...args);
-        batch=parts;
-      });
     }
     origin();
     // Walkway from the garden past the main entrance to the frontage.
@@ -921,7 +968,7 @@ export function world(
         }
       }
     });
-  } else box(W / 2, -34, H / 2, 18000, 11, 18000, "#e2e7df");
+  } else if(!nested)box(W / 2, -34, H / 2, 18000, 11, 18000, "#e2e7df");
   // Track face ranges so picking works without one draw call per piece.
   function addBatch(parts:T.BufferGeometry[],params:T.MeshStandardMaterialParameters,parent:T.Object3D){
     const mesh=new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,...params}));
@@ -962,11 +1009,11 @@ export function world(
     group.add(leaves);
     return leaves;
   }
-  const panels=annexPanels.length?addLeaves(scene,annexPanels):null;
+
   const openDoors = new Set<number>();
   function setWindows(openings: Plan["openings"], mode: string, allOpen: boolean, exceptions: Set<number>, showDoors:boolean) {
     openDoors.clear();
-    if(panels)panels.visible=showDoors&&!allOpen;
+
     for (const [index, { open, shut, tilt, outward, blind }] of leaves) {
       const o = openings[index];
       const lowered = !!blind && !!o.blindClosed;
@@ -987,5 +1034,5 @@ export function world(
       if (open.visible && o.door) openDoors.add(index);
     }
   }
-  return { scene, furniture, openDoors, setWindows, solar, panels };
+  return { scene, furniture, openDoors, setWindows, solar };
 }

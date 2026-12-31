@@ -10,7 +10,7 @@ export function Connections({p,i,save,rooms}:{p:Plan;i:number;save:(n:Plan)=>voi
   if(!controls.length)return null;
   const list=targets(p);
   const channel=controls.find(c=>c.id===selected)??controls[0];
-  const choices=list.filter(t=>t.type===channel.type).sort((a,b)=>dist(pt,a)-dist(pt,b));
+  const choices=list.filter(t=>t.type===channel.type).sort((a,b)=>Number(!!a.building)-Number(!!b.building)||dist(pt,a)-dist(pt,b));
   const buttons=(rooms?[channel]:controls).map(c=>{
     const group=connected(pt,c.id,list);
     if(!group.length)return null;
@@ -37,8 +37,8 @@ export function Connections({p,i,save,rooms}:{p:Plan;i:number;save:(n:Plan)=>voi
     {!choices.length?<p>{channel.type==="lamp"?"Zuerst eine Leuchte platzieren.":channel.type==="blind"?"Keine Öffnung mit Sonnenschutz.":"Zuerst die Terrasse aktivieren."}</p>:
     <div className="targets">
       {choices.map(t=>{
-        const room=rooms.find(r=>contains(r.poly,t));
-        return <label key={t.i} className="deckCheck">
+        const room=!t.building&&rooms.find(r=>contains(r.poly,t));
+        return <label key={(t.building??"")+":"+t.i} className="deckCheck">
           <input type="checkbox" checked={connected(pt,channel.id,[t]).length>0}
             onChange={e=>save(connect(p,i,channel.id,t,e.target.checked))}/>
           <span>{t.name}{t.type!=="awning"&&<small>{room?room.name+" · ":""}{Math.round(t.x)} / {Math.round(t.y)} cm</small>}</span>

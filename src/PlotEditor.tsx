@@ -1,3 +1,4 @@
+import {template} from "./buildings";
 import {rectangle as slabRect} from "./outline";
 import {slab} from "./slab";
 import {useRef, useState, type PointerEvent} from "react";
@@ -50,8 +51,19 @@ export function PlotEditor({initialIndex,p,save,close}:Pick<Props,"p"|"save">&{c
   const street=good?frontage(points):null;
   const reports=good&&!drawing?buildings.map(b=>measureAnnex(next,b)):[];
   const report=reports[index];
-  function add(kind:Annex["kind"]){
+  function add(kind:Annex["kind"],variant=""){
     const b=newAnnex(next,kind);
+    if(variant==="Einzelgarage"){b.storage=0;b.depth=6}
+    if(variant==="Doppelgarage"){b.width=6.5;b.gate=5.5;b.depth=6;b.storage=0}
+    if(variant==="Gartenhaus"){
+      b.building=template(b,crypto.randomUUID(),"Gartenhaus");
+      b.building.labels[0].name="Gartenhaus";
+      b.building.roof="Satteldach";
+    }
+    if(variant==="Leere Bodenplatte"){
+      b.building=template(b,crypto.randomUUID(),"Nebengebäude");
+      Object.assign(b.building,{labels:[],openings:[],electrical:[],roof:"Ohne Dach"});
+    }
     setBuildings([...buildings,b]);choose(buildings.length);
     fit(Math.max(extent,Math.abs(b.x)+b.width/2+2,Math.abs(b.y)+b.depth/2+2));
   }
@@ -154,12 +166,14 @@ export function PlotEditor({initialIndex,p,save,close}:Pick<Props,"p"|"save">&{c
           <h3><Warehouse/>Nebengebäude</h3>
           {buildings.length>0&&<select aria-label="Nebengebäude wählen" value={index} onChange={e=>focus(+e.target.value)}>
             <option value="-1">Haus & Grundstück</option>
-            {buildings.map((b,i)=><option key={i} value={i}>{i+1} · {b.kind} · {fmt(b.width)} × {fmt(b.depth)} m</option>)}
+            {buildings.map((b,i)=><option key={i} value={i}>{i+1} · {b.building?.name??b.kind} · {fmt(b.width)} × {fmt(b.depth)} m</option>)}
           </select>}
           {!building?<div className="addBuildings">{(["Garage","Carport","Schuppen"] as const).map(kind=>
-            <button key={kind} disabled={!good||buildings.length>=16} onClick={()=>add(kind)}><Plus/>{kind}</button>)}</div>:
+            <button key={kind} disabled={!good||buildings.length>=16} onClick={()=>add(kind)}><Plus/>{kind}</button>)}
+            {["Einzelgarage","Doppelgarage","Gartenhaus","Leere Bodenplatte"].map(v=><button key={v} disabled={!good||buildings.length>=16} onClick={()=>add(v==="Leere Bodenplatte"||v==="Gartenhaus"?"Schuppen":"Garage",v)}><Plus/>{v}</button>)}
+            <small>Garage enthält einen HWR. Nach dem Übernehmen im Grundriss das Gebäude antippen und frei ausbauen.</small></div>:
           <div key={index}>
-            <p>Flachdach · {fmt(building.width*building.depth)} m². Gebäude ziehen oder Mittelpunkt eingeben.</p>
+            <p>{building.building?.name??building.kind} · {fmt(building.width)} × {fmt(building.depth)} m. Gebäude ziehen oder Mittelpunkt eingeben.</p>
             {report&&<div className="gapReadout">
               <div className="row">Zum Haus <b>{report.houseText}</b></div>
               <div className="row">Nächste Grenze <b>{report.edgeText}</b></div>
@@ -167,10 +181,11 @@ export function PlotEditor({initialIndex,p,save,close}:Pick<Props,"p"|"save">&{c
                 {report.setbacks.map((d,i)=><div className="row" key={i}>G{i+1}<b>{fmt(d)} m</b></div>)}
               </details>}
             </div>}
+            {building.building?<p>Maße, Grundform und Dach im Grundriss unter Hauseinstellungen bearbeiten.</p>:<>
             <div className="plotXY">
               {dimension("Breite (m)",building.width,2.5,15,n=>update(index,{width:n,gate:Math.min(building.gate,n-.4)}))}
               {dimension("Länge (m)",building.depth,building.storage?building.storage+3:3,25,n=>update(index,{depth:n}))}
-              {dimension("Höhe (m)",building.height,2.3,6,n=>update(index,{height:n}))}
+              {dimension("Höhe (m)",building.height,2.3,5,n=>update(index,{height:n}))}
               {building.kind==="Garage"&&dimension("Torbreite (m)",building.gate,2,building.width-.4,n=>update(index,{gate:n}))}
             </div>
             {building.kind==="Garage"&&<>
@@ -182,6 +197,7 @@ export function PlotEditor({initialIndex,p,save,close}:Pick<Props,"p"|"save">&{c
                 <option value="1">Rechte Seite</option><option value="0">Linke Seite</option>
               </select>
             </label>}
+            </>}
             {coords(building,q=>update(index,q),"Nebengebäude")}
             {dimension("Drehung (°)",building.turn,0,359,n=>update(index,{turn:n}))}
             <div className="row">
@@ -213,7 +229,7 @@ export function PlotEditor({initialIndex,p,save,close}:Pick<Props,"p"|"save">&{c
           <label>Drehung · {turn}°<input type="range" min="0" max="359" value={turn} onChange={e=>rotate(+e.target.value)}/></label>
         </>}
         {!good&&points.length>=3 && <p role="alert">Grenze prüfen. Kanten dürfen sich nicht kreuzen.</p>}
-        {reports.map((r,i)=>r.warnings.length?<p role="alert" key={i}>{buildings[i].kind} {i+1} · {r.warnings.join(" · ")}</p>:null)}
+        {reports.map((r,i)=>r.warnings.length?<p role="alert" key={i}>{buildings[i].building?.name??buildings[i].kind} {i+1} · {r.warnings.join(" · ")}</p>:null)}
         {escaped && !drawing && <p role="alert">Bodenplatte ragt über die Grenze hinaus.</p>}
         <button className="active" disabled={!good||drawing} onClick={()=>{save(next);close()}}>Lageplan übernehmen</button>
       </aside>

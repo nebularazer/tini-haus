@@ -2,7 +2,7 @@ import {blinds,gardenElectricalV1} from "./gardenElectrical";
 export type Point = { x: number; y: number };
 export const materials = ["Trockenbau", "Holz", "Ziegel", "Beton"] as const;
 export const radios = ["Decken-AP · PoE", "UniFi U6 Pro", "UniFi U7 Pro", "FRITZ!Box 7590 AX", "FRITZ!Box 5690 Pro"] as const;
-export type Wall = Point & { locked?:boolean; material?: typeof materials[number]; end: Point; t: number; zone?: boolean };
+export type Wall = Point & { open?:boolean; locked?:boolean; material?: typeof materials[number]; end: Point; t: number; zone?: boolean };
 export const doorFinishes = ["Anthrazit", "Weiß", "Eiche", "Nussbaum", "Salbeigrün"] as const;
 export const doorColors = {
   Anthrazit: "#394249", Weiß: "#faf9f4", Eiche: "#d0aa7e", Nussbaum: "#80543b", Salbeigrün: "#869986",
@@ -12,7 +12,10 @@ export const doorColors = {
 export const exteriorCount=(p:Plan)=>p.outline?.length??4;
 export const isEntrance = (o: Opening,p:Plan) => o.door && o.wall < exteriorCount(p) && !o.style;
 export const doorFinish = (o: Opening,p:Plan) =>
-  o.finish ?? (isEntrance(o,p) ? "Anthrazit" : hasBlind(o,p) ? "Weiß" : "Eiche");
+  o.finish ?? (isEntrance(o,p)||isGate(o) ? "Anthrazit" : hasBlind(o,p) ? "Weiß" : "Eiche");
+export const gates=["Sektionaltor","Rolltor","Schwingtor","Flügeltor"] as const;
+export const isGate=(o:Opening)=>gates.some(g=>g===o.style);
+export const roofs=["Walmdach","Flachdach","Pultdach","Satteldach","Ohne Dach"] as const;
 export type Opening = {
   uid?:number;
   frosted?: boolean;
@@ -24,14 +27,14 @@ export type Opening = {
   s: number;
   door: boolean;
   flip?: boolean;
-  style?: "Terrassentür" | "Doppeltür" | "Schiebetür" | "Durchgang";
+  style?: typeof gates[number] | "Terrassentür" | "Doppeltür" | "Schiebetür" | "Durchgang";
   hingeRight?: boolean;
   blind?: "Rollladen" | "ZIP-Screen";
   blindClosed?: boolean;
   sash?: "Fest" | "Einflügelig" | "Zweiflügelig";
 };
 export type Item = Point & {
-  detached?: boolean;
+  clearance?:boolean; detached?: boolean;
   surface?: "Holz"|"Stoff"|"Lack"|"Metall"; lift?: number; finish?: string; group?: number;
   sourceName?:string;
   hood?: boolean;
@@ -52,13 +55,13 @@ export const defaultFrame: Frame = {
   modules: ["Steckdose", "Steckdose", "Steckdose", "Netzwerkdose"], vertical: false,
 };
 export const electricalKinds = [
-  "Kombirahmen", "Außensteckdose", ...moduleKinds, "Deckenleuchte", "Wandleuchte", "Starkstrom", "WLAN-Access-Point",
+  "Kombirahmen", "Außensteckdose", "Wallbox", ...moduleKinds, "Deckenleuchte", "Wandleuchte", "Starkstrom", "WLAN-Access-Point",
 ] as const;
 export type ElectricalKind = typeof electricalKinds[number];
-export type Electrical = Point & { uid?:number; links?:{channel:string;target:number}[]; actions?:{channel:string;note:string}[]; group?: number; amps?: number; phases?: 1|2|3; radio?: typeof radios[number]; power?: number; kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
+export type Electrical = Point & { uid?:number; links?:{channel:string;target:number;building?:string}[]; actions?:{channel:string;note:string}[]; group?: number; amps?: number; phases?: 1|2|3; radio?: typeof radios[number]; power?: number; kind: ElectricalKind; on?: boolean; note: string; height?: number; frame?: Frame };
 export function powerConnection(pt: Electrical) {
   const socket = (kind: ElectricalKind) => kind === "Steckdose" || kind === "Doppelsteckdose";
-  return socket(pt.kind) || pt.kind === "Starkstrom" || pt.kind === "Außensteckdose" ||
+  return pt.kind==="Wallbox" || socket(pt.kind) || pt.kind === "Starkstrom" || pt.kind === "Außensteckdose" ||
     (pt.kind === "Kombirahmen" && pt.frame?.modules.some(socket));
 }
 export function currentLabel(pt: Electrical) {
@@ -69,6 +72,9 @@ export function currentLabel(pt: Electrical) {
 export type Mark = Point & { free?:boolean; end: Point; text?: string; offset: number; print: boolean };
 export type Reference = Point & { id: string; width: number; ratio: number; rotation: number; opacity: number; hidden?: boolean };
 export type Plan = {
+  buildingId?:string;
+  roof?:typeof roofs[number];
+  peers?:Plan[]; // transient editing context, never serialized
   outline?:Point[];
   marks?: Mark[];
   reference?: Reference;
@@ -106,7 +112,7 @@ export const floors = [
   "Fliesen sand",
   "Feinsteinzeug",
   "Beton",
-  "Teppich",
+  "Teppich", "Sichtbeton", "Epoxidharzboden", "Garagenfliesen", "Pflastersteine", "Gummiboden",
 ];
 export const colors = [
   "#ebd6b9",
@@ -115,9 +121,11 @@ export const colors = [
   "#e6e1d7",
   "#d6dedb",
   "#cfcfca",
-  "#c9d1c0",
+  "#c9d1c0", "#bcbab3", "#94a4ae", "#878d8d", "#aa9f90", "#545858",
 ];
+export const vehicles:Record<string,number[]>={Kleinwagen:[175,380,148],Kompaktwagen:[180,430,148],Limousine:[185,475,145],Kombi:[185,485,150],SUV:[190,470,170],Van:[200,500,190]};
 export const catalog: Record<string, number[]> = {
+  ...vehicles,
   Platzhalter: [60,60,80],
   Liege: [72, 187, 35],
   Sofa: [235, 95, 78],
@@ -514,7 +522,7 @@ export function sashType(o: Opening) {
   return o.sash ?? (o.w > 125 ? "Zweiflügelig" : "Einflügelig");
 }
 export function doubleLeaf(o: Opening) {
-  return o.door ? o.style === "Doppeltür" : sashType(o) === "Zweiflügelig";
+  return o.door ? o.style === "Doppeltür" || o.style==="Flügeltor" : sashType(o) === "Zweiflügelig";
 }
 
 export function hasBlind(o: Opening,p:Plan) {

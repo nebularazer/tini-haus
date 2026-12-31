@@ -972,3 +972,7 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 @media(max-height:500px){
   .wholeSite .plan {height:calc(100% - 68px);margin-top:32px}
 }
+.planScope,.walktools {max-width:calc(100% - 32px)}
+.buildingPicker {max-width:160px;min-width:0;width:auto;border-radius:9px;font-weight:600;background:#edf3ed;color:var(--green);padding:8px}
+.planScope .buildingPicker {margin:0 3px}
+@media(max-width:850px){.buildingPicker{max-width:115px}.walktools:has(.buildingPicker){flex-wrap:wrap;justify-content:center}.planScope:has(.buildingPicker) span{display:none}}

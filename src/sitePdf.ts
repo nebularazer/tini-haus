@@ -1,7 +1,7 @@
 import type {jsPDF} from "jspdf";
-import {corners,driveway,terraceRing,frontage,houseRing,layout,measureAnnex,rotatePoint,sitePoint,walkway} from "./annex";
+import {corners,driveway,terraceRing,frontage,houseRing,rotatePoint,measureAnnex,sitePoint,walkway} from "./annex";
 import {areaOf,parcel} from "./parcel";
-import {dist,fmt,type Plan,type Point} from "./model";
+import {along,dist,fmt,type Plan,type Point} from "./model";
 import {slab} from "./slab";
 
 export function sitePdf(doc:jsPDF,p:Plan,title:(s:string)=>void){
@@ -39,16 +39,14 @@ export function sitePdf(doc:jsPDF,p:Plan,title:(s:string)=>void){
     polygon(house,"#fffaf0");
     if(Math.min(W,H)*k>2000)label("Haus",X(-p.side),Y(p.offset)+1,10,true,"center");
     buildings.forEach((b,i)=>{
-      const {half,front,rear,side,sideDoors,split}=layout(b);
-      function pt(x:number,y:number){
-        const q=rotatePoint({x,y},b.turn);
-        return {x:q.x+b.x,y:q.y+b.y};
-      }
       polygon(corners(b),"#f6dfbd");
-      if(b.storage)polygon([pt(-half,rear),pt(half,rear),pt(half,split),pt(-half,split)],"#b8d5bd");
-      if(b.kind==="Garage")line(pt(-b.gate/2,front),pt(b.gate/2,front),"#407398",1.3);
-      for(const y of sideDoors)line(pt(side*half,y-.45),pt(side*half,y+.45),"#407398",.9);
-      const q=pt(0,b.storage/2);
+      const c=b.building!;
+      for(const w of c.walls)if(!w.open&&!w.zone)line(sitePoint(c,w),sitePoint(c,w.end),"#475d57",.55);
+      for(const o of c.openings)if(o.door){
+        const edge=(s:number)=>sitePoint(c,along(c.walls[o.wall],o.at+s*o.w/2));
+        line(edge(-1),edge(1),"#407398",1.3);
+      }
+      const q=b;
       label(String(i+1),X(q.x),Y(q.y)+1,10,true,"center");
     });
     const winding=Math.sign(plot.reduce((sum,a,i)=>{
@@ -72,23 +70,21 @@ export function sitePdf(doc:jsPDF,p:Plan,title:(s:string)=>void){
     const arrow=rotatePoint({x:0,y:-7},p.north+90+(p.turn??0));
     doc.setDrawColor(ink).setLineWidth(.7).line(27,54,27+arrow.x,54+arrow.y);
     label("N",27+1.6*arrow.x,55+1.6*arrow.y,11,true,"center");
-    label("Flachdächer   /   Maße in Metern",248,35,13,true);
+    label("Gebäude   /   Maße in Metern",248,35,13,true);
     label("Haus   "+fmt(W/100)+" × "+fmt(H/100)+" m",400,35,11,false,"right");
     {
       const b=buildings[first],m=measureAnnex(p,b),y=45;
       doc.setFillColor("#eaf1e9").roundedRect(248,y,153,13,1,1,"F");
-      label((first+1)+"    "+b.kind,252,y+8.5,14,true);
-      label(fmt(b.width*b.depth)+" m²",397,y+8.5,12,true,"right");
+      label((first+1)+"    "+b.building!.name.slice(0,22),252,y+8.5,14,true);
+      label(fmt(areaOf(corners(b)))+" m²",397,y+8.5,12,true,"right");
       const row=(s:string,val:string,n:number)=>{
         label(s,252,y+22+8*n);label(val,397,y+22+8*n,11,true,"right");
       };
       row("Breite × Länge × Höhe",[b.width,b.depth,b.height].map(fmt).join(" × "),0);
       row("Zum Haus",m.houseText,1);
       row("Nächste Grenze",m.edgeText,2);
-      if(b.kind==="Garage"){
-        row("Stellplatz / Torbreite",fmt(b.depth-b.storage)+" m / "+fmt(b.gate)+" m",3);
-        if(b.storage)row("HWR 2 / Schuppen",fmt(b.width)+" × "+fmt(b.storage)+" m",4);
-      }
+      row("Dachform",b.building!.roof??"Walmdach",3);
+      row("Drehung",b.turn+"°",4);
       if(m.warnings.length){
         doc.setTextColor("#973822").text(doc.splitTextToSize(m.warnings.join(" · "),140),252,y+65);
       }else{
@@ -96,27 +92,16 @@ export function sitePdf(doc:jsPDF,p:Plan,title:(s:string)=>void){
         label("Grenzabstände"+(m.setbacks.length>8?" · 8 nächste Kanten":""),252,y+66,11,true);
         nearest.forEach(({i,d},l)=>label("G"+(i+1)+"   "+fmt(d)+" m",252+l%4*37,y+75+Math.floor(l/4)*8,10));
       }
-      const ratio=[50,75,100,125,150,200,250,300].find(n=>b.depth*1000/n<=91&&b.width*1000/n<=120)??300;
-      const d=1000/ratio,bw=b.width*d,bh=b.depth*d,storage=b.storage*d;
-      const x=324-bw/2,t=191-bh/2;
-      label("Grundriss   /   "+b.kind,252,139,11,true);
-      label("1 : "+ratio,397,139,10,false,"right");
-      doc.setFillColor("#f6dfbd").setDrawColor(ink).setLineWidth(.55).rect(x,t,bw,bh,"FD");
-      if(storage){
-        doc.setFillColor("#b8d5bd").rect(x,t,bw,storage,"FD");
-        if(storage>6)label("HWR 2",324,t+storage/2+1,9,true,"center");
+      const c=b.building!;
+      label("Grundriss   /   "+c.name.slice(0,24),252,139,11,true);
+      const scale=Math.min(118/b.width,90/b.depth)/100;
+      const draw=(q:Point)=>[324+(q.x-b.width*50)*scale,191+(q.y-b.depth*50)*scale] as const;
+      for(const w of c.walls)if(!w.zone&&!w.open)doc.setDrawColor(ink).setLineWidth(w.t*scale).line(...draw(w),...draw(w.end));
+      for(const o of c.openings){
+        const w=c.walls[o.wall];
+        doc.setDrawColor(o.door?"#407398":"#bbc9d3").setLineWidth(w.t*scale).line(...draw(along(w,o.at-o.w/2)),...draw(along(w,o.at+o.w/2)));
       }
-      if(bw>14&&bh-storage>6)label(b.kind==="Schuppen"?"Lager":"Parken",324,t+(bh+storage)/2+1,9,true,"center");
-      doc.setDrawColor("#407398").setLineWidth(1.3);
-      if(b.kind==="Garage")doc.line(324-b.gate*d/2,t+bh,324+b.gate*d/2,t+bh);
-      const side=b.right?x+bw:x;
-      for(const at of layout(b).sideDoors){
-        const door=t+bh/2+at*d;
-        doc.line(side,door-.45*d,side,door+.45*d);
-      }
-      label(fmt(b.width)+" m",324,t+bh+5,10,false,"center");
-      if(storage)label(fmt(b.storage)+" m",x+bw+4,t+storage/2+1,10);
-      label(fmt(b.depth-b.storage)+" m",x+bw+4,t+(bh+storage)/2+1,10);
+      for(const l of c.labels)label(l.name.slice(0,20),...draw(l),9,true,"center");
     }
     label("Blau markiert Tore und Seitentüren. Abstände ab Außenwand.",248,249,10);
     label("Straßenverlauf schematisch. Grenzabstände vor Ort prüfen.",248,256,10);

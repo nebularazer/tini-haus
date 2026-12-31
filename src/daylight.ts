@@ -7,7 +7,7 @@ import { contains, type Room } from "./rooms";
 
 // Relative daylight, not lux. Bake the room and aperture positions once per
 // layout. Only update the small light map when a blind actually changes.
-export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene, walk: boolean) {
+export function daylightMap(p: Plan, rooms: Room[], scene: T.Object3D, walk: boolean, toLocal=new T.Matrix4()) {
 
   const {W,H}=slab(p);
   const sources = p.openings.flatMap((o, index) => {
@@ -68,34 +68,36 @@ export function daylightMap(p: Plan, rooms: Room[], scene: T.Scene, walk: boolea
     const doorPlane: T.Vector4 | undefined = obj.userData.doorPlane;
     if (walk) obj.material.defines = { ...obj.material.defines, WALKTHROUGH: 1 };
     if (doorPlane) obj.material.defines = { ...obj.material.defines, CLOSED_DOOR: 1 };
+    obj.material.customProgramCacheKey=()=>[W,H,p.height,cellSize].join("/");
     obj.material.onBeforeCompile = shader => {
+      shader.uniforms.buildingLocal={value:toLocal};
       if (doorPlane) shader.uniforms.doorPlane = { value: doorPlane };
       shader.uniforms.roomLight = { value: map };
       shader.uniforms.lampLight = { value: lampMap };
-      shader.vertexShader = `varying vec3 housePosition;
+      shader.vertexShader = `uniform mat4 buildingLocal; varying vec3 housePosition;
         #ifdef CLOSED_DOOR
           uniform vec4 doorPlane;
         #endif
       ` + shader.vertexShader.replace(
         "#include <project_vertex>", `#include <project_vertex>
-        housePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        housePosition = (buildingLocal * modelMatrix * vec4(transformed, 1.0)).xyz;
         #ifdef CLOSED_DOOR
           // A closed leaf and its hardware lie in the wall's unlit cells.
           // Sample one cell past the visible wall face, without blending
           // light through the door from the room on the opposite side.
           vec2 axis = doorPlane.xy;
-          float sideSign = sign(dot(cameraPosition.xz, axis) - doorPlane.z);
+          float sideSign = sign(dot((buildingLocal * vec4(cameraPosition,1.0)).xz, axis) - doorPlane.z);
           float offset = doorPlane.z + sideSign * (doorPlane.w + ${cellSize.toFixed(1)});
           housePosition.xz += axis * (offset - dot(housePosition.xz, axis));
         #endif`);
-      shader.fragmentShader = "varying vec3 housePosition; uniform sampler2D roomLight, lampLight;\n" +
+      shader.fragmentShader = "uniform mat4 buildingLocal; varying vec3 housePosition; uniform sampler2D roomLight, lampLight;\n" +
         shader.fragmentShader.replace("#include <opaque_fragment>", `
           vec2 floorUV = housePosition.xz / vec2(${(width*cellSize).toFixed(1)}, ${(height*cellSize).toFixed(1)});
           vec2 margin = min(housePosition.xz, vec2(${W.toFixed(4)}, ${H.toFixed(4)}) - housePosition.xz);
           if (housePosition.y >= 0.0 && housePosition.y < float(${p.height + 2.0}) && min(margin.x, margin.y) > 0.0) {
             // The recess and inside face of a shutter receive room light.
             // From the street its outside face remains exposed to the sky.
-            vec2 inwardView = (cameraPosition.xz - housePosition.xz) * sign(vec2(0.5) - floorUV);
+            vec2 inwardView = ((buildingLocal * vec4(cameraPosition,1.0)).xz - housePosition.xz) * sign(vec2(0.5) - floorUV);
             float facing = margin.x < margin.y ? inwardView.x : inwardView.y;
             float depth = min(margin.x, margin.y);
             float interior = facing > 0.0 ? smoothstep(0.0, 3.0, depth) : smoothstep(18.0, 30.0, depth);

@@ -109,7 +109,7 @@ export function reshape(p:Plan,raw:Point[],thickness:number){
   const outer=isRect?shell(W,H,t):edges(inset(r,t.map(v=>v/2)),t);
   outer.forEach((v,i)=>{
     const source=oldEdges.findIndex(w=>project(w,along(nextEdges[i],len(nextEdges[i])/2)).d<.01);
-    if(source>=0)v.material=p.walls[source].material;
+    if(source>=0){v.material=p.walls[source].material;v.open=p.walls[source].open}
   });
   const result:Plan={...p,outline:isRect?undefined:r,walls:[...outer,...p.walls.slice(count)],openings:[]};
   for(const o of p.openings){

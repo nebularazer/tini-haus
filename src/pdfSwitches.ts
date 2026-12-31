@@ -50,6 +50,7 @@ export function switchingData(p:Plan,rooms:Room[],locations:ReturnType<typeof el
     return t.type==="awning"?"M1":(t.type==="lamp"?"E":"Ö")+(t.i+1);
   }
   function destination(t:Target){
+    if(t.building)return [t.name,id(t)+" · "+xy(t)];
     if(t.type==="lamp"){
       const pt=devices[t.i],loc=locations[t.i];
       return [id(t)+"  "+t.name.replace(/ \d+$/,"")+" · "+loc.room,loc.wall,xy(pt)+" · H "+loc.height,pt.note];
@@ -66,7 +67,13 @@ export function switchingData(p:Plan,rooms:Room[],locations:ReturnType<typeof el
     if(!sources.has(t))sources.set(t,new Set());
     sources.get(t)!.add(s.label);
   }
-  const pending=list.filter(t=>!sources.has(t));
+  for(const other of p.peers??[])for(const [i,pt] of (other.electrical??[]).entries()){
+    for(const t of list)if(!t.building&&pt.links?.some(l=>l.building===(p.buildingId??"main")&&l.target===t.uid)){
+      if(!sources.has(t))sources.set(t,new Set());
+      sources.get(t)!.add((other.buildingId?other.name:"Haupthaus")+" E"+(i+1));
+    }
+  }
+  const pending=list.filter(t=>!t.building&&!sources.has(t));
   return {rooms,list,stations,pending,sources,id,destination};
 }
 type Data=ReturnType<typeof switchingData>;
@@ -125,6 +132,7 @@ export function switchMap(doc:jsPDF,data:Data,position:(q:Point)=>Point){
   for(const s of stations){
     const a=position(s.pt);
     for(const t of s.group){
+      if(t.building)continue;
       const b=position(t);
       doc.line(a.x,a.y,b.x,b.y);
     }
@@ -149,7 +157,7 @@ export function switchMap(doc:jsPDF,data:Data,position:(q:Point)=>Point){
     doc.setTextColor(source?"#ffffff":color).text(label,b.x,b.y+1.1,{align:"center"});
   }
   for(const s of nodes.values())badge(s.pt,s.label,true,stations.some(c=>c.label===s.label&&!c.group.length));
-  for(const t of list)badge(t,id(t),false,!sources.has(t));
+  for(const t of list)if(!t.building)badge(t,id(t),false,!sources.has(t));
   // Reserve the badges first. Keep each caption inside its room, shifting
   // away from centred ceiling fixtures and omitting it if space is tight.
   doc.setFont("helvetica","bold").setFontSize(9).setTextColor("#42574b");

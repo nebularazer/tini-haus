@@ -1,3 +1,5 @@
+import {sitePoint} from "./annex";
+import {housePoint} from "./parcel";
 import {inside,inner} from "./outline";
 import {slab} from "./slab";
 import { exteriorCount, clamp,project,radios,type Plan,type Electrical,type Point} from "./model";
@@ -16,16 +18,22 @@ export const material = (p:Plan,i:number) => p.walls[i].material ?? (i < exterio
 
 // Illustrative indoor log-distance model. Coordinates and heights are cm.
 // Intersect the actual path at its height, including sills and door lintels.
-export function receiver(p:Plan,points=accessPoints(p),height=120) {
+export function network(p:Plan){
+  return [...accessPoints(p),...(p.peers??[]).flatMap(c=>accessPoints(c).map(pt=>({
+    ...pt,...housePoint(p,sitePoint(c,pt)),height:pt.height??c.height
+  })))];
+}
+export function receiver(p:Plan,points=network(p),height=120) {
   const band=p.band??5;
-  const walls=p.walls.flatMap((w,i)=>{
+  const walls=[p,...p.peers??[]].flatMap(c=>c.walls.flatMap((wall,i)=>{
+    const w=c===p?wall:{...wall,...housePoint(p,sitePoint(c,wall)),end:housePoint(p,sitePoint(c,wall.end))};
     const dx=w.end.x-w.x,dy=w.end.y-w.y;
-    const loss={Trockenbau:4,Holz:7,Ziegel:11,Beton:18}[material(p,i)];
-    return w.zone?[]:[{x:w.x,y:w.y,dx,dy,length:Math.hypot(dx,dy),loss:loss*(i < exteriorCount(p)?1.5:1),
-      holes:p.openings.filter(o=>o.wall===i)}];
-  });
+    const loss={Trockenbau:4,Holz:7,Ziegel:11,Beton:18}[material(c,i)];
+    return w.zone||w.open?[]:[{x:w.x,y:w.y,dx,dy,length:Math.hypot(dx,dy),loss:loss*(i < exteriorCount(c)?1.5:1),
+      holes:c.openings.filter(o=>o.wall===i)}];
+  }));
   const sources=points.flatMap((pt,index)=>supports(pt,band)?[{
-    ...pt,index,z:clamp(pt.height??p.height,0,p.height),
+    ...pt,index,z:clamp(pt.height??p.height,0,index<accessPoints(p).length?p.height:500),
     reference:(pt.power??17)-40-20*Math.log10(band/2.4),
   }]:[]);
   return (x:number,y:number)=>{

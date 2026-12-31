@@ -19,7 +19,7 @@ export const presets:Record<string,Sheet[]>={
 };
 export function switchTargets(p:Plan){
   const hasAwning=p.awning||p.electrical?.some(pt=>channels(pt).some(c=>c.type==="awning"));
-  return targets(p).filter(t=>t.type!=="awning"||hasAwning);
+  return targets(p).filter(t=>(t.type!=="awning"||hasAwning)&&(!t.building||p.electrical?.some(d=>d.links?.some(l=>l.building===t.building&&l.target===t.uid))));
 }
 export function availableSheets(p:Plan,roomCount:number){
   const radio=!!accessPoints(p).length;
@@ -28,7 +28,8 @@ export function availableSheets(p:Plan,roomCount:number){
   return allSheets.filter(key=>{
     if(key==="site")return !!p.annexes?.length;
     if(key==="rooms")return roomCount>0;
-    if(key==="wifi"||key==="aps")return radio;
+    if(key==="wifi")return radio||!!p.peers?.some(c=>accessPoints(c).length);
+    if(key==="aps")return radio;
     if(key==="devices"||key==="electric")return !!p.electrical?.length;
     if(key==="switching"||key==="controls")return switching;
     return true;
@@ -37,7 +38,7 @@ export function availableSheets(p:Plan,roomCount:number){
 export function networkDevice(pt:Electrical){
   return modulesFor(pt).some(k=>k==="Netzwerkdose"||k==="TV-Dose"||k==="WLAN-Access-Point");
 }
-export type PdfOptions={networkOnly:boolean; included:Sheet[]; furniture:boolean; annotations:boolean; revision:string; name:string};
+export type PdfOptions={selected?:number[];networkOnly:boolean; included:Sheet[]; furniture:boolean; annotations:boolean; revision:string; name:string};
 export function preset(name:string,available:Sheet[]):PdfOptions{
   return {networkOnly:name==="Netzwerk",included:presets[name].filter(k=>available.includes(k)),furniture:name!=="Trockenbau"&&name!=="Netzwerk",
     annotations:true,revision:"",name};

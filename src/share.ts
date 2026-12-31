@@ -1,3 +1,4 @@
+import {publicPlan} from "./buildings";
 import { gardenDevicesV1, gardenSocketsV1, gardenSocketsV2, type Plan } from "./model";
 
 export const maxLength = 65536;
@@ -5,8 +6,8 @@ const prefix = "#plan=1.";
 
 // The column order is part of link format 1. Omitted optional fields become null.
 const columns = {
-  walls: ["x", "y", "end", "t", "zone", "material","locked"],
-  items: ["kind", "x", "y", "w", "d", "h", "r", "hood", "lift", "finish", "group", "surface","sourceName","detached"],
+  walls: ["x", "y", "end", "t", "zone", "material","locked","open"],
+  items: ["kind", "x", "y", "w", "d", "h", "r", "hood", "lift", "finish", "group", "surface","sourceName","detached","clearance"],
   openings: ["wall", "at", "w", "h", "s", "door", "flip", "style", "hingeRight", "sash", "blind", "blindClosed", "finish", "frosted","uid"],
   labels: ["name", "x", "y", "floor","floorColor"],
 } as const;
@@ -25,11 +26,11 @@ export function stableJSON(value:unknown){
 }
 
 export async function shareLink(p: Plan) {
-  const { latitude, longitude, reference, ...data } = p;
+  const data=publicPlan(p);
   const compact: Record<string, unknown> = { ...data };
   for (const [key, fields] of Object.entries(columns)) {
     const rows: Record<string, unknown>[] = data[key as keyof typeof columns];
-    compact[key] = rows.map(row => fields.slice(0,key==="walls"&&row.locked==null?6:key==="openings"&&!row.uid?14:key==="labels"&&!row.floorColor?4:key==="items" && row.detached==null && !row.sourceName && !row.surface && !row.group && !row.finish && row.lift==null ? 8 : fields.length).map(field => {
+    compact[key] = rows.map(row => fields.slice(0,key==="walls"&&row.locked==null&&row.open==null?6:key==="openings"&&!row.uid?14:key==="labels"&&!row.floorColor?4:key==="items" && row.clearance==null&&row.detached==null && !row.sourceName && !row.surface && !row.group && !row.finish && row.lift==null ? 8 : fields.length).map(field => {
       if (key === "items" && field === "kind") {
         const id = itemNames.indexOf(String(row.kind));
         if (id >= 0) return id;
@@ -81,6 +82,9 @@ export async function readLink(hash: string) {
     json += decoder.decode(value, { stream: true });
   }
   const plan = JSON.parse(json + decoder.decode());
+  if(Array.isArray(plan.annexes))for(const b of plan.annexes){
+    if(b?.building){delete b.building.reference;delete b.building.latitude;delete b.building.longitude}
+  }
   delete plan.reference;
   delete plan.latitude;
   delete plan.longitude;
@@ -97,7 +101,7 @@ export async function readLink(hash: string) {
     plan[key] = plan[key].map((row: unknown) => {
       // Earlier links predate blinds and the extractor hood.
       if (!Array.isArray(row) || (row.length !== fields.length &&
-          !(key === "walls" && [5,6].includes(row.length)) && !(key === "openings" && [10, 12, 13, 14].includes(row.length)) && !(key === "labels" && row.length===4) && !(key === "items" && [7,8,12,13].includes(row.length)))) throw Error();
+          !(key === "walls" && [5,6,7].includes(row.length)) && !(key === "openings" && [10, 12, 13, 14].includes(row.length)) && !(key === "labels" && row.length===4) && !(key === "items" && [7,8,12,13,14].includes(row.length)))) throw Error();
       if (key === "items" && typeof row[0] === "number") row[0] = itemNames[row[0]];
       return Object.fromEntries(fields.map((field, i) => [field, row[i] ?? undefined]));
     });

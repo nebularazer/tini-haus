@@ -1,3 +1,5 @@
+import {focusPlan,migrate,writeBack} from "./buildings";
+import {vehicles,roofs,gates,isGate} from "./model";
 import {PdfExport} from "./PdfExport";
 import {Elevation} from "./Elevation";
 import {cleanLinks,reorderChannels,isLamp,illuminated} from "./connections";
@@ -183,7 +185,7 @@ function OpeningControls({ p, o, wall, change }: { p:Plan;
         <select value={o.style ?? "Tür"} onChange={e =>
           change({ style: e.target.value === "Tür" ? undefined : e.target.value as Opening["style"] })}>
           <option value="Tür">{o.wall < exteriorCount(p) ? "Haustür" : "Zimmertür"}</option>
-          {[...(o.wall < exteriorCount(p) ? ["Terrassentür"] : []), "Doppeltür", "Schiebetür", "Durchgang"].map(kind => <option key={kind}>{kind}</option>)}
+          {[...(o.wall < exteriorCount(p) ? ["Terrassentür",...gates] : []), "Doppeltür", "Schiebetür", "Durchgang"].map(kind => <option key={kind}>{kind}</option>)}
         </select>
       </label>
     ) : (
@@ -211,7 +213,7 @@ function OpeningControls({ p, o, wall, change }: { p:Plan;
       </span>
     </label>}
     {hasBlind(o,p) && <BlindControls opening={o} change={change}/>}
-    {o.style !== "Durchgang" && (o.door || sashType(o) !== "Fest") && <>
+    {o.style !== "Durchgang" && (!isGate(o)||o.style==="Flügeltor") && (o.door || sashType(o) !== "Fest") && <>
       <label className="field">{sliding ? "Laufseite" : "Öffnungsrichtung"}
         <select value={Number(flipped(o,p))} onChange={e => change({ flip: e.target.value === "1" })}>
           {sides.map((label, index) => <option key={label} value={index}>{label}</option>)}
@@ -464,6 +466,10 @@ function Side({
             min={200}
             max={500}
           />
+          {p.buildingId&&<label className="field">Gebäudename<input maxLength={80} defaultValue={p.name} onBlur={e=>e.target.value.trim()&&save({...p,name:e.target.value.trim()})}/></label>}
+          <label className="field">Dachform<select value={p.roof??(p.outline?"Flachdach":"Walmdach")} onChange={e=>save({...p,roof:e.target.value as Plan["roof"]})}>
+            {roofs.map(r=><option key={r} disabled={!!p.outline&&r==="Walmdach"}>{r}</option>)}
+          </select></label>
           <SlabForm setTool={setTool} key={W+"-"+H} p={p} save={save}/>
         </section>
       ) : tool === "Sonnenstand" ? (
@@ -606,10 +612,10 @@ function Side({
         <section>
           {heading("Möbel")}
           <p>Auf den Plan ziehen oder auswählen und zum Platzieren tippen.</p>
-          {[true, false].map(group => <React.Fragment key={String(group)}>
-          <h3>{group ? "Elektrogeräte" : "Einrichtung"}</h3>
-          {group && <p>Fernseher auf ein Sideboard ziehen, um ihn daraufzustellen.</p>}
-          {Object.entries(catalog).filter(([k]) => appliances.includes(k) === group).map(([k, [w, d]]) => (
+          {["Elektrogeräte","Fahrzeuge","Einrichtung"].map(group => <React.Fragment key={String(group)}>
+          <h3>{group}</h3>
+          {group==="Elektrogeräte" && <p>Fernseher auf ein Sideboard ziehen, um ihn daraufzustellen.</p>}
+          {Object.entries(catalog).filter(([k]) => (vehicles[k]?"Fahrzeuge":appliances.includes(k)?"Elektrogeräte":"Einrichtung")===group).map(([k, [w, d]]) => (
             <button
               draggable
               onDragStart={(e) => e.dataTransfer.setData("tini", k)}
@@ -680,6 +686,8 @@ function Side({
               <p>Alle Maße in Zentimetern</p>
               {t === "items" ? (
                 <>
+                  {vehicles[f.kind]&&<label className="deckCheck"><input type="checkbox" checked={!!f.clearance} onChange={e=>change({clearance:e.target.checked})}/>Rangierfläche anzeigen</label>}
+                  {vehicles[f.kind]&&<small>Hilfsflächen für Türen (75 cm), Spiegel (12 cm) und Kofferraum (90 cm). Maße ohne Spiegel.</small>}
                   <ItemOptions p={p} f={f} change={change}/>
                   {f.kind === "Herd" && <label className="deckCheck"><input type="checkbox"
                     checked={f.hood !== false} onChange={e => change({ hood: e.target.checked })}/>Dunstabzugshaube</label>}
@@ -746,6 +754,8 @@ function Side({
                 </>
               ) : i < exteriorCount(p) ? (
                 <p>
+                  <label className="deckCheck"><input type="checkbox" checked={!!v.open} disabled={p.openings.some(o=>o.wall===i)} onChange={e=>change({open:e.target.checked})}/>Offene Seite mit Stützen</label>
+                  {p.openings.some(o=>o.wall===i)&&<small>Zum Öffnen zuerst Türen und Fenster entfernen.</small>}
                   Bodenplatte {fmt(W/100)} × {fmt(H/100)} m · Außenwandstärke {v.t} cm. <button className="list" onClick={()=>setTool("Haus")}>Maße ändern</button>
                 </p>
               ) : (
@@ -889,10 +899,19 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   const [gallery,showGallery]=useState(false),[home,review]=useState<Home>();
   const entries=library.projects.filter(p=>!p.trashed);
   const current=entries.find(p=>p.id===library.active)??entries[0];
-  const idx=entries.indexOf(current),all=entries.map(e=>e.plan),p=current.plan;
+  const idx=entries.indexOf(current),all=entries.map(e=>e.plan),root=useMemo(()=>migrate(current.plan),[current.plan]);
+  const [picked,pickBuilding]=useState(-1);
+  const active=root.annexes?.[picked]?picked:-1;
+  const p=useMemo(()=>focusPlan(root,active),[root,active]);
+  const [whole,setWhole]=useState(true);
+  function focusBuilding(i:number,site=false){
+    select();toggle(false);pickBuilding(i);setWhole(site);
+    if(innerWidth<=1050)D(false);
+  }
+
   const previous=React.useRef(library);
   const [annexIndex,chooseAnnex]=useState(-1);
-  const views=useMemo(()=>({plan:{site:true,zoom:1,pan:{x:0,y:0},snap:true},scene:{} as SceneView}),[current.id]);
+  const views=useMemo(()=>({plan:{site:active<0&&whole,zoom:1,pan:{x:0,y:0},snap:true},scene:{} as SceneView}),[current.id,active,whole]);
   const clipboard=React.useRef<Clip|null>(null);
   const [failure,failed]=useState(temporary);
   const [multi,toggle]=useState(false);
@@ -917,6 +936,10 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     [ok, O] = useState(true);
   const rs = useMemo(() => rooms(p), [p.walls, p.labels]);
   const elevation=tool==="Wandansicht"&&sel?.type==="walls";
+  const buildingPicker=!!root.annexes?.length&&<select className="buildingPicker" aria-label="Gebäude bearbeiten" value={active} onChange={e=>focusBuilding(+e.target.value)}>
+    <option value="-1">{mode===0?"Gebäude …":"Haupthaus"}</option>
+    {root.annexes.map((b,i)=><option key={b.building!.buildingId} value={i}>{i+1} · {b.building!.name}</option>)}
+  </select>;
   const mapActive=elevation||["WLAN","Lageplan","Grundform"].includes(tool);
   function closeMap(){if(elevation){T("Auswahl");D(true);return}setTool(parentSection(tool)??"Auswahl");D(true)}
   useEffect(()=>{
@@ -945,7 +968,8 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     if (s&&(!multi||!s.members||innerWidth>1050)) D(true);
   }
   function setTool(t: string, height?: number) {
-    chooseAnnex(-1);
+    chooseAnnex(t==="Lageplan"?active:-1);
+    if(t==="Lageplan"){pickBuilding(-1);setWhole(true)}
     toggle(false);
     if (t.startsWith("@") || t==="Planvorlage") M(0);
     setPlacementHeight(height);
@@ -979,6 +1003,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     if(n.marks?.some(m=>Math.hypot(m.x-m.end.x,m.y-m.end.y)<.01||[m,m.end].some(v=>v.x< -1000||v.x>slab(n).W+1000||v.y< -1000||v.y>slab(n).H+1000)))return reject("Markierung liegt außerhalb des Zeichenbereichs oder ist zu kurz.");
     if(!validSlab(n))return reject("Objekt liegt außerhalb der Bodenplatte.");
     if(n.walls.some(w=>len(w)<10))return reject("Wände müssen mindestens 10 cm lang sein.");
+    if (n.openings.some(o=>n.walls[o.wall]?.open))return reject("Offene Seiten haben keine Fenster oder Türen.");
     if (!fits(n))
       return reject("Öffnung passt nicht. Höhe, Abstand und Breite prüfen.");
     if (sel?.type === "rooms" && rs[sel.i] && n.labels !== p.labels) {
@@ -987,20 +1012,25 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         return reject("Beschriftung im Raum platzieren.");
     }
     if(tool==="Lageplan")Object.assign(views.plan,{site:true,zoom:1,pan:{x:0,y:0}});
-    U([...past.slice(-79), p]);
+    U([...past.slice(-79), root]);
     F([]);
-    update(n);
+    update(writeBack(root,n,active));
     return true;
   }
   function history(back: boolean) {
     const list = back ? past : future;
     if (!list.length) return;
-    update(list.at(-1)!);
-    U(back ? past.slice(0, -1) : [...past, p]);
-    F(back ? [...future, p] : future.slice(0, -1));
+    const next=list.at(-1)!;
+    if(active>=0&&next.annexes?.[active]?.building?.buildingId!==p.buildingId){
+      pickBuilding(-1);setWhole(true);
+    }
+    update(next);
+    U(back ? past.slice(0, -1) : [...past, root]);
+    F(back ? [...future, root] : future.slice(0, -1));
     select();
   }
   function resetEditor(){
+    pickBuilding(-1);setWhole(true);
     select();setShow(initialLayers);setDoorsOpen(false);
     G("");toggle(false);
     U([]);
@@ -1130,7 +1160,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
           </div>
           <i />
           <button disabled={mapActive} className="project" onClick={() => G("projects")}>
-            {p.name}
+            {root.name}
             <ChevronDown />
           </button>
           {ok&&!failure ? (
@@ -1195,17 +1225,17 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         <>
           <div className="back" onClick={() => G("")} />
           <div className={"menu float " + menu}>
-            {menu === "share" ? <ShareMenu p={p} /> : menu === "projects" ? (
+            {menu === "share" ? <ShareMenu p={root} /> : menu === "projects" ? (
               <>
                 <button className="active" onClick={newProject}><Plus/>Neues Projekt</button>
                 <button className="tint" onClick={()=>{G("");showGallery(true)}}><LayoutDashboard/>Projektverwaltung</button>
                 <input
                   aria-label="Entwurfsname"
-                  defaultValue={p.name}
+                  defaultValue={root.name}
                   maxLength={80}
                   onBlur={(e) =>
                     e.target.value.trim() &&
-                    save({ ...p, name: e.target.value.trim() })
+                    update({ ...root, name: e.target.value.trim() })
                   }
                   onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                 />
@@ -1218,8 +1248,8 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
                 <button
                   onClick={() =>
                     addPlan({
-                      ...p,
-                      name: p.name.slice(0, 22) + " Kopie",
+                      ...root,
+                      name: root.name.slice(0, 22) + " Kopie",
                     })
                   }
                 >
@@ -1246,7 +1276,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
                 <button
                   onClick={async () => {
                     G("");
-                    try{await (await import("./files")).json(p)}catch{N("Export fehlgeschlagen. Bitte die Planvorlage prüfen.")}
+                    try{await (await import("./files")).json(root)}catch{N("Export fehlgeschlagen. Bitte die Planvorlage prüfen.")}
                   }}
                 >
                   <FileJson />
@@ -1284,12 +1314,12 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
               })}
             </div>
         )}
-        {mode===0 ? <Canvas key={current.id} openAnnex={i=>{setTool("Lageplan");chooseAnnex(i)}} view={views.plan} {...props} show={show} setShow={setShow}/> :
+        {mode===0 ? <Canvas key={current.id+":"+active+whole} picker={buildingPicker} addBuilding={()=>{setTool("Lageplan");chooseAnnex(-1)}} openAnnex={focusBuilding} view={views.plan} {...props} show={show} setShow={setShow}/> :
           <Suspense fallback={<p>3D wird geladen …</p>}>
-            <Scene memory={views.scene} selectItem={i=>{
+            <Scene picker={buildingPicker} memory={views.scene} selectItem={i=>{
               const m={type:"items" as const,i},group=batch(p,[m]);
               select(group?.members&&group.members.length>1?group:m);
-            }} key={current.id} p={p} rs={rs} save={save} show={show} setShow={setShow}
+            }} key={current.id+":"+active} p={p} rs={rs} save={save} show={show} setShow={setShow}
               doorsOpen={doorsOpen} setDoorsOpen={setDoorsOpen}
               walk={mode===2}/>
           </Suspense>}
@@ -1297,7 +1327,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         </>}
       </main>
       {failure&&<div role="alert" className="storageError">Nicht gespeichert. {temporary?"Lokale Projekte konnten nicht geladen werden.":"Speicherfehler oder gleichzeitige Bearbeitung."} Bitte als JSON sichern und neu laden.</div>}
-      {printOpen&&<PdfExport p={p} rs={rs} close={()=>showPrint(false)}/>}
+      {printOpen&&<PdfExport p={root} rs={rooms(root)} close={()=>showPrint(false)}/>}
       {wizard&&<StartProject templates={templates} close={()=>start(false)}
         upload={fileInput}
         apply={plan=>{start(false);addPlan(plan)}}/>}

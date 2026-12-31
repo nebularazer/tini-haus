@@ -1,3 +1,4 @@
+import {publicPlan} from "./buildings";
 import {unzipSync,zipSync,strFromU8,strToU8} from "fflate";
 import type {Plan} from "./model";
 
@@ -15,7 +16,7 @@ export async function readEntry(file:File,name:string,limit:number){
 }
 
 export function sharedFile(p:Plan){
-  const {latitude,longitude,reference,...plan}=p;
+  const plan=publicPlan(p);
   const bytes=zipSync({"projekt.json":strToU8(JSON.stringify({version:1,plan}))});
   return new File([new Uint8Array(bytes)],p.name.replace(/[^\p{L}\p{N} _-]/gu,"_")+".tini.zip",{type:"application/zip"});
 }

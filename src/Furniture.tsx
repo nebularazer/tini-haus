@@ -1,3 +1,4 @@
+import {vehicles} from "./model";
 import type { Item } from "./model";
 export function Furniture({ f }: { f: Item }) {
   const { kind: k, w, d } = f;
@@ -10,6 +11,20 @@ export function Furniture({ f }: { f: Item }) {
   const wood = "url(#wood)",
     linen = "#ebe9df";
   function draw() {
+    if(vehicles[k]){
+      const paint=f.finish??"#829ba6",rear=["Kombi","SUV","Van"].includes(k)?.84:.72;
+      return <g stroke="#394952" strokeWidth="1.8">
+        {box(0,0,w,d,paint,w*.2)}
+        <path d={`M10 ${d*.24} Q${w/2} ${d*.17} ${w-10} ${d*.24} V${d*rear} Q${w/2} ${d*(rear+.09)} 10 ${d*rear}Z`} fill="#3c505b"/>
+        {box(w*.12,d*.34,w*.76,d*(rear-.42),paint,12)}
+        {[false,true].map(side=><g key={String(side)} transform={side?`translate(${w} 0) scale(-1 1)`:undefined}>
+          {box(-12,d*.32,18,9,paint,4)}
+          {box(12,6,w*.2,10,"#fdf6cf",5)}
+          {box(12,d-16,w*.21,11,"#ad5d4c",4)}
+          <path d={`M10 ${d*.5}H${w*.12}M10 ${d*.24}l${w*.12-10} ${d*.1}`} stroke={paint} strokeWidth="5"/>
+        </g>)}
+      </g>;
+    }
     switch (k) {
       case "Platzhalter":
         return <>{box(0,0,w,d,"#dbe3dc")}<path d={`M0 0L${w} ${d} M0 ${d}L${w} 0`} opacity=".35"/></>;

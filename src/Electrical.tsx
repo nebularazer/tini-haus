@@ -9,7 +9,7 @@ import { moduleKinds, type Electrical, type ElectricalKind, type Frame, type Mod
 export const symbols: Record<ElectricalKind, typeof Plug> = {
   Außensteckdose: Plug, Steckdose: Plug, Doppelsteckdose: Cable, Netzwerkdose: EthernetPort,
   Lichtschalter: Power, Deckenleuchte: Lightbulb, Wandleuchte: LampWallUp,
-  "TV-Dose": Tv, "USB-Steckdose": Usb, Starkstrom: Zap, "WLAN-Access-Point": Wifi,
+  "TV-Dose": Tv, "USB-Steckdose": Usb, Wallbox: Zap, Starkstrom: Zap, "WLAN-Access-Point": Wifi,
   Kombirahmen: Columns3, Doppelschalter: ToggleLeft, Jalousieschalter: ArrowUpDown,
   Markisenschalter: ChevronsUpDown, Dimmer: Sun, Taster: CircleDot,
 };

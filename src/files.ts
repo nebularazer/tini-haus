@@ -1,3 +1,5 @@
+import {migrate,buildings,focusPlan} from "./buildings";
+import {gates,roofs} from "./model";
 import {sitePdf} from "./sitePdf";
 import {availableSheets,networkDevice,preset,type PdfOptions,type Sheet} from "./pdfOptions";
 import {electricalLocations,switchingData,switchMap,switchSchedule} from "./pdfSwitches";
@@ -22,6 +24,7 @@ const name = z.string().min(1).max(80);
 const group = z.int().positive().optional();
 const anchor = {x:number(-1000,6000),y:number(-1000,6000)};
 const schema = z.object({
+  roof:z.enum(roofs).optional(),buildingId:z.string().regex(/^[a-zA-Z0-9-]{1,60}$/).optional(),
   outline:z.array(z.object(point)).min(3).max(64).optional(),
   marks: z.array(z.object({...anchor, free:z.boolean().optional(), end:z.object(anchor), text:z.string().max(120).optional(), offset:number(-300,300), print:z.boolean()})).max(300).optional(),
   reference:z.object({id:z.string().uuid(),x:number(-50000,50000),y:number(-50000,50000),width:number(1,50000),ratio:number(.01,100),rotation:number(-360,360),opacity:number(0,1),hidden:z.boolean().optional()}).optional(),
@@ -31,7 +34,7 @@ const schema = z.object({
   name,
   electrical: z.array(z.object({
     actions:z.array(z.object({channel:z.string().max(64),note:z.string().max(100)})).max(24).optional(),
-    uid:group, links:z.array(z.object({channel:z.string().max(64),target:z.int().nonnegative()})).max(2000).optional(),
+    uid:group, links:z.array(z.object({channel:z.string().max(64),building:z.string().max(60).optional(),target:z.int().nonnegative()})).max(2000).optional(),
     group, amps: number(0.01, 999).optional(), phases: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     radio: z.enum(radios).optional(), power: number(1,30).optional(),
     ...point, on: z.boolean().optional(), kind: z.enum(electricalKinds), note: z.string().max(48),
@@ -56,9 +59,9 @@ const schema = z.object({
   boundary: z.array(z.object({x:number(-300,300),y:number(-300,300)})).min(3).max(64).refine(validParcel).optional(),
   annexes:z.array(z.object({
     kind:z.enum(["Garage","Carport","Schuppen"]),x:number(-300,300),y:number(-300,300),
-    width:number(2.5,15),depth:number(3,25),height:number(2.3,6),storage:number(0,22),
-    turn:number(0,359),gate:number(2,14.6),right:z.boolean(),
-  }).refine(b=>b.gate<=b.width-.4+1e-8 && (!b.storage ||
+    building:z.unknown().optional(),width:number(2,50),depth:number(2,50),height:number(2,6),storage:number(0,22),
+    turn:number(0,359),gate:number(.2,50),right:z.boolean(),
+  }).refine(b=>!!b.building||b.width>=2.5&&b.depth>=3&&b.height>=2.3&&b.gate>=2&&b.gate<=b.width-.4+1e-8 && (!b.storage ||
     (b.kind==="Garage"&&b.storage>=1.5&&b.depth-b.storage>=3-1e-8)))).max(16).optional(),
   turn: number(0,359).optional(),
   latitude: number(-89, 89).optional(),
@@ -74,7 +77,7 @@ const schema = z.object({
         end: z.object(point),
         t: number(0, 60),
         material: z.enum(materials).optional(),
-        locked:z.boolean().optional(),
+        open:z.boolean().optional(),locked:z.boolean().optional(),
         zone: z.boolean().optional(),
       }),
     )
@@ -85,7 +88,7 @@ const schema = z.object({
       z.object({
         ...point,
         surface:z.enum(["Holz","Stoff","Lack","Metall"]).optional(),group, lift:number(0,500).optional(), finish:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
-        detached:z.boolean().optional(),
+        clearance:z.boolean().optional(),detached:z.boolean().optional(),
         sourceName:name.optional(),
         hood: z.boolean().optional(),
         kind: z.string().refine((k) => Object.hasOwn(catalog, k)),
@@ -113,47 +116,55 @@ const schema = z.object({
         sash: z.enum(["Fest", "Einflügelig", "Zweiflügelig"]).optional(),
         frosted: z.boolean().optional(),
         finish: z.enum(doorFinishes).optional(),
-        style: z.enum(["Terrassentür", "Doppeltür", "Schiebetür", "Durchgang"]).optional(),
+        style: z.enum([...gates,"Terrassentür", "Doppeltür", "Schiebetür", "Durchgang"]).optional(),
       }),
     )
     .max(300),
   labels: z
-    .array(z.object({ ...point, name, floorColor:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),floor: z.int().min(0).max(6) }))
+    .array(z.object({ ...point, name, floorColor:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),floor: z.int().min(0).max(11) }))
     .max(500),
 });
 export async function parse(file: File) {
   if (file.size > 18000000) throw Error();
   const zipped=/\.zip$/i.test(file.name);
-  const raw=JSON.parse(zipped?await (await import("./archive")).readEntry(file,"projekt.json",2000000):await file.text());
+  const raw=JSON.parse(zipped?await (await import("./archive")).readEntry(file,"projekt.json",18000000):await file.text());
   const plan=validate(raw);
-  if(plan.reference){
-    if(typeof raw.image!=="string"||!raw.image.startsWith("data:image/jpeg;base64,"))throw Error();
-    plan.reference.id=crypto.randomUUID();
-    await drawing(plan.reference.id,raw.image);
+  for(const c of buildings(plan)){
+    if(!c.reference)continue;
+    const image=c.buildingId?raw.images?.[c.buildingId]:raw.image;
+    if(typeof image!=="string"||!image.startsWith("data:image/jpeg;base64,"))throw Error();
+    c.reference.id=crypto.randomUUID();
+    await drawing(c.reference.id,image);
   }
   return plan;
 }
-export function validate({ version, plan }: { version: unknown; plan: unknown }) {
-  const p = schema.parse(plan);
+export function validate({ version, plan }: { version: unknown; plan: unknown },nested=false):Plan {
+  const p = schema.parse(plan) as Plan;
+  if(nested?p.annexes||!p.buildingId:p.buildingId)throw Error();
+  if(p.walls.some((w,i)=>w.open&&i>=exteriorCount(p)))throw Error();
+  if(!nested&&p.annexes?.some(b=>!b.building&&b.height>5))throw Error();
+  for(const b of p.annexes??[])if(b.building)b.building=validate({version,plan:b.building},true);
   if (
     version !== 1 ||
     (!p.boundary && p.area != null && (p.area < 100 || p.area > 5000)) ||
     !validSlab(p) ||
     p.walls.some((v) => !v.zone && v.t < 4) ||
-    p.openings.some((o) => !p.walls[o.wall] || p.walls[o.wall].zone) ||
+    p.openings.some((o) => !p.walls[o.wall] || p.walls[o.wall].open || p.walls[o.wall].zone) ||
     !fits(p)
   )
     throw Error();
   const ids=[...p.electrical??[],...p.openings].flatMap(t=>t.uid?[t.uid]:[]);
   if(new Set(ids).size!==ids.length)throw Error();
   rooms(p);
-  return cleanLinks(p);
+  return migrate(cleanLinks(p));
 }
 export async function json(p: Plan) {
+  const images:Record<string,string|undefined>={};
+  for(const c of buildings(p))if(c.buildingId&&c.reference)images[c.buildingId]=await drawing(c.reference.id);
   const image=p.reference?await drawing(p.reference.id):undefined;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ version: 1, plan: p, image }, null, 2)], {
+    new Blob([JSON.stringify({ version: 1, plan: p, image, images }, null, 2)], {
       type: "application/json",
     }),
   );
@@ -162,11 +173,20 @@ export async function json(p: Plan) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 export async function pdf(p: Plan, rs: Room[], options:PdfOptions=preset("Gesamtplan",availableSheets(p,rs.length))) {
-  const available=availableSheets(p,rs.length);
-  const include=(key:Sheet)=>options.included.includes(key)&&available.includes(key);
-  if(!available.some(include))throw Error("Keine Inhalte ausgewählt");
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF("l", "mm", "a3");
+  let started=false;
+  for(let i=0;i<buildings(p).length;i++){
+    if(options.selected&&!options.selected.includes(i))continue;
+    const c=focusPlan(p,i-1);
+    started=await renderBuilding(doc,c,i?rooms(c):rs,options,started);
+  }
+  if(!started)throw Error("Keine Inhalte ausgewählt");
+  doc.save([p.name,options.name,options.revision.trim()].filter(Boolean).join(" - ")+".pdf");
+}
+async function renderBuilding(doc:import("jspdf").jsPDF,p:Plan,rs:Room[],options:PdfOptions,started:boolean){
+  const available=availableSheets(p,rs.length);
+  const include=(key:Sheet)=>options.included.includes(key)&&available.includes(key);
   const deck = deckFor(p);
   const frame = bounds(p,deck, p.outdoor);
   const {W,H}=slab(p);
@@ -209,7 +229,6 @@ export async function pdf(p: Plan, rs: Room[], options:PdfOptions=preset("Gesamt
     doc.addImage(c.toDataURL("image/jpeg", 0.97), "JPEG", 8.4, 28, 403.2, 231.6);
   }
   const stamp=new Date().toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"});
-  let started=false;
   const title = (s: string) => {
     if(started)doc.addPage();
     started=true;
@@ -282,7 +301,7 @@ export async function pdf(p: Plan, rs: Room[], options:PdfOptions=preset("Gesamt
             top + n.y * scale,
           );
       };
-      if (v.zone) {
+      if (v.zone||v.open) {
         doc.setLineDashPattern([1, 1], 0);
         line(0, len(v), 1, "#93a694");
         doc.setLineDashPattern([], 0);
@@ -325,7 +344,7 @@ export async function pdf(p: Plan, rs: Room[], options:PdfOptions=preset("Gesamt
       if (v.zone) return;
       rows.push([
         "W" + (i + 1),
-        i < exteriorCount(p) ? "Außenwand" : "Innenwand",
+        v.open?"Offene Seite":i < exteriorCount(p) ? "Außenwand" : "Innenwand",
         fmt(v.x) + " / " + fmt(v.y),
         fmt(v.end.x) + " / " + fmt(v.end.y),
         fmt(len(v)),
@@ -434,5 +453,5 @@ export async function pdf(p: Plan, rs: Room[], options:PdfOptions=preset("Gesamt
         ...aps.map((pt,i)=>[(i+1)+" / E"+(p.electrical!.indexOf(pt)+1),profile(pt),fmt(pt.x),fmt(pt.y),String(mountSize(pt,p.height).center),(pt.power??17)+" dBm"])
       ]);
   }
-  doc.save([p.name,options.name,options.revision.trim()].filter(Boolean).join(" - ")+".pdf");
+  return started;
 }

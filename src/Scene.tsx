@@ -1,3 +1,5 @@
+import {rooms as findRooms} from "./rooms";
+import type {Annex} from "./annex";
 import {Connections} from "./SwitchControls";
 import {illuminated,isLamp} from "./connections";
 import {slab} from "./slab";
@@ -52,7 +54,7 @@ export type SceneView={
   walk?:{position:T.Vector3;yaw:number;pitch:number};
   fov?:number;
 };
-export default function Scene({
+export default function Scene({picker,
   memory,
   p,
   rs,
@@ -64,7 +66,7 @@ export default function Scene({
   setDoorsOpen:(open:boolean)=>void;
   selectItem?:(i:number)=>void;
   save: (p: Plan) => void;
-  p: Plan;
+  picker:React.ReactNode; p: Plan;
   rs: Room[];
   walk: boolean;
 }) {
@@ -126,13 +128,38 @@ export default function Scene({
       E(true);
       return;
     }
-    const { scene, furniture, openDoors, setWindows, solar: panels,panels:annexPanels } = world(p, rs, walk, site, roof);
-    const structures=(p.annexes??[]).map(b=>({b,pose:annexPose(p,b)}));
+    const { scene, furniture, openDoors, setWindows, solar: panels } = world(p, rs, walk, site, roof);
     const deck = deckFor(p);
     const footprint = bounds(p,deck, p.outdoor);
     const {move,fixtures} = devices3d(scene, p);
     move(p);
     const daylightField = daylightMap(p, rs, scene, walk);
+    const others:Annex[]=p.annexes??(p.peers??[]).map(building=>{
+      const {W,H}=slab(building);
+      return {building,kind:"Schuppen",width:W/100,depth:H/100,height:building.height/100,
+        gate:0,right:true,storage:0,x:-building.side,y:building.offset,turn:((building.turn??0)+90)%360};
+    });
+    const structures=(walk||site?others:[]).map(b=>{
+      const pose=annexPose(p,b),c=b.building!;
+      const rooms=findRooms(c);
+      const other=world(c,rooms,walk,false,roof,true);
+      const devices=devices3d(other.scene,c);
+      devices.move(c);
+      const group=new T.Group(),local=new T.Group();
+      local.add(...other.scene.children.slice());
+
+      local.position.set(-b.width*50,0,-b.depth*50);
+      group.add(local);
+      group.position.set(pose.x,0,pose.y);
+      group.rotation.y=-pose.turn*Math.PI/180;
+      scene.add(group);
+      local.updateWorldMatrix(true,false);
+      const light=daylightMap(c,rooms,local,walk,local.matrixWorld.clone().invert());
+      light.update(c.openings);
+      // Picking belongs to the active editor. Keep the rendered siblings read-only.
+      local.traverse(m=>{m.userData={}});
+      return {b,pose,other,devices,light};
+    });
     let currentMode = showWindows;
     let currentOpenings = p.openings;
     const exceptions = new Set<number>();
@@ -147,6 +174,12 @@ export default function Scene({
       fixtures.Leuchten.visible=layers.Leuchten;
       fixtures.Elektroplan.visible=layers.Elektroplan;
       setWindows(openings, windowOpen, allOpen, exceptions, layers.Türen);
+      for(const {b,other,devices} of structures){
+        other.furniture.visible=layers.Möbel;
+        devices.fixtures.Leuchten.visible=layers.Leuchten;
+        devices.fixtures.Elektroplan.visible=layers.Elektroplan;
+        other.setWindows(b.building!.openings,windowOpen,allOpen,new Set(),layers.Türen);
+      }
       daylightField.update(openings);
       contact?.invalidate();
       renderer.shadowMap.needsUpdate = true;
@@ -264,7 +297,7 @@ export default function Scene({
         const xs = corners.map(pt=>pt.x), zs = corners.map(pt=>pt.y);
         const cx=(Math.min(...xs)+Math.max(...xs))/2, cz=(Math.min(...zs)+Math.max(...zs))/2;
         const reach = Math.max(...corners.map(pt=>Math.hypot(pt.x-cx,pt.y-cz)));
-        const d = fitDistance(camera.aspect) * (site ? Math.max(1.35,reach/880) :
+        const d = fitDistance(camera.aspect) * (site ? Math.max(1.35,reach/(structures.length?722:880)) :
           Math.max(footprint.width / 1608, footprint.height / 832));
         orbit.target.set(site ? cx : footprint.left + footprint.width / 2, roof ? 185 : 70, site ? cz : footprint.top + footprint.height / 2);
         const direction = roof
@@ -411,9 +444,10 @@ export default function Scene({
         x < 5000 &&
         y > -3500 &&
         y < 4200 &&
-        !structures.some(({b,pose})=>blocks(b,relative({x,y},pose),!annexPanels?.visible))&&
+        !structures.some(({b,pose})=>blocks(b,relative({x,y},pose),previousDoors||!display.current.Türen))&&
         !p.walls.some((v, i) => {
           if (v.zone) return false;
+          if(v.open)return [v,v.end].some(q=>Math.hypot(q.x-x,q.y-y)<20);
           const q = project(v, { x, y });
           return (
             q.d < v.t / 2 + 13 &&
@@ -473,6 +507,7 @@ export default function Scene({
           m.material.dispose();
         }
       });
+      for(const s of structures)s.light.dispose();
       daylightField.dispose();
       contact?.dispose();
       sun.shadow.dispose();
@@ -483,7 +518,7 @@ export default function Scene({
     walk,
     site,
     roof,
-    p.walls,
+    p.walls,p.roof,p.peers,
     p.items,
     geometryKey,
     deviceKey,
@@ -552,7 +587,7 @@ export default function Scene({
               openings: p.openings.map((o, i) => i === picked ? { ...o, ...fields } : o),
             })}/>
           </div>}
-          <div className="walktools float">
+          <div className="walktools float">{picker}
             {walk ? (
               <>
                 <select
@@ -565,7 +600,7 @@ export default function Scene({
                   </option>
                   {deckFor(p).enabled && <option value="deck">Terrasse</option>}
                   <option value="outside">Vor dem Haus</option>
-                  {p.annexes?.map((b,i)=><option key={"annex-"+i} value={"annex-"+i}>{b.kind} {i+1}</option>)}
+                  {p.annexes?.map((b,i)=><option key={"annex-"+i} value={"annex-"+i}>{b.building?.name??b.kind} {i+1}</option>)}
                   {rs.map((r, j) => (
                     <option key={j} value={j}>
                       {r.name}
@@ -611,7 +646,7 @@ export default function Scene({
                 >
                   <House /><span>Dach</span>
                 </button>
-                {roof && !p.outline && <button className={p.solar ? "active" : ""} title="Solarmodule" aria-label="Solarmodule" aria-pressed={!!p.solar}
+                {roof && !p.outline && (!p.roof||p.roof==="Walmdach") && <button className={p.solar ? "active" : ""} title="Solarmodule" aria-label="Solarmodule" aria-pressed={!!p.solar}
                   onClick={() => save({...p, solar: !p.solar})}>
                   <Grid3X3/><span>Solarmodule</span>
                 </button>}

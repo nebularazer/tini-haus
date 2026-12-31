@@ -207,7 +207,11 @@ async function checkPlanner(browser) {
   assert.equal(await whole.getAttribute("aria-pressed"),"true");
   const buildings=page.locator(".plan [data-annex]");
   assert.equal(await buildings.count(),2);
-  assert.deepEqual(await buildings.first().locator("text").allTextContents(),["HWR 2","10,00 m²","Garage","26,00 m²"]);
+  const garage=withGarage.annexes[0].building;
+  assert.equal(garage.walls.length,5);
+  assert.equal(garage.openings[0].style,"Sektionaltor");
+  assert.equal(garage.items[0].kind,"Kombi");
+  assert.equal(await buildings.first().getByText("HWR 2",{exact:true}).count(),1);
   assert.ok(await page.locator(".plan").evaluate(el=>{
     const f=el.getBoundingClientRect();
     return [...el.querySelectorAll("[data-annex],[data-boundary]")].every(node=>{
@@ -218,9 +222,25 @@ async function checkPlanner(browser) {
   await house.click();
   assert.equal(await buildings.count(),0);
   await whole.click();
-  await buildings.first().getByText("HWR 2",{exact:true}).click();
-  assert.equal(await page.getByLabel("Nebengebäude wählen").inputValue(),"0");
-  await page.locator(".plotControls [title=Zurück]").click();
+  await buildings.first().locator(":scope > polygon").click();
+  assert.equal(await page.getByLabel("Gebäude bearbeiten").inputValue(),"0");
+  await page.locator('.plan [data-hit="openings 0"] g rect').first().click();
+  await page.getByLabel("Türart").selectOption("Rolltor");
+  assert.equal((await plans())[0].annexes[0].building.openings[0].style,"Rolltor");
+  assert.deepEqual((await plans())[0].openings,base.openings);
+  await page.getByTitle("Rückgängig").click();
+  // Garage and shed lights both have local ID 1. Only linked devices should change.
+  await page.mouse.click(...await pt(384,415));
+  await page.locator(".targets label").filter({hasText:"Schuppen · Deckenleuchte"}).first().click();
+  const linkedGarage=(await plans())[0].annexes[0].building;
+  assert.equal(linkedGarage.electrical[2].links[1].building,withGarage.annexes[1].building.buildingId);
+  await page.locator(".connections button").click();
+  const siteSwitched=(await plans())[0];
+  assert.equal(siteSwitched.annexes[0].building.electrical[0].on,false);
+  assert.equal(siteSwitched.annexes[1].building.electrical[0].on,false);
+  assert.deepEqual(siteSwitched.electrical,base.electrical);
+  await page.getByTitle("Rückgängig").click();
+  await page.getByTitle("Rückgängig").click();
   await house.click();
   await page.getByTitle("Rückgängig").click();
   assert.equal((await plans())[0].annexes,undefined);

@@ -19,8 +19,8 @@ function points(vertices:Point[]){
   return vertices.map(q=>q.x+","+q.y).join(" ");
 }
 
-export const SitePlan=memo(function SitePlan({p,dims,names,furniture,doors}:{
-  p:Plan;dims:boolean;names:boolean;furniture:boolean;doors:boolean;
+export const SitePlan=memo(function SitePlan({p,dims,names,furniture,doors,electric,lamps}:{
+  p:Plan;electric:boolean;lamps:boolean;dims:boolean;names:boolean;furniture:boolean;doors:boolean;
 }){
   const {H}=slab(p),plot=parcel(p),boundary=plot.map(q=>housePoint(p,q));
   const path=walkway(p),buildings=p.annexes??[],road=frontage(plot);
@@ -62,7 +62,7 @@ export const SitePlan=memo(function SitePlan({p,dims,names,furniture,doors}:{
       const pose=annexPose(p,building);
       return <g key={i} transform="scale(100)">
         <AnnexPlan b={{...building,x:pose.x/100,y:pose.y/100,turn:pose.turn}} index={i}
-          plan={{names,furniture,doors}} warning={!!measureAnnex(p,building).warnings.length}/>
+          plan={{names,furniture,doors,electric,lamps}} warning={!!measureAnnex(p,building).warnings.length}/>
       </g>;
     })}
   </g>;

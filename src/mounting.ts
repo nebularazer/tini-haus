@@ -10,12 +10,12 @@ export function mountSize(pt: Electrical, ceiling: number) {
   const overhead = pt.kind === "Deckenleuchte" || pt.kind === "WLAN-Access-Point";
   const lamp = pt.kind === "Wandleuchte" || overhead;
   const span = 8.5 + 7.1 * (count - 1);
-  const width = lamp ? 20 : vertical ? 8.5 : span;
-  const height = lamp ? 16 : vertical ? span : 8.5;
+  const width = pt.kind==="Wallbox"?34:lamp ? 20 : vertical ? 8.5 : span;
+  const height = pt.kind==="Wallbox"?46:lamp ? 16 : vertical ? span : 8.5;
   const min = overhead ? 0 : Math.ceil(height / 2);
   const max = ceiling - min;
   const control = modulesFor(pt).some(k => k.endsWith("schalter") || k === "Dimmer" || k === "Taster");
-  const fallback = overhead ? ceiling : lamp ? 180 : control ? 105 : 30;
+  const fallback = pt.kind==="Wallbox"?120:overhead ? ceiling : lamp ? 180 : control ? 105 : 30;
   const center = clamp(pt.height ?? fallback, min, max);
   return { width, height, min, max, center, overhead };
 }
@@ -29,7 +29,7 @@ export function mounting(p: Plan, pt: Electrical) {
   const half = size.width / 2 + 1;
   let closest: { x: number; y: number; wall: number; rotation: number; distance: number } | undefined;
   p.walls.forEach((v, wall) => {
-    if ((outside && wall >= exteriorCount(p)) || v.zone || len(v) < 2 * half) return;
+    if ((outside && wall >= exteriorCount(p)) || v.zone || v.open || len(v) < 2 * half) return;
     const a = angle(v), center = project(v, pt);
     const side = wall < exteriorCount(p) ? (p.outline || wall < 2 ? 1 : -1) * (outside ? -1 : 1) :
       (pt.y - center.y) * Math.cos(a) - (pt.x - center.x) * Math.sin(a) >= 0 ? 1 : -1;

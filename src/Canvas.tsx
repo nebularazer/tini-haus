@@ -41,7 +41,7 @@ export type Props = {
 type Drag = { annex?:number; rect?:boolean; outdoor?: boolean; deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
 export type PlanView={site:boolean;zoom:number;pan:Point;snap:boolean};
 export function Canvas({
-  view,openAnnex,
+  view,openAnnex,picker,addBuilding,
   multi,toggleMulti,frameConfig,
   placementHeight,
   show,setShow,
@@ -53,7 +53,7 @@ export function Canvas({
   tool,
   setTool,
   notify,
-}: Props & LayerProps & {view:PlanView;openAnnex:(i:number)=>void}) {
+}: Props & LayerProps & {view:PlanView;picker:React.ReactNode;addBuilding:()=>void;openAnnex:(i:number,site?:boolean)=>void}) {
   const {W,H}=slab(p);
   const svg = useRef<SVGSVGElement>(null),
     drag = useRef<Drag | null>(null),
@@ -97,7 +97,7 @@ export function Canvas({
     Z(1);
     P({x:0,y:0});
   }
-  const vw = (frame.width + 276) / zoom, vh = (frame.height + 326) / zoom;
+  const vw = (frame.width + 276) / zoom, vh = (frame.height + (p.buildingId?438:326)) / zoom;
   const line = ["Wand", "Messen", "Hinweis", "Zone"].includes(tool);
   const round = (n: number) => Math.round(n / (snap ? 5 : 1)) * (snap ? 5 : 1);
   function pos(e: PointerEvent) {
@@ -463,7 +463,7 @@ export function Canvas({
           V(undefined);
         }}
       >
-        {site&&<SitePlan p={p} dims={show.Maße} names={show.Raumnamen} furniture={show.Möbel} doors={show.Türen}/>}
+        {site&&<SitePlan electric={show.Elektroplan} lamps={show.Leuchten} p={p} dims={show.Maße} names={show.Raumnamen} furniture={show.Möbel} doors={show.Türen}/>}
         <Drawing
           p={preview?followGeometry(p,preview):p}
           annotations={show.Markierungen}
@@ -511,12 +511,14 @@ export function Canvas({
         </svg>
       </div>
       <div className="planScope float" role="group" aria-label="Planausschnitt">
-        <button aria-pressed={site} title="Ganzes Grundstück anzeigen" aria-label="Grundstück" onClick={()=>fitView(true)}>
+        <button aria-pressed={site} title="Ganzes Grundstück anzeigen" aria-label="Grundstück" onClick={()=>p.buildingId?openAnnex(-1,true):fitView(true)}>
           <Trees/><span>Grundstück</span>
         </button>
-        <button aria-pressed={!site} title="Haupthaus fokussieren" aria-label="Haupthaus" onClick={()=>fitView(false)}>
+        <button aria-pressed={!site&&!p.buildingId} title="Haupthaus fokussieren" aria-label="Haupthaus" onClick={()=>p.buildingId?openAnnex(-1,false):fitView(false)}>
           <House/><span>Haupthaus</span>
         </button>
+        {picker}
+        <button title="Gebäude hinzufügen" aria-label="Gebäude hinzufügen" onClick={addBuilding}><Plus/><span>Gebäude</span></button>
       </div>
       <div className="zoom float">
         <button
