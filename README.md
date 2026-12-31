@@ -37,6 +37,8 @@ Im Projektmenü und in der Projektverwaltung führt **Neues Projekt** über **St
 
 ## Lageplan und Ausstattung
 
+**Grundriss** startet mit **Grundstück**. Die Ansicht zeigt die Grundstücksgrenzen, das Haus und alle Nebengebäude. Mit **Haupthaus** den Grundriss für die Innenplanung vergrößern. **Einpassen** setzt den aktuellen Ausschnitt zurück. In der Grundstücksansicht mit **Auswahl** auf Garage, HWR 2, Carport oder Schuppen tippen, um das Gebäude im Lageplan zu bearbeiten.
+
 Die rechte Seitenleiste zeigt jeweils eine Seite. Oben führt der Pfeil zur vorherigen Ebene. Beim Bearbeiten von Lageplan, Grundform oder WLAN erscheint die Karte in der Arbeitsfläche. **Übernehmen** speichert den Entwurf, der Zurück-Pfeil verwirft die Vorschau.
 
 - **Lageplan bearbeiten** zeigt die Bodenplatte mit Garten oben. Hier lassen sich Norden sowie bei rechteckigen Grundstücken Breite und Fläche einstellen. Mit **Neu zeichnen** die Grenzen nacheinander antippen und am Startpunkt schließen. Eckpunkte lassen sich ziehen, ergänzen, entfernen und in Metern eingeben. Die Fläche wird automatisch berechnet.

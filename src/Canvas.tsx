@@ -21,7 +21,8 @@ import { exteriorCount, tvStand,
   type Point,
 } from "./model";
 import { contains, type Room } from "./rooms";
-import { Minus, Plus, Maximize, Magnet } from "lucide-react";
+import {SitePlan,siteFrame} from "./SitePlan";
+import { Minus, Plus, Maximize, Magnet, House, Trees } from "lucide-react";
 export type Props = {
   multi:boolean; toggleMulti:()=>void;
   frameConfig: Frame;
@@ -37,10 +38,10 @@ export type Props = {
   setTool: (s: string, placementHeight?: number) => void;
   notify: (s: string) => void;
 };
-type Drag = { rect?:boolean; outdoor?: boolean; deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
-export type PlanView={zoom:number;pan:Point;snap:boolean};
+type Drag = { annex?:number; rect?:boolean; outdoor?: boolean; deck?: boolean; start: Point; screen: Point; s?: Sel; end?: string; pan: Point };
+export type PlanView={site:boolean;zoom:number;pan:Point;snap:boolean};
 export function Canvas({
-  view,
+  view,openAnnex,
   multi,toggleMulti,frameConfig,
   placementHeight,
   show,setShow,
@@ -52,18 +53,19 @@ export function Canvas({
   tool,
   setTool,
   notify,
-}: Props & LayerProps & {view:PlanView}) {
+}: Props & LayerProps & {view:PlanView;openAnnex:(i:number)=>void}) {
   const {W,H}=slab(p);
   const svg = useRef<SVGSVGElement>(null),
     drag = useRef<Drag | null>(null),
     touch = useRef(new Map<number, Point>());
-  const [zoom, Z] = useState(view.zoom),
+  const [site,setSite]=useState(view.site),
+    [zoom, Z] = useState(view.zoom),
     [pan, P] = useState(view.pan),
     [preview, V] = useState<Plan>(),
     [a, A] = useState<Point>(),
     [b, B] = useState<Point>(),
     [snap, S] = useState(view.snap);
-  useEffect(()=>{Object.assign(view,{zoom,pan,snap})},[view,zoom,pan,snap]);
+  useEffect(()=>{Object.assign(view,{site,zoom,pan,snap})},[view,site,zoom,pan,snap]);
   const pinch=useRef<{center:Point;distance:number;scale:number;pan:Point;zoom:number}|null>(null);
   const pending=useRef<Point|null>(null);
   const firstTap=useRef(false);
@@ -88,7 +90,13 @@ export function Canvas({
     B(undefined);
     if(tool==="Messen"||tool==="Hinweis")setShow(s=>({...s,Markierungen:true}));
   }, [tool]);
-  const deck = deckFor(p), frame = bounds(p,deck, p.outdoor);
+  const deck = deckFor(p), house = bounds(p,deck,p.outdoor);
+  const frame=site?siteFrame(p,house):house;
+  function fitView(whole:boolean){
+    setSite(whole);
+    Z(1);
+    P({x:0,y:0});
+  }
   const vw = (frame.width + 276) / zoom, vh = (frame.height + 326) / zoom;
   const line = ["Wand", "Messen", "Hinweis", "Zone"].includes(tool);
   const round = (n: number) => Math.round(n / (snap ? 5 : 1)) * (snap ? 5 : 1);
@@ -158,6 +166,11 @@ export function Canvas({
         ? { type: hit[0] as Sel["type"], i: +hit[1] }
         : undefined;
     if(tool==="Vorlage bewegen"){drag.current={start:q,screen:screen(e),pan};return}
+    const annex=el.closest("[data-annex]");
+    if(annex&&(tool==="Auswahl"||tool==="Haus & Grundstück")&&!multi&&!e.shiftKey){
+      drag.current={start:q,screen:screen(e),pan,annex:Number(annex.getAttribute("data-annex"))};
+      return;
+    }
     if(tool==="Auswahl"&&!end){
       const m=s&&(s.type==="items"||s.type==="electrical")?s as Member:undefined;
       const selected=sel?.members??(sel&&(sel.type==="items"||sel.type==="electrical")?[sel as Member]:[]);
@@ -360,6 +373,11 @@ export function Canvas({
       placeAt(q);return;
     }
     if (!drag.current) return;
+    if(drag.current.annex!==undefined){
+      if(dist(drag.current.screen,screen(e))<4)openAnnex(drag.current.annex);
+      drag.current=null;
+      return;
+    }
     if(drag.current.rect){
       const a=drag.current.start,b=pos(e);
       const hits=allMembers(p).filter(m=>{
@@ -419,7 +437,7 @@ export function Canvas({
   }
   return (
     <div
-      className="canvas"
+      className={site?"canvas wholeSite":"canvas"}
       onWheel={e=>{
         if(e.target instanceof Element && e.target.closest(".layers"))return;
         const pt={x:e.clientX,y:e.clientY};
@@ -445,6 +463,7 @@ export function Canvas({
           V(undefined);
         }}
       >
+        {site&&<SitePlan p={p} dims={show.Maße} names={show.Raumnamen} furniture={show.Möbel} doors={show.Türen}/>}
         <Drawing
           p={preview?followGeometry(p,preview):p}
           annotations={show.Markierungen}
@@ -462,7 +481,7 @@ export function Canvas({
           dims={show.Maße}
           inside={show.Innenmaße}
           electric={show.Elektroplan} lamps={show.Leuchten} doors={show.Türen}
-          zoom={zoom}
+          zoom={zoom} overview={site}
           names={show.Raumnamen}
           furn={show.Möbel}
         />
@@ -491,6 +510,14 @@ export function Canvas({
           <path d="M13 1L13 23L2 29Z" fill="currentColor" />
         </svg>
       </div>
+      <div className="planScope float" role="group" aria-label="Planausschnitt">
+        <button aria-pressed={site} title="Grundstück einpassen" aria-label="Grundstück" onClick={()=>fitView(true)}>
+          <Trees/><span>Grundstück</span>
+        </button>
+        <button aria-pressed={!site} title="Haupthaus fokussieren" aria-label="Haupthaus" onClick={()=>fitView(false)}>
+          <House/><span>Haupthaus</span>
+        </button>
+      </div>
       <div className="zoom float">
         <button
           title="Verkleinern"
@@ -505,10 +532,7 @@ export function Canvas({
         <i />
         <button
           title="Einpassen"
-          onClick={() => {
-            Z(1);
-            P({ x: 0, y: 0 });
-          }}
+          onClick={() => fitView(site)}
         >
           <Maximize />
         </button>

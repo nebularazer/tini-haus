@@ -891,7 +891,8 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
   const current=entries.find(p=>p.id===library.active)??entries[0];
   const idx=entries.indexOf(current),all=entries.map(e=>e.plan),p=current.plan;
   const previous=React.useRef(library);
-  const views=useMemo(()=>({plan:{zoom:1,pan:{x:0,y:0},snap:true},scene:{} as SceneView}),[current.id]);
+  const [annexIndex,chooseAnnex]=useState(-1);
+  const views=useMemo(()=>({plan:{site:true,zoom:1,pan:{x:0,y:0},snap:true},scene:{} as SceneView}),[current.id]);
   const clipboard=React.useRef<Clip|null>(null);
   const [failure,failed]=useState(temporary);
   const [multi,toggle]=useState(false);
@@ -944,6 +945,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
     if (s&&(!multi||!s.members||innerWidth>1050)) D(true);
   }
   function setTool(t: string, height?: number) {
+    chooseAnnex(-1);
     toggle(false);
     if (t.startsWith("@") || t==="Planvorlage") M(0);
     setPlacementHeight(height);
@@ -984,6 +986,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
       if (r.id >= 0 && !contains(r.poly, n.labels[r.id]))
         return reject("Beschriftung im Raum platzieren.");
     }
+    if(tool==="Lageplan")Object.assign(views.plan,{site:true,zoom:1,pan:{x:0,y:0}});
     U([...past.slice(-79), p]);
     F([]);
     update(n);
@@ -1263,7 +1266,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
         {elevation?<Elevation p={p} index={sel.i} edit={s=>{select(s);M(0)}}/>:
         tool==="Grundform"?<StartProject edit={p} close={closeMap} apply={n=>{save(n);closeMap()}}/>:
         tool==="WLAN"?<WifiPlanner plan={p} rs={rs} save={save} close={closeMap}/>:
-        tool==="Lageplan"?<PlotEditor p={p} save={save} close={closeMap}/>:<>
+        tool==="Lageplan"?<PlotEditor initialIndex={annexIndex} p={p} save={save} close={closeMap}/>:<>
         {mode===0&&(
             <div className="rail float">
               {tools.map(([t,Icon]) => {
@@ -1281,7 +1284,7 @@ function App({initial,temporary}:{initial:Library;temporary:boolean}) {
               })}
             </div>
         )}
-        {mode===0 ? <Canvas view={views.plan} {...props} show={show} setShow={setShow}/> :
+        {mode===0 ? <Canvas key={current.id} openAnnex={i=>{setTool("Lageplan");chooseAnnex(i)}} view={views.plan} {...props} show={show} setShow={setShow}/> :
           <Suspense fallback={<p>3D wird geladen …</p>}>
             <Scene memory={views.scene} selectItem={i=>{
               const m={type:"items" as const,i},group=batch(p,[m]);

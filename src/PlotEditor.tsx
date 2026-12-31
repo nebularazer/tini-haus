@@ -10,12 +10,12 @@ import {deckFurniture,deckFor,deckRect,unitPosition} from "./deck";
 import type {Props} from "./Canvas";
 
 import {SidebarHeading} from "./SidebarHeading";
-export function PlotEditor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void}) {
+export function PlotEditor({initialIndex,p,save,close}:Pick<Props,"p"|"save">&{close:()=>void;initialIndex:number}) {
   const drag=useRef<{i:number,start:Point,at:Point}|null>(null);
 
   const {W,H}=slab(p);
   const [buildings,setBuildings]=useState(p.annexes??[]);
-  const [index,choose]=useState(-1);
+  const [index,choose]=useState(initialIndex);
   const building=buildings[index];
   function update(i:number,values:Partial<Annex>){
     setBuildings(list=>list.map((b,j)=>j===i?{...b,...values}:b));

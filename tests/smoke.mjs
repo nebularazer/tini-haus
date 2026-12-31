@@ -91,6 +91,18 @@ try {
   await page.locator(".plan").waitFor();
   const [base] = await plans();
   assert.equal(base.name, "Garten V3");
+  const scope=page.getByRole("group",{name:"Planausschnitt"});
+  const whole=scope.getByRole("button",{name:"Grundstück"});
+  const house=scope.getByRole("button",{name:"Haupthaus"});
+  assert.equal(await whole.getAttribute("aria-pressed"),"true");
+  const plotBox=await page.locator(".plan").getAttribute("viewBox");
+  await house.click();
+  const houseBox=await page.locator(".plan").getAttribute("viewBox");
+  assert.ok(+houseBox.split(" ")[2]<+plotBox.split(" ")[2]);
+  assert.equal(await page.locator(".plan [data-site]").count(),0);
+  await page.getByTitle("Vergrößern",{exact:true}).click();
+  await page.getByTitle("Einpassen").click();
+  assert.equal(await page.locator(".plan").getAttribute("viewBox"),houseBox);
   const roomSummary=page.locator(".roomlist summary");
   assert.ok(await roomSummary.isVisible());
   assert.equal(await page.locator(".roomlist").evaluate(el=>el.open),false);
@@ -192,6 +204,24 @@ try {
     ["Garage",4,9,2.5],["Schuppen",3,3,0]
   ]);
   assert.deepEqual(withGarage.walls,base.walls);
+  assert.equal(await whole.getAttribute("aria-pressed"),"true");
+  const buildings=page.locator(".plan [data-annex]");
+  assert.equal(await buildings.count(),2);
+  assert.deepEqual(await buildings.first().locator("text").allTextContents(),["HWR 2","10,00 m²","Garage","26,00 m²"]);
+  assert.ok(await page.locator(".plan").evaluate(el=>{
+    const f=el.getBoundingClientRect();
+    return [...el.querySelectorAll("[data-annex],[data-boundary]")].every(node=>{
+      const r=node.getBoundingClientRect();
+      return r.left>=f.left&&r.top>=f.top&&r.right<=f.right&&r.bottom<=f.bottom;
+    });
+  }));
+  await house.click();
+  assert.equal(await buildings.count(),0);
+  await whole.click();
+  await buildings.first().getByText("HWR 2",{exact:true}).click();
+  assert.equal(await page.getByLabel("Nebengebäude wählen").inputValue(),"0");
+  await page.locator(".plotControls [title=Zurück]").click();
+  await house.click();
   await page.getByTitle("Rückgängig").click();
   assert.equal((await plans())[0].annexes,undefined);
   await page.getByTitle("Rückgängig").click();
@@ -806,6 +836,7 @@ try {
   assert.ok(await tablet.locator(".roomEntries").isHidden());
   await tablet.locator("aside .hideSide").tap();
   // Zoom around the moving midpoint without committing the first finger as a door.
+  await tablet.getByRole("button",{name:"Haupthaus",exact:true}).tap();
   await tablet.getByText("Tür", {exact:true}).tap();
   const touch=await tablet.context().newCDPSession(tablet);
   const initialBox=await tablet.locator(".plan").getAttribute("viewBox");

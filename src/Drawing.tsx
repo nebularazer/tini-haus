@@ -5,7 +5,7 @@ import {slab} from "./slab";
 import { deckFurniture, deckFor, deckRect, bounds, unitPosition } from "./deck";
 import { exteriorCount, elevation, isEntrance, doorColors, doorFinish, hasBlind, flipped, doubleLeaf, sashType, angle, len, colors, fmt, type Plan, type Point, type Electrical } from "./model";
 import { Marker } from "./Electrical";
-import { roomSize, type Room } from "./rooms";
+import { contains, roomSize, type Room } from "./rooms";
 import { Furniture } from "./Furniture";
 export type Member={type:"items"|"electrical";i:number};
 export type Sel = { type: "items" | "openings" | "walls" | "rooms" | "electrical" | "marks"; i: number; members?: Member[] };
@@ -35,6 +35,16 @@ export function Dim({ a, b, text }: { a: Point; b: Point; text?: string }) {
       </text>
     </g>
   );
+}
+function roomLabelScale(room:Room,base:number,limit:number){
+  const half=Math.max(66,room.name.length*7+10);
+  // Only enlarge a label if its corners stay inside the room.
+  for(let scale=limit;scale>base;scale-=.15){
+    if([-1,1].every(dx=>[-1,1].every(dy=>contains(room.poly,{
+      x:room.x+dx*(half*scale+4),y:room.y+dy*(34*scale+4),
+    }))))return scale;
+  }
+  return base;
 }
 function AreaLabel({name,area,names,size,selected}:{
   name:string; area:number; names:boolean; size?:{width:number;depth:number}; selected:boolean;
@@ -79,7 +89,7 @@ export function Drawing({
   dims = true,
   inside = false,
   electric = false, deviceFilter, lamps=electric, doors=true,
-  zoom = 1,
+  zoom = 1, overview = false,
   furn = true,
   names = true,
   print = false,
@@ -94,7 +104,7 @@ export function Drawing({
   inside?: boolean;
   deviceFilter?:(pt:Electrical)=>boolean;
   electric?: boolean; lamps?:boolean; doors?:boolean;
-  zoom?: number;
+  zoom?: number; overview?:boolean;
   furn?: boolean;
   names?: boolean;
   print?: boolean;
@@ -108,6 +118,7 @@ export function Drawing({
   const rim=p.outline&&inner(p);
   const active = (type: string, i: number) => (sel?.type === type && sel.i === i) || !!sel?.members?.some(m=>m.type===type&&m.i===i);
   const deck = deckFor(p), rect = deckRect(p,deck), frame = bounds(p,deck, p.outdoor);
+  const labelScale=overview?Math.max(1,Math.min(1.6,1.9/zoom)):1;
   const deckSize=inside || (dims && (print || (names && deckSelected))) ? deck : undefined;
   const unit = p.outdoor, pos = unit && unitPosition(p,unit);
   const stack = p.items.map((f, i) => ({ f, i })).sort((a, b) => elevation(p.items,a.f)+a.f.h - elevation(p.items,b.f)-b.f.h);
@@ -175,7 +186,7 @@ export function Drawing({
           <rect x={6} y={6} width={rect.w - 12} height={rect.h - 12} fill="none" stroke="#936640" strokeWidth="2"/>
           {furn && deckFurniture(p,deck).map((f,i)=><g key={i} pointerEvents="none"
             transform={`rotate(${-rect.rotation} ${rect.w/2} ${rect.h/2}) translate(${f.x-rect.x} ${f.y-rect.y}) rotate(${f.r})`}><Furniture f={f}/></g>)}
-          <g transform={`translate(${rect.w/2} ${rect.h/2}) rotate(${-rect.rotation}) scale(${Math.min(1,rect.w/200,rect.h/120)})`}>
+          <g transform={`translate(${rect.w/2} ${rect.h/2}) rotate(${-rect.rotation}) scale(${Math.min(labelScale,rect.w/200,rect.h/120)})`}>
             <AreaLabel name="Terrasse" area={deck.width*deck.depth/10000} names={names} size={deckSize} selected={deckSelected}/>
           </g>
         </g>
@@ -313,7 +324,8 @@ export function Drawing({
       {(names || inside) && rs.map((r,i)=>{
         const selected=active("rooms",i);
         const size=inside || (dims && selected) ? roomSize(r) : undefined;
-        const scale=!names ? 1 : r.name==="Garderobe" ? .57 : r.area<3 ? .84 : 1;
+        const base=!names ? 1 : r.name==="Garderobe" ? .57 : r.area<3 ? .84 : 1;
+        const scale=names&&!size&&labelScale>1?roomLabelScale(r,base,labelScale):base;
         return <g key={i} transform={`translate(${r.x} ${r.y}) scale(${scale})`}
           data-hit={names?"rooms "+i:undefined} pointerEvents={names?undefined:"none"}>
           <AreaLabel name={r.name} area={r.area} names={names} size={size} selected={selected}/>

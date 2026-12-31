@@ -953,3 +953,22 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
 .addBuildings button {flex:auto;padding:0 6px;border:1px solid #d5dfd6;font-size:13px;gap:4px;color:var(--green)}
 .addBuildings svg {width:15px}
 .gapReadout {background:#edf4ee;padding:10px 12px;border-radius:9px;color:var(--green);font-variant-numeric:tabular-nums;line-height:1.75}
+
+.planScope {position:absolute;top:16px;left:16px;gap:3px;padding:4px;border-radius:13px;font-size:13px}
+.planScope button {gap:6px;min-height:38px;white-space:nowrap}
+.planScope button[aria-pressed=true] {background:var(--green);color:white}
+.wholeSite .plan {height:calc(100% - 144px);margin-top:64px;overflow:visible}
+.canvas:has(.hint) .planScope span {display:none}
+@media(max-width:880px){
+  .planScope {top:10px;left:8px}
+  .wholeSite .plan {height:calc(100% - 126px);margin-top:56px}
+}
+@media(max-width:700px){
+  .planScope span {display:none}
+  .canvas:has(.roomFocus) .planScope {left:auto;right:52px}
+  .canvas:has(.hint) .planScope {display:none}
+  .wholeSite .plan {height:calc(100% - 116px)}
+}
+@media(max-height:500px){
+  .wholeSite .plan {height:calc(100% - 68px);margin-top:32px}
+}
