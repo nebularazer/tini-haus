@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+# Test only files in the staged tree or outgoing commit. Leave dist and local edits alone.
+tree=$1
+task=$2
+root=$(git rev-parse --show-toplevel)
+if [ ! -x "$root/node_modules/.bin/vite" ]; then
+  echo "Install the local test dependencies with npm ci first." >&2
+  exit 1
+fi
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/tini-check.XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+git archive --format=tar "$tree" > "$tmp/source.tar"
+mkdir "$tmp/plan"
+tar -xf "$tmp/source.tar" -C "$tmp/plan"
+ln -s "$root/node_modules" "$tmp/plan/node_modules"
+cd "$tmp/plan"
+echo "Checking $(printf '%.10s' "$tree") with npm run $task"
+npm run "$task"

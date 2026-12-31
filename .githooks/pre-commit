@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+# Documentation-only commits do not change the planner.
+if git diff --cached --quiet -- . ':(exclude)*.md'; then
+  exit 0
+fi
+exec .githooks/check-tree "$(git write-tree)" test:quick

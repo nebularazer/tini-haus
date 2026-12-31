@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+# Git supplies one line per update. Ignore deletions and test each branch tip once.
+checked=" "
+while read -r _local_ref oid remote_ref _remote_oid; do
+  case "$remote_ref" in refs/heads/*) ;; *) continue ;; esac
+  case "$oid" in *[!0]*) ;; *) continue ;; esac
+  case "$checked" in *" $oid "*) continue ;; esac
+  .githooks/check-tree "$oid" test </dev/null
+  checked="$checked$oid "
+done

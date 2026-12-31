@@ -1,21 +1,21 @@
 import {zipSync,strToU8,unzipSync,strFromU8} from "fflate";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { preview } from "vite";
+const quick = process.argv.includes("--quick");
+const started = performance.now();
+const chrome = process.env.CHROME || (existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined);
 const server = await preview({
   base: "./",
   preview: { host: "127.0.0.1", port: 4183 },
 });
 const url = server.resolvedUrls.local[0];
 const dir = await mkdtemp(join(tmpdir(), "tini-test-"));
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME,
-  args: ["--enable-unsafe-swiftshader"],
-});
-try {
+async function checkPlanner(browser) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 910 },
   });
@@ -259,6 +259,10 @@ try {
   assert.equal(await furniture.count(), 0);
   await page.getByLabel("Möbel", { exact: true }).check();
   await page.getByTitle("Darstellung").click();
+  if (quick) {
+    assert.deepEqual(errors, []);
+    return;
+  }
   assert.equal(await page.locator('.plan [data-hit="walls 4"] path').first().getAttribute("stroke-linecap"), "square");
   // The paneled TV wall, its corner, and its devices move as a unit.
   await page.mouse.click(...await pt(554,70));
@@ -913,9 +917,18 @@ try {
     await recipient.close();
   }
   assert.deepEqual(errors, []);
-  console.log("Production smoke checks passed");
+}
+
+let browser;
+try {
+  browser = await chromium.launch({
+    executablePath: chrome,
+    args: ["--enable-unsafe-swiftshader"],
+  });
+  await checkPlanner(browser);
 } finally {
-  await browser.close();
+  await browser?.close();
   await server.close();
   await rm(dir, { recursive: true, force: true });
 }
+console.log(`${quick ? "Quick" : "Production"} smoke checks passed in ${((performance.now()-started)/1000).toFixed(2)} s`);

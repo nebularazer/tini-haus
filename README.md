@@ -14,6 +14,17 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 
 Nach einem frischen Git-Checkout fehlt das generierte Verzeichnis `dist`. Den ZIP-Build aus GitHub Actions in `dist` entpacken oder den Produktionsbuild in einer geeigneten Entwicklungsumgebung mit Node.js 24 über `npm ci` und `npm run build` erstellen. Bei einer ZIP-Datei mit der `index.html` direkt im entpackten Ordner diesen Ordner anstelle von `dist` angeben.
 
+## Lokale Chrome-Tests
+
+Für die Tests Node.js 24 und die Abhängigkeiten aus `npm ci` verwenden. Der Test startet einen temporären Vite-Server auf der Loopback-Adresse und öffnet ein eigenes Browserprofil. Standardmäßig verwendet er `/usr/bin/google-chrome`, sonst den von Playwright installierten Chromium. Mit `CHROME` lässt sich ein anderer Browserpfad angeben.
+
+- `npm run test:quick` baut den Planer und prüft unter anderem die 2D-Ansichten, den Lageplan mit Garage, WLAN, Schalter und Ebenen.
+- `npm test` baut den Planer und führt die vollständige Suite aus, einschließlich PDF, Import, 3D, Rundgang, Touch-Bedienung und Freigaben.
+
+Mit `git config --local core.hooksPath .githooks` lassen sich die Prüfungen pro Checkout aktivieren, sofern keine anderen Hooks eingerichtet sind. Vor einem Commit prüft Git die vorgemerkten Dateien mit dem Kurztest. Reine Markdown-Änderungen sind ausgenommen. Vor einem Branch-Push prüft Git jeden ausgehenden Branch-Stand einmal vollständig. Fehler stoppen den Commit oder Push. Die Hooks bauen in einem temporären Verzeichnis mit den bereits installierten Abhängigkeiten. Sie verändern weder `dist` noch andere lokale Entwürfe. Nach Änderungen an der Lockdatei die Abhängigkeiten mit `npm ci` aktualisieren.
+
+Mit `git config --local --unset core.hooksPath` lässt sich diese lokale Einstellung entfernen. GitHub Actions prüft Pushes auf `main` weiterhin unabhängig und gibt nur erfolgreich geprüfte Builds für Pages frei.
+
 ## GitHub Pages
 
 1. Den Quellcode mit dem mitgelieferten Workflow in ein GitHub-Repository auf den Branch `main` übertragen.

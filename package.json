@@ -5,6 +5,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build --base=./",
     "preview": "vite preview",
+    "test:quick": "npm run build && node tests/smoke.mjs --quick",
     "test": "npm run build && node tests/smoke.mjs"
   },
   "dependencies": {
