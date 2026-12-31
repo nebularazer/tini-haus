@@ -177,6 +177,23 @@ try {
   assert.equal(shaped.boundary.length,4);
   assert.equal(shaped.side,-1.5);
   assert.deepEqual(shaped.walls,base.walls);
+  await sidebar("Lageplan bearbeiten");
+  const annexTools=page.locator(".annexTools");
+  await annexTools.getByRole("button",{name:"Garage",exact:true}).click();
+  const storage=annexTools.getByLabel("HWR 2 / Schuppen (m)");
+  assert.equal(await storage.inputValue(),"3");
+  await storage.fill("2.5");
+  await storage.press("Enter");
+  await annexTools.getByRole("button",{name:"Fertig",exact:true}).click();
+  await annexTools.getByRole("button",{name:"Schuppen",exact:true}).click();
+  await click("Lageplan übernehmen");
+  const [withGarage]=await plans();
+  assert.deepEqual(withGarage.annexes.map(b=>[b.kind,b.width,b.depth,b.storage]),[
+    ["Garage",4,9,2.5],["Schuppen",3,3,0]
+  ]);
+  assert.deepEqual(withGarage.walls,base.walls);
+  await page.getByTitle("Rückgängig").click();
+  assert.equal((await plans())[0].annexes,undefined);
   await page.getByTitle("Rückgängig").click();
   const passage = base.openings.filter(o => o.door && o.w === 90 &&
     base.walls[o.wall].x + o.at === 1115);
@@ -838,14 +855,14 @@ try {
       x: 100 + (i * 197) % 1400, y: 80 + (i * 113) % 670, r: i % 360,
     })),
   };
-  for (const draft of [base, {...base, solar:true}, wireless, shaped, standard, blank, withWindow, stacked, large]) {
+  for (const draft of [base, {...base, solar:true}, wireless, shaped, withGarage, standard, blank, withWindow, stacked, large]) {
     await migrate(draft);
     await page.getByRole("button", { name: "Teilen", exact: true }).click();
     await click("Alternativ per Link");
     const link = await page.getByLabel("Freigabelink").inputValue();
     console.log("Share length", draft.name, link.length);
     assert.ok(link.startsWith(url + "#plan=1."));
-    assert.ok(link.length < (draft === large ? 65536 : draft === shaped || draft === wireless ? 8000 : 2048));
+    assert.ok(link.length < (draft === large ? 65536 : draft === shaped || draft === withGarage || draft === wireless ? 8000 : 2048));
     const recipient = await context.newPage();
     await recipient.goto(link);
     await recipient.waitForFunction(() => !location.hash);

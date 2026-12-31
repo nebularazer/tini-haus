@@ -4,7 +4,7 @@ import {modulesFor} from "./mounting";
 import type {Electrical,Plan} from "./model";
 
 export const sheets={
-  plan:"Grundriss", walls:"Wandplan", openings:"Wände und Öffnungen", rooms:"Raummaße",
+  plan:"Grundriss", site:"Lageplan", walls:"Wandplan", openings:"Wände und Öffnungen", rooms:"Raummaße",
   electric:"Elektroplan", devices:"Anschlussliste", switching:"Schaltübersicht", controls:"Schaltliste",
   wifi:"WLAN-Abdeckung", aps:"WLAN-Geräte"
 };
@@ -12,7 +12,7 @@ export type Sheet=keyof typeof sheets;
 export const allSheets=Object.keys(sheets) as Sheet[];
 export const presets:Record<string,Sheet[]>={
   Gesamtplan:allSheets,
-  Architektur:["plan","walls","openings","rooms"],
+  Architektur:["plan","site","walls","openings","rooms"],
   Trockenbau:["plan","walls","openings","rooms"],
   Elektro:["plan","walls","electric","devices","switching","controls"],
   Netzwerk:["plan","electric","devices","wifi","aps"],
@@ -26,6 +26,7 @@ export function availableSheets(p:Plan,roomCount:number){
   const switches=p.electrical?.flatMap(pt=>channels(pt))??[];
   const switching=switches.length>0||switchTargets(p).length>0;
   return allSheets.filter(key=>{
+    if(key==="site")return !!p.annexes?.length;
     if(key==="rooms")return roomCount>0;
     if(key==="wifi"||key==="aps")return radio;
     if(key==="devices"||key==="electric")return !!p.electrical?.length;

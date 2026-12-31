@@ -2,6 +2,7 @@ import {Connections} from "./SwitchControls";
 import {illuminated,isLamp} from "./connections";
 import {slab} from "./slab";
 import {LayerControl,deviceLayer,type LayerProps} from "./Layers";
+import {annexPose,blocks,relative,rotatePoint,corners} from "./annex";
 import { parcel, housePoint } from "./parcel";
 import { bounds, deckFor, deckRect } from "./deck";
 import { useEffect, useRef, useState } from "react";
@@ -96,7 +97,7 @@ export default function Scene({
     fovChange = useRef((_: number) => {}),
     visibility = useRef((_: boolean, __: string, ___: Plan["openings"]) => {}),
     reset = useRef(() => {}),
-    jump = useRef((_?: Room | "deck") => {});
+    jump = useRef((_?: Room | "deck" | number) => {});
   const [site, S] = useState(memory.orbit?.site??false),
     [roofEnabled, R] = useState(memory.orbit?.roof??false),
     [showWindows, setShowWindows] = useState("zu"),
@@ -125,7 +126,8 @@ export default function Scene({
       E(true);
       return;
     }
-    const { scene, furniture, openDoors, setWindows, solar: panels } = world(p, rs, walk, site, roof);
+    const { scene, furniture, openDoors, setWindows, solar: panels,panels:annexPanels } = world(p, rs, walk, site, roof);
+    const structures=(p.annexes??[]).map(b=>({b,pose:annexPose(p,b)}));
     const deck = deckFor(p);
     const footprint = bounds(p,deck, p.outdoor);
     const {move,fixtures} = devices3d(scene, p);
@@ -255,9 +257,10 @@ export default function Scene({
       render();
     }
     resize();
+    const siteCorners=[...parcel(p),...structures.flatMap(({b})=>corners(b))];
     reset.current = () => {
       if (orbit) {
-        const corners = parcel(p).map(pt=>housePoint(p,pt));
+        const corners = siteCorners.map(pt=>housePoint(p,pt));
         const xs = corners.map(pt=>pt.x), zs = corners.map(pt=>pt.y);
         const cx=(Math.min(...xs)+Math.max(...xs))/2, cz=(Math.min(...zs)+Math.max(...zs))/2;
         const reach = Math.max(...corners.map(pt=>Math.hypot(pt.x-cx,pt.y-cz)));
@@ -295,7 +298,14 @@ export default function Scene({
       }
     }
     jump.current = (r) => {
-      if (r === "deck") {
+      if(typeof r==="number"){
+        const {b,pose}=structures[r];
+        const angle=pose.turn+(b.kind==="Schuppen"?(b.right?-90:90):0);
+        const start=rotatePoint({x:0,y:b.kind==="Schuppen"?b.width*50+120:b.depth*50+370},angle);
+        camera.position.set(pose.x+start.x,150,pose.y+start.y);
+        yaw=-angle*Math.PI/180;
+        pitch=-.12;
+      }else if (r === "deck") {
         const rect = deckRect(p,deck);
         camera.position.set(rect.x + rect.w / 2, 160, rect.y + rect.h / 2);
         yaw = p.outline?Math.PI-rect.rotation*Math.PI/180:[Math.PI, Math.PI / 2, 0, -Math.PI / 2][deck.side];
@@ -401,6 +411,7 @@ export default function Scene({
         x < 5000 &&
         y > -3500 &&
         y < 4200 &&
+        !structures.some(({b,pose})=>blocks(b,relative({x,y},pose),!annexPanels?.visible))&&
         !p.walls.some((v, i) => {
           if (v.zone) return false;
           const q = project(v, { x, y });
@@ -477,7 +488,7 @@ export default function Scene({
     geometryKey,
     deviceKey,
     p.height,
-    p.plot, p.turn, p.boundary,
+    p.plot, p.turn, p.boundary, p.annexes,
     p.deck,p.awning,
     p.outdoor,
     p.area,
@@ -547,13 +558,14 @@ export default function Scene({
                 <select
                   aria-label="Standort"
                   value=""
-                  onChange={(e) => jump.current(e.target.value === "outside" ? undefined : e.target.value === "deck" ? "deck" : rs[+e.target.value])}
+                  onChange={(e) => jump.current(e.target.value.startsWith("annex-") ? Number(e.target.value.slice(6)) : e.target.value === "outside" ? undefined : e.target.value === "deck" ? "deck" : rs[+e.target.value])}
                 >
                   <option value="" disabled>
                     Standort …
                   </option>
                   {deckFor(p).enabled && <option value="deck">Terrasse</option>}
                   <option value="outside">Vor dem Haus</option>
+                  {p.annexes?.map((b,i)=><option key={"annex-"+i} value={"annex-"+i}>{b.kind} {i+1}</option>)}
                   {rs.map((r, j) => (
                     <option key={j} value={j}>
                       {r.name}

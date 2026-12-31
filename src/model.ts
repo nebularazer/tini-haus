@@ -76,6 +76,7 @@ export type Plan = {
   solar?: boolean;
   awning?: boolean;
   boundary?: Point[];
+  annexes?: import("./annex").Annex[];
   turn?: number;
   outdoor?: import("./deck").OutdoorUnit;
   electrical?: Electrical[];

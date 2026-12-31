@@ -1,7 +1,9 @@
 import {rectangle as slabRect} from "./outline";
 import {slab} from "./slab";
 import {useRef, useState, type PointerEvent} from "react";
-import {Pencil, Plus, Undo2} from "lucide-react";
+import {AnnexPlan,Gap} from "./AnnexPlan";
+import {driveway,frontage,measureAnnex,newAnnex,walkway,type Annex} from "./annex";
+import {Pencil, Plus, Undo2, Warehouse, Trash2, Check} from "lucide-react";
 import {areaOf, outside, parcel, validParcel} from "./parcel";
 import { exteriorCount, clamp,dist,fmt,type Plan,type Point} from "./model";
 import {deckFurniture,deckFor,deckRect,unitPosition} from "./deck";
@@ -12,6 +14,12 @@ export function PlotEditor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void
   const drag=useRef<{i:number,start:Point,at:Point}|null>(null);
 
   const {W,H}=slab(p);
+  const [buildings,setBuildings]=useState(p.annexes??[]);
+  const [index,choose]=useState(-1);
+  const building=buildings[index];
+  function update(i:number,values:Partial<Annex>){
+    setBuildings(list=>list.map((b,j)=>j===i?{...b,...values}:b));
+  }
   const [outline,setOutline]=useState(p.boundary);
   const [width,setWidth]=useState(p.plot), [size,setSize]=useState(clamp(p.area??800,100,5000));
   const [north,orient]=useState((p.north+90+(p.turn??0))%360);
@@ -21,7 +29,7 @@ export function PlotEditor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void
     fit(Math.max(14,w/2,a/w/2,Math.abs(center.x)+5,Math.abs(center.y)+8)+4);
   }
   function dimension(label:string,value:number,min:number,max:number,apply:(n:number)=>void) {
-    return <label>{label}<input type="number" key={value} min={min} max={max} step="any"
+    return <label>{label}<input type="number" key={value} min={min} max={max} step=".01"
       defaultValue={value} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}}
       onBlur={e=>{
         const n=e.target.valueAsNumber;
@@ -34,11 +42,24 @@ export function PlotEditor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void
   const [extent,fit]=useState(()=>Math.max(14,...points.flatMap(q=>[Math.abs(q.x),Math.abs(q.y)]),
     Math.abs(p.offset)+8,Math.abs(p.side)+5)+4);
   const good=validParcel(points), area=areaOf(points);
-  const next={...p,offset:center.y,side:-center.x,boundary:outline,plot:width,turn,area:outline?+area.toFixed(2):size,
+  const next:Plan={...p,annexes:buildings.length?buildings:undefined,offset:center.y,side:-center.x,boundary:outline,plot:width,turn,area:outline?+area.toFixed(2):size,
     north:(north-90-turn+720)%360};
   const escaped=good && outside(next,points);
   const deck=deckFor(p), terrace=deckRect(p,deck), unit=p.outdoor, u=unit && unitPosition(p,unit);
-  const street=Math.max(...points.map(q=>q.y));
+  const path=good&&!drawing&&buildings.length?walkway(next):undefined;
+  const street=good?frontage(points):null;
+  const reports=good&&!drawing?buildings.map(b=>measureAnnex(next,b)):[];
+  const report=reports[index];
+  function add(kind:Annex["kind"]){
+    const b=newAnnex(next,kind);
+    setBuildings([...buildings,b]);choose(buildings.length);
+    fit(Math.max(extent,Math.abs(b.x)+b.width/2+2,Math.abs(b.y)+b.depth/2+2));
+  }
+  function focus(i:number){
+    choose(i);
+    const b=buildings[i];
+    if(b)fit(Math.max(extent,Math.abs(b.x)+2,Math.abs(b.y)+2));
+  }
   const text=extent*.058, radius=extent*.039;
   function setCorner(i:number,pt:Point) {
     setOutline(points.map((q,j)=>i===j?pt:q));
@@ -49,26 +70,29 @@ export function PlotEditor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void
   const snap=(n:number)=>clamp(Math.round(n*10)/10,-300,300);
   function down(e:PointerEvent<SVGSVGElement>) {
     if (!e.isPrimary) return;
-    const q=position(e), hit=(e.target as Element).closest("[data-corner],[data-house]");
+    const q=position(e), hit=(e.target as Element).closest("[data-corner],[data-house],[data-annex]");
     if (drawing) {
       if (points.length>=3 && hit?.getAttribute("data-corner")==="0" && good) { draw(false); return; }
       if(points.length<64) {pick(points.length);setOutline([...points,{x:snap(q.x),y:snap(q.y)}]);}
     } else if(hit) {
-      const i=Number(hit.getAttribute("data-corner")??-1);
+      const j=hit.getAttribute("data-annex");
+      const i=j===null?Number(hit.getAttribute("data-corner")??-1):-2-Number(j);
+      choose(i<=-2?-2-i:-1);
       if(i>=0) pick(i);
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current={i,start:q,at:i<0?center:points[i]};
+      drag.current={i,start:q,at:i<=-2?buildings[-2-i]:i<0?center:points[i]};
     }
   }
   function edit(e:PointerEvent<SVGSVGElement>) {
     if(!drag.current || !e.isPrimary) return;
     const {i,start,at}=drag.current, pt=position(e);
     const q={x:snap(at.x+pt.x-start.x),y:snap(at.y+pt.y-start.y)};
-    if(i<0) move(q); else setCorner(i,q);
+    if(i<=-2)update(-2-i,q);
+    else if(i<0)move(q);else setCorner(i,q);
   }
   function coords(q:Point, change:(v:Point)=>void, label:string) {
     return <div className="plotXY">{(["x","y"] as const).map(k=><label key={k}>{k.toUpperCase()} (m)
-      <input type="number" step=".1" aria-label={label+" "+k.toUpperCase()} key={q[k]}
+      <input type="number" step=".01" aria-label={label+" "+k.toUpperCase()} key={q[k]}
         defaultValue={+q[k].toFixed(3)} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur()}}
         onBlur={e=>{const n=e.target.valueAsNumber;e.target.value=String(q[k]);
           if(Number.isFinite(n))change({...q,[k]:clamp(n,-300,300)})}}/></label>)}</div>;
@@ -80,15 +104,17 @@ export function PlotEditor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void
         <defs><pattern id="landGrid" width="1" height="1" patternUnits="userSpaceOnUse">
           <path d="M1 0H0V1" fill="none" stroke="#718a77" strokeWidth=".025" opacity=".5"/></pattern></defs>
         <rect x={-2*extent} y={-extent} width={4*extent} height={extent*2} fill="url(#landGrid)"/>
-        {good && !drawing && <g pointerEvents="none">
-          <rect x={-2*extent} y={street+.15} width={4*extent} height={6.5} fill="#959a94"/>
-          <text x="0" y={street+2} textAnchor="middle" fill="white" fontSize={text}>Straße</text>
+        {street && !drawing && <g pointerEvents="none" transform={`translate(${street.x} ${street.y}) rotate(${street.turn})`}>
+          <rect x={-2*extent} y=".15" width={4*extent} height={6.5} fill="#959a94"/>
+          <text x="0" y="2" textAnchor="middle" fill="white" fontSize={text}>Straße</text>
         </g>}
         <path d={points.length?"M"+points.map(q=>q.x+","+q.y).join("L")+(drawing?"":"Z"):""}
           fill={drawing?"none":"#b9d1a1"} fillOpacity=".56" stroke={good||drawing?"#436c4e":"#ae422f"}
           strokeWidth={extent*.006} strokeDasharray={drawing?".3 .2":undefined}/>
+        {good&&!drawing&&buildings.map((b,i)=><polygon key={i} points={driveway(next,b).map(q=>q.x+","+q.y).join(" ")} fill="#d4d0c4"/>)}
         <g transform={`translate(${center.x} ${center.y}) rotate(${90+turn}) scale(.01) translate(${-W/2} ${-H/2})`}
           data-house="" cursor="move" opacity={drawing ? .35 : 1}>
+          {path&&<rect x={path.start} y={H} width={path.end-path.start} height="150" fill="#d4d0c4"/>}
           {deck.enabled && <rect transform={`rotate(${terrace.rotation} ${terrace.x+terrace.w/2} ${terrace.y+terrace.h/2})`} x={terrace.x} y={terrace.y} width={terrace.w} height={terrace.h} fill="#d2a577" stroke="#936537" strokeWidth={6}/>}
           {deckFurniture(p,deck).map((f,i)=><rect key={i} width={f.w} height={f.d}
             transform={`translate(${f.x} ${f.y}) rotate(${f.r})`} rx={f.kind==="Pflanze"?30:5}
@@ -101,11 +127,13 @@ export function PlotEditor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void
           {p.labels.map((l,i)=><text key={i} x={l.x} y={l.y} textAnchor="middle" fill="#334239"
             transform={`rotate(-90 ${l.x} ${l.y})`} fontSize={l.name.length>7?32:38}>{l.name}</text>)}
         </g>
+        {!drawing&&buildings.map((b,i)=><AnnexPlan key={i} b={b} index={i} selected={i===index} warning={!!reports[i]?.warnings.length}/>)}
+        {report&&!report.warnings.length&&<><Gap line={report.building}/><Gap line={report.boundary}/></>}
         {points.map((q,i)=>{
           const b=points[(i+1)%points.length], a=Math.atan2(b.y-q.y,b.x-q.x)*180/Math.PI;
           return <g key={i}>
             {(!drawing || i<points.length-1) && <text pointerEvents="none" transform={`translate(${(q.x+b.x)/2} ${(q.y+b.y)/2}) rotate(${Math.abs(a)>90?a+180:a})`}
-              y={-text*.4} textAnchor="middle" fontSize={text} stroke="#fbfcf8" strokeWidth={text*.26} paintOrder="stroke" fill="#254735">{fmt(dist(q,b))} m</text>}
+              y={-text*.4} textAnchor="middle" fontSize={text} stroke="#fbfcf8" strokeWidth={text*.26} paintOrder="stroke" fill="#254735">{building?"G"+(i+1)+" · ":""}{fmt(dist(q,b))} m</text>}
             <g data-corner={i} cursor="grab">
               <circle cx={q.x} cy={q.y} r={radius} fill="transparent"/>
               <circle cx={q.x} cy={q.y} r={radius*.52} stroke="#265741" strokeWidth={radius*.18} fill={i===selected?"#265741":"white"}/>
@@ -122,7 +150,47 @@ export function PlotEditor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void
         <p>Raster 1 m · X nach rechts, Y nach unten. Bezugspunkt ist die Rastermitte.</p>
         <div className="row"><button onClick={()=>fit(extent*.8)} disabled={extent<6}>Vergrößern</button>
           <button onClick={()=>fit(extent*1.25)} disabled={extent>330}>Verkleinern</button></div>
-        {drawing?<><p>Grenze Punkt für Punkt antippen. Zum Abschluss den Startpunkt wählen.</p>
+        {!drawing&&<div className="annexTools">
+          <h3><Warehouse/>Nebengebäude</h3>
+          {buildings.length>0&&<select aria-label="Nebengebäude wählen" value={index} onChange={e=>focus(+e.target.value)}>
+            <option value="-1">Haus & Grundstück</option>
+            {buildings.map((b,i)=><option key={i} value={i}>{i+1} · {b.kind} · {fmt(b.width)} × {fmt(b.depth)} m</option>)}
+          </select>}
+          {!building?<div className="addBuildings">{(["Garage","Carport","Schuppen"] as const).map(kind=>
+            <button key={kind} disabled={!good||buildings.length>=16} onClick={()=>add(kind)}><Plus/>{kind}</button>)}</div>:
+          <div key={index}>
+            <p>Flachdach · {fmt(building.width*building.depth)} m². Gebäude ziehen oder Mittelpunkt eingeben.</p>
+            {report&&<div className="gapReadout">
+              <div className="row">Zum Haus <b>{report.houseText}</b></div>
+              <div className="row">Nächste Grenze <b>{report.edgeText}</b></div>
+              {!report.warnings.length&&<details><summary>Alle Grenzabstände</summary>
+                {report.setbacks.map((d,i)=><div className="row" key={i}>G{i+1}<b>{fmt(d)} m</b></div>)}
+              </details>}
+            </div>}
+            <div className="plotXY">
+              {dimension("Breite (m)",building.width,2.5,15,n=>update(index,{width:n,gate:Math.min(building.gate,n-.4)}))}
+              {dimension("Länge (m)",building.depth,building.storage?building.storage+3:3,25,n=>update(index,{depth:n}))}
+              {dimension("Höhe (m)",building.height,2.3,6,n=>update(index,{height:n}))}
+              {building.kind==="Garage"&&dimension("Torbreite (m)",building.gate,2,building.width-.4,n=>update(index,{gate:n}))}
+            </div>
+            {building.kind==="Garage"&&<>
+              {dimension("HWR 2 / Schuppen (m)",building.storage,0,Math.max(0,building.depth-3),n=>update(index,{storage:n<1.5?0:n}))}
+              <small>Stellplatz · {fmt(building.depth-building.storage)} m lang. Abteil ab 1,50 m, 0 m ohne Trennwand.</small>
+            </>}
+            {building.kind!=="Carport"&&<label>Seitentür{building.storage?"en":""}
+              <select value={+building.right} onChange={e=>update(index,{right:!!+e.target.value})}>
+                <option value="1">Rechte Seite</option><option value="0">Linke Seite</option>
+              </select>
+            </label>}
+            {coords(building,q=>update(index,q),"Nebengebäude")}
+            {dimension("Drehung (°)",building.turn,0,359,n=>update(index,{turn:n}))}
+            <div className="row">
+              <button className="danger" onClick={()=>{setBuildings(buildings.filter((_,i)=>i!==index));choose(-1)}}><Trash2/>Entfernen</button>
+              <button className="tint" onClick={()=>choose(-1)}><Check/>Fertig</button>
+            </div>
+          </div>}
+        </div>}
+        {building?null:drawing?<><p>Grenze Punkt für Punkt antippen. Zum Abschluss den Startpunkt wählen.</p>
           <button disabled={!points.length} onClick={()=>{pick(Math.max(0,points.length-2));setOutline(points.slice(0,-1))}}><Undo2/>Letzter Punkt</button>
           <button disabled={!good} onClick={()=>draw(false)}>Umriss schließen</button></>:<>
           {outline ? <button className="list" onClick={()=>rectangle(width,clamp(area,100,5000))}>Rechteck verwenden</button> :
@@ -145,6 +213,7 @@ export function PlotEditor({p,save,close}:Pick<Props,"p"|"save">&{close:()=>void
           <label>Drehung · {turn}°<input type="range" min="0" max="359" value={turn} onChange={e=>rotate(+e.target.value)}/></label>
         </>}
         {!good&&points.length>=3 && <p role="alert">Grenze prüfen. Kanten dürfen sich nicht kreuzen.</p>}
+        {reports.map((r,i)=>r.warnings.length?<p role="alert" key={i}>{buildings[i].kind} {i+1} · {r.warnings.join(" · ")}</p>:null)}
         {escaped && !drawing && <p role="alert">Bodenplatte ragt über die Grenze hinaus.</p>}
         <button className="active" disabled={!good||drawing} onClick={()=>{save(next);close()}}>Lageplan übernehmen</button>
       </aside>

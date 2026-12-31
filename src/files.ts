@@ -1,3 +1,4 @@
+import {sitePdf} from "./sitePdf";
 import {availableSheets,networkDevice,preset,type PdfOptions,type Sheet} from "./pdfOptions";
 import {electricalLocations,switchingData,switchMap,switchSchedule} from "./pdfSwitches";
 import {cleanLinks,channels,connected,targets} from "./connections";
@@ -53,6 +54,12 @@ const schema = z.object({
   plot: number(10, 32),
   area: number(1, 360000).optional(),
   boundary: z.array(z.object({x:number(-300,300),y:number(-300,300)})).min(3).max(64).refine(validParcel).optional(),
+  annexes:z.array(z.object({
+    kind:z.enum(["Garage","Carport","Schuppen"]),x:number(-300,300),y:number(-300,300),
+    width:number(2.5,15),depth:number(3,25),height:number(2.3,6),storage:number(0,22),
+    turn:number(0,359),gate:number(2,14.6),right:z.boolean(),
+  }).refine(b=>b.gate<=b.width-.4+1e-8 && (!b.storage ||
+    (b.kind==="Garage"&&b.storage>=1.5&&b.depth-b.storage>=3-1e-8)))).max(16).optional(),
   turn: number(0,359).optional(),
   latitude: number(-89, 89).optional(),
   longitude: number(-180, 180).optional(),
@@ -225,6 +232,7 @@ export async function pdf(p: Plan, rs: Room[], options:PdfOptions=preset("Gesamt
       align: "right",
     });
   };
+  if(include("site"))sitePdf(doc,p,title);
   if(include("plan")){
     title("Grundriss");
     await renderPlan("plan");

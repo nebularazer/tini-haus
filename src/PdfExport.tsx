@@ -8,7 +8,7 @@ import type {Room} from "./rooms";
 
 const icons=[BookOpen,DraftingCompass,BrickWall,Plug,Wifi];
 const groups:[string,Sheet[]][]=[
-  ["Gebäude",["plan","walls","openings","rooms"]],
+  ["Gebäude",["plan","site","walls","openings","rooms"]],
   ["Elektro",["electric","devices","switching","controls"]],
   ["Netzwerk",["wifi","aps"]],
 ];

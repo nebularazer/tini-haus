@@ -1,3 +1,5 @@
+import {annexPose,driveway,frontage,relative,walkway} from "./annex";
+import {annex3d} from "./annex3d";
 import {slab} from "./slab";
 import { basin } from "./basin";
 import { parcel, housePoint } from "./parcel";
@@ -832,30 +834,38 @@ export function world(
     }
     origin();
   }
+  const annexPanels:T.BufferGeometry[]=[];
   if (site || walk) {
     const outline = parcel(p);
     const local = outline.map(q=>housePoint(p,q));
     const lawn = new T.Shape(local.map(q=>new T.Vector2(q.x,-q.y)));
     box(W/2,-38,H/2,120000,11,120000,"#99b17d");
     add(new T.ShapeGeometry(lawn).rotateX(-Math.PI/2),"#b2c88c",0,-19,0);
-    const street = Math.max(...outline.map(q=>q.y));
-    const road = housePoint(p,{x:0,y:street+3.4});
-    origin(road.x,road.y,-(90+(p.turn??0))*Math.PI/180);
-    box(0,-28,0,100000,10,650,"#989993");
-    for(let i=-16;i<=16;i++) box(i*560,-18,0,240,1,10,"#eee9df");
+    const street=frontage(outline);
+    const road=housePoint(p,street);
+    origin(road.x,road.y,(street.turn-90-(p.turn??0))*Math.PI/180);
+    box(0,-28,340,100000,10,650,"#989993");
+    for(let i=-16;i<=16;i++) box(i*560,-18,340,240,1,10,"#eee9df");
+    const structures=(p.annexes??[]).map(b=>({b,pose:annexPose(p,b)}));
+    for(const {b,pose} of structures){
+      const apron=driveway(p,b).map(q=>housePoint(p,q));
+      if(apron.length){
+        origin();
+        const shape=new T.Shape(apron.map(q=>new T.Vector2(q.x,-q.y)));
+        add(new T.ShapeGeometry(shape).rotateX(-Math.PI/2),"#c9c6bb",0,-15.5,0);
+      }
+      origin(pose.x,pose.y,pose.turn*Math.PI/180);
+      annex3d(b,roof,box,(...args)=>{
+        batch=annexPanels;
+        box(...args);
+        batch=parts;
+      });
+    }
     origin();
     // Walkway from the garden past the main entrance to the frontage.
-    const edge = H+75;
-    let end = Infinity;
-    for(const [i,a] of local.entries()) {
-      const b=local[(i+1)%local.length];
-      if ((a.y>edge)!==(b.y>edge)) {
-        const x=a.x+(edge-a.y)*(b.x-a.x)/(b.y-a.y);
-        if(x>W) end=Math.min(end,x);
-      }
-    }
-    if (!p.outline && Number.isFinite(end) && p.openings.some(o=>o.wall===2 && o.door)) {
-      const start = deck.enabled && deck.side===3 ? -deck.depth : 0;
+    const path=walkway(p);
+    if(path){
+      const {start,end}=path,edge=H+75;
       box((start+end)/2,-20,edge,end-start,3,150,"#d4d0c4");
       for(let x=start;x<Math.min(end,start+6000);x+=60) box(x,-17,edge,1,.4,150,"#a5a599");
     }
@@ -882,16 +892,21 @@ export function world(
     let plants = 0;
     local.forEach((a,i)=>{
       const b=local[(i+1)%local.length], dx=b.x-a.x,dz=b.y-a.y,l=Math.hypot(dx,dz);
+      if((outline[i]===street.a||outline[i]===street.b)&&
+        (outline[(i+1)%local.length]===street.a||outline[(i+1)%local.length]===street.b))return;
       origin((a.x+b.x)/2,(a.y+b.y)/2,Math.atan2(dz,dx));
       box(0,-20,0,l,5,8,"#708657");
       origin();
-      if((outline[i].y+outline[(i+1)%local.length].y)/2>street-1) return;
       const count=Math.min(36,Math.floor(l/115));
       for(let k=0;k<count;k++) {
         if (plants++ >= 150) break;
         const t=(k+.25+random()*.5)/count;
         const x=a.x+dx*t-sign*dz/l*40, z=a.y+dz*t+sign*dx/l*40;
         if(x>-500 && x<W+200 && z>-140 && z<H+190) continue;
+        if(structures.some(({b,pose})=>{
+          const q=relative({x,y:z},pose);
+          return Math.abs(q.x)<b.width*50+170&&Math.abs(q.y)<b.depth*50+220;
+        }))continue;
         if(k%7===2 && trees.every(q=>Math.hypot(x-q.x,z-q.y)>530)) {
           tree(x,z); trees.push({x,y:z});
         } else if(random()>.23) {
@@ -940,16 +955,18 @@ export function world(
     }
     addBatch(list,params,furniture);
   }
-  function addLeaves(group: T.Group, geometries: T.BufferGeometry[]) {
+  function addLeaves(group: T.Object3D, geometries: T.BufferGeometry[]) {
     const leaves = new T.Mesh(mergeGeometries(geometries),
       new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide }));
     leaves.castShadow = leaves.receiveShadow = true;
     group.add(leaves);
     return leaves;
   }
+  const panels=annexPanels.length?addLeaves(scene,annexPanels):null;
   const openDoors = new Set<number>();
   function setWindows(openings: Plan["openings"], mode: string, allOpen: boolean, exceptions: Set<number>, showDoors:boolean) {
     openDoors.clear();
+    if(panels)panels.visible=showDoors&&!allOpen;
     for (const [index, { open, shut, tilt, outward, blind }] of leaves) {
       const o = openings[index];
       const lowered = !!blind && !!o.blindClosed;
@@ -970,5 +987,5 @@ export function world(
       if (open.visible && o.door) openDoors.add(index);
     }
   }
-  return { scene, furniture, openDoors, setWindows, solar };
+  return { scene, furniture, openDoors, setWindows, solar, panels };
 }

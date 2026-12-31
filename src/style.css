@@ -943,3 +943,13 @@ aside:has(.frameEditor) section { padding-inline: 14px; }
   .printFooter {flex-wrap:wrap;position:sticky;bottom:-18px;background:white;padding:10px 0}
 }
 @media(max-width:450px){.sheetChoices {grid-template-columns:1fr}.printFooter button{width:100%}}
+
+.annexTools {border-block:1px solid var(--line);margin:14px 0;padding-bottom:14px}
+.annexTools select {width:100%;font:inherit;background:white;color:inherit;padding:10px 6px;border:1px solid var(--line);border-radius:8px;margin:6px 0}
+.annexTools input {margin:5px 0}
+.annexTools label {font-size:13px}
+.annexTools .row button {margin:6px 0 0;padding:0 6px}
+.addBuildings {display:flex;gap:6px;flex-wrap:wrap}
+.addBuildings button {flex:auto;padding:0 6px;border:1px solid #d5dfd6;font-size:13px;gap:4px;color:var(--green)}
+.addBuildings svg {width:15px}
+.gapReadout {background:#edf4ee;padding:10px 12px;border-radius:9px;color:var(--green);font-variant-numeric:tabular-nums;line-height:1.75}
