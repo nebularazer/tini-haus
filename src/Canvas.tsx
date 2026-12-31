@@ -511,7 +511,7 @@ export function Canvas({
         </svg>
       </div>
       <div className="planScope float" role="group" aria-label="Planausschnitt">
-        <button aria-pressed={site} title="Grundstück einpassen" aria-label="Grundstück" onClick={()=>fitView(true)}>
+        <button aria-pressed={site} title="Ganzes Grundstück anzeigen" aria-label="Grundstück" onClick={()=>fitView(true)}>
           <Trees/><span>Grundstück</span>
         </button>
         <button aria-pressed={!site} title="Haupthaus fokussieren" aria-label="Haupthaus" onClick={()=>fitView(false)}>
